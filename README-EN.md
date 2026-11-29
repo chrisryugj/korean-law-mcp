@@ -259,12 +259,12 @@ Every result ends with suggested follow-up queries.
 
 | Feature | Ask this | What it does |
 |---------|----------|--------------|
-| `verify_citations` | Paste an AI-written legal answer | Checks cited articles and precedents against the 법제처 DB: exists ✓ / missing ✗ (with valid range) / wrong title `[CONTENT_MISMATCH]` / repealed `⌛ REPEALED` |
+| `verify_citations` | Paste an AI-written legal answer | Checks cited articles and precedents against the 법제처 DB: exists ✓ / missing ✗ (with valid range) / wrong title `[CONTENT_MISMATCH]` / deleted article `[DELETED]` / wrong penalty or amount `[NUMBER_MISMATCH]` / repealed `⌛ REPEALED` |
 | `cite_check` | "2007다27670 아직 유효해?" | Back-traces later decisions citing the case via full-text search and detects en banc overruling language ("…변경하기로 한다"), a Korean citator |
 | `applicable_law` | "2023.5.10 당시 도로교통법 제44조" | Pins the version in force on that date (MST) → the article as it read then → diff with current → transitional provisions from later addenda. Handles former titles and administrative rules (notices) |
 | `impact_map` | "민법 제103조 인용한 판례" | Reverse search across precedents, constitutional decisions, interpretations, admin appeals and ordinances + forward citations + a mermaid graph |
 | `amendment_table` | Paste the proposed article text | Amendment comparison table (신·구조문대비표): the current text is fetched and compared, changes underlined, unchanged runs `----`, `(생  략)`, `<신  설>`; local runs save a Hangul (.hwpx) file |
-| `time_travel` | "개인정보보호법 2020-01-01 vs 2025-11-01" | Article-level diff between two points in time: added (+) / removed (-) / changed (△) |
+| `time_travel` | "개인정보보호법 2020-01-01 vs 2025-11-01" | Article-level diff between two points in time: added (+) / removed (-) / changed (△). With only `date`, compares the versions before and after the amendment that took effect that day |
 | `action_plan` | "전세금 못 받았어" | Five steps: situation → rights and remedies → where and by when to file → documents and forms → pitfalls |
 | `ordinance_radar` | "광진구 주차장 조례" | Extracts the parent statutes from the ordinance's Article 1 (Purpose), compares their current enforcement dates with the ordinance's, and flags ones to review |
 
@@ -319,7 +319,7 @@ Actual `verify_citations` output:
 | `law_system` | Legal hierarchy (three-tier comparison, delegation) | `delegation`: delegated-legislation watch / `impact`: impact analysis |
 | `action_basis` | Legal basis for permits and dispositions | `penalty`: dispositions & penalties |
 | `dispute_prep` | Dispute preparation (objections, litigation, tribunals) | `domain`: tax/labor/privacy/competition |
-| `amendment_track` | Amendment tracking (old/new comparison, history) | `timeline`: chronological timeline / `time_travel`: two-date diff |
+| `amendment_track` | Amendment tracking (old/new comparison, history) | `timeline`: chronological timeline / `time_travel`: two-date diff (`date`: before and after that day's amendment) |
 | `ordinance_compare` | Ordinance comparison (parent law → ordinances nationwide) | `compliance`: parent-law conformity |
 | `procedure_detail` | Procedures, fees and forms | `manual`: civil-servant handling manual |
 | `document_review` | Contract / terms risk analysis (`text` required) | none |
@@ -328,7 +328,7 @@ Actual `verify_citations` output:
 
 | mode | Description | Required |
 |------|-------------|----------|
-| `verify_citations` | Hallucination guard: cited articles and precedents exist, and article titles match | `text` |
+| `verify_citations` | Hallucination guard: cited articles and precedents exist, article titles match, cited articles are not deleted, and penalties or amounts in the citing sentence match the article | `text` |
 | `cite_check` | Precedent citator: later citations back-traced, overruling detected | `caseNumber` |
 | `applicable_law` | Point-in-time law: version in force on a date + transitional provisions; former titles and administrative rules too | `lawName`, `date` |
 | `impact_map` | Article impact graph: citing precedents, interpretations, ordinances + mermaid | `lawName`, `jo` |
@@ -367,12 +367,12 @@ Current version **v4.15.35**. All numbers come from the measurements recorded in
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.35 | Fixes precedent search that mixed the search term and the referenced statute into unrelated results. Only the referenced statute goes to the 법제처 API, and the term filters the returned case names | "해고" + 근로기준법: one 1970 case → **3** dismissal cases · 근로기준법 alone 3,141 (same count and top 3 as the official law-mcp) |
+| 4.15.34 | Adds the referenced statute (`refLaw`) to precedent search, the court (`court`) to precedent text, `date` to amendment tracking (before and after that day's amendment), `page` to law search, `offset`/`limit` for long tables of contents, and full ordinance text (`full`) | 6 remaining parameter gaps against the official law-mcp closed |
+| 4.15.33 | The ordinance radar's per-article check now reads the amendment and deletion marks in today's text instead of comparing old versions. One full text per statute, and no more "not checked" | Gwangjin-gu parking ordinance: **5** of 36 citations changed (including 주차장법 Article 12(6), deleted 2026-02-27) · not checked 16 → **0** |
+| 4.15.32 | Reads a bare "시행규칙 제N조" in ordinance text as the parent statute's enforcement rule, and takes each paragraph's own amendment mark as its reference date | Gwangjin-gu parking ordinance Article 15 "시행규칙 제6조제5항" checked |
 | 4.15.31 | Re-compared with the official law-mcp at the parameter and behavior level. Precedent date filters now reach the API, citation checks catch deleted articles and wrong penalties or amounts, three-tier and old/new comparisons select one article, and the ordinance radar checks each cited statute article. Adds statute body search, in-law article search, upcoming changes, delegated ordinances, ordinance-vs-statute side by side and legal term explanations | Damages · Supreme Court · 2015 precedents 0 → **98** · Criminal Act art. 241 (deleted) ✓exists → **✗deleted** · three-tier articles 5 → **all** · tools 104 → **110** · 1,526 tests |
 | 4.15.30 | Connects the Easy-to-find Life Law Open API directly. Life-law search now covers ten categories including precedents, appeals, interpretations and local ordinance guides, and `get_life_law` returns full Q&A answers and guides; `region` for local ordinance guides, `lang` for translated guides | “출산” + Yeoncheon → childbirth grant guide · 35 English guides · 15 tests |
-| 4.15.29 | Updates the `hono` and `@hono/node-server` dependencies for six moderate security advisories | `npm audit` 0 · release validation workflow passes |
-| 4.15.28 | Adds `get_penalties` (duty article → penalty clause → fine rows from the decree's annex), a `region` filter for local ordinances in the law hierarchy, and `terms` for everyday questions. A search for “…받는 방법” no longer resolves to the pneumoconiosis act | Labor Standards Act art. 48 → annex 7 “wage statement not issued: 300k/500k/1M won” · Parking Act ordinances for Gwangjin-gu · 1,491 tests |
-| 4.15.27 | Adds `get_law_info`, a law card with departments and phone numbers by task, per-article effective dates, the reason for the latest revision, and scheduled amendments. Chains no longer pick an unrelated base law for everyday questions without a law name (wage-statement fine → child protection act) | Base law right for 22 → **26** of 32 everyday questions, 0 worse · 1,475 tests |
-| 4.15.26 | Adds `search_life_law`, a plain-language guide search. It calls the Ministry of Government Legislation's public life-law MCP and returns excerpts and source links from Easy-to-find Life Law (Q&A, rule explanations, related precedents), no key needed | 6 tests · live question about unpaid wages returned Q&A and a Supreme Court case |
 
 Earlier versions: see [CHANGELOG.md](CHANGELOG.md). Milestones:
 

@@ -1,6 +1,6 @@
 # Korean Law MCP - API Reference
 
-> **v4.13.0** | 10개 노출 도구 (내부 110개, 미노출 도구는 execute_tool 또는 직접 호출로 접근)
+> **v4.15.35** | 10개 노출 도구 (내부 110개, 미노출 도구는 execute_tool 또는 직접 호출로 접근)
 
 도구 구조는 [README.md](../README.md) 참조.
 상세 파라미터는 각 도구의 Zod 스키마(`src/tools/*.ts`) 참조.
@@ -69,7 +69,7 @@
 | 도구 | 설명 |
 |------|------|
 | `legal_research` | 다단계 리서치: `task` 8종(full_research·law_system·action_basis·dispute_prep·amendment_track·ordinance_compare·procedure_detail·document_review)으로 아래 체인 도구 8개를 디스패치. 법령명 없는 일상 질문은 `terms`(쟁점을 법률용어로 바꾼 말 2~4개)로 기반 법령을 먼저 찾는다 |
-| `legal_analysis` | 정밀 분석/검증 — `mode` 4종(verify_citations·cite_check·applicable_law·impact_map)으로 아래 킬러 기능 4개를 디스패치. 비용 옵션 패스스루: `maxCitations`(기본 15), `display`(기본 20), `deepScan`(기본 true), `includeOrdinances`(기본 true), `includeMermaid`(기본 true) — v4.4.1 |
+| `legal_analysis` | 정밀 분석/검증: `mode` 5종(verify_citations·cite_check·applicable_law·impact_map·amendment_table)으로 아래 킬러 기능과 신·구조문대비표를 디스패치. 비용 옵션 패스스루: `maxCitations`(기본 15), `display`(기본 20), `deepScan`(기본 true), `includeOrdinances`(기본 true), `includeMermaid`(기본 true), v4.4.1 |
 
 **mode별 필수 파라미터**
 
@@ -88,7 +88,7 @@
 |------|------|
 | `ordinance_radar` | 조례 제1조(목적)에서 근거 상위법령(법률/시행령/시행규칙)을 추출하고, 각 상위법의 현행 시행일 vs 조례 시행일을 대조해 "상위법이 조례 시행 이후 개정 → 정비 검토 대상"을 자동 플래그. `ordinSeq`(또는 `id`)나 `ordinanceName` 중 하나 필수. 본문 전체가 아닌 목적 조문만 스캔해 별표의 무관 인용(감면대상 정의 등) 과잉경보를 배제. lnkOrd 연계 API는 커버리지가 낮아 미사용 |
 
-### 검색 (12개)
+### 검색 (18개)
 
 | 도구 | target | 설명 |
 |------|--------|------|
@@ -96,7 +96,9 @@
 | `search_law_bulk` | `law`+`eflaw` | 법령명 배열 일괄 조회 — 건당 `법령ID·MST·시행일·시행예정`만 컴팩트 반환. `previous={법령ID:직전MST}` 로 **변경분만** 받는 diff 모드 (준법 등록부 정기 감시용, 최대 40건/호출) |
 | `search_admin_rule` | `admrul` | 훈령/예규/고시/공고. `history: true` 면 행정규칙ID별 발령 연혁표(옛 명칭 시절까지, v4.15.0) |
 | `search_ordinance` | `ordin` | 조례/규칙 |
-| `search_precedents` | `prec` | 판례 |
+| `search_precedents` | `prec` | 판례. 선고일 기간(`fromDate`·`toDate`), 참조 법령(`refLaw`, 판결이 참조조문으로 든 법령), 법원 |
+| `search_law_text` | `law`(본문 검색) | 조문 본문에 낱말이 든 법령 목록(법령명이 아니라 본문에서 찾기) |
+| `search_articles_in_law` | `law` 전문 | 한 법령 안에서 낱말이 모두 든 조문만(`titleOnly` 면 조문 제목에서만) |
 | `search_interpretations` | `expc` | 법령해석례 |
 | `search_all` | - | 통합 검색 (법령+행정규칙+자치법규) |
 | `suggest_law_names` | - | 법령명 자동완성 |
@@ -137,13 +139,14 @@
 | `compare_old_new` | 신구법 대조 |
 | `get_three_tier` | 법률→시행령→시행규칙 |
 
-### 분석 (10개)
+### 분석 (11개)
 
 | 도구 | 설명 |
 |------|------|
 | `compare_articles` | 두 조문 비교 |
 | `get_law_tree` | 법령 계층 구조 |
 | `get_article_history` | 조문 개정 연혁 |
+| `get_upcoming_changes` | 공포됐지만 아직 시행 전인 개정과, 그 시행일에 바뀌는 조·항·호(오늘 문구 대 그날 문구, 개정 날짜 표시만 바뀐 줄은 뺌) |
 | `summarize_precedent` | 판례 요약 |
 | `extract_precedent_keywords` | 판례 키워드 추출 |
 | `find_similar_precedents` | 유사 판례 검색 |
@@ -179,11 +182,12 @@
 | `get_ftc_decision_text` / `get_nlrc_decision_text` / `get_pipc_decision_text` | 결정 전문 |
 | `search_acr_decisions` / `get_acr_decision_text` | 감사원 결정 검색/조회 |
 
-### 지식베이스 (7개)
+### 지식베이스 (8개)
 
 | 도구 | 설명 |
 |------|------|
 | `get_legal_term_kb` | 법령용어 지식베이스 검색 |
+| `explain_legal_term` | 일상어 ↔ 법령용어 풀이(「월세」 → 차임) |
 | `get_legal_term_detail` | 법령용어 상세 정의 |
 | `get_daily_term` | 일상용어 검색 |
 | `get_daily_to_legal` | 일상용어→법령용어 |
@@ -191,7 +195,7 @@
 | `get_term_articles` | 용어→조문 연계 |
 | `get_related_laws` | 관련법령 조회 |
 
-### 기타 (6개)
+### 기타 (13개)
 
 | 도구 | 설명 |
 |------|------|
@@ -207,13 +211,15 @@
 | `get_law_abbreviations` | 법령 약칭 목록 조회 |
 | `compare_admin_rule_old_new` | 행정규칙 신구대조 |
 
-### 법령-자치법규 연계 (4개)
+### 법령-자치법규 연계 (6개)
 
 | 도구 | 설명 |
 |------|------|
 | `get_linked_ordinances` | 법령에 연계된 자치법규 검색 |
 | `get_linked_ordinance_articles` | 연계 자치법규 조문 조회 |
 | `get_delegated_laws` | 위임 법령 조회 |
+| `get_delegated_ordinances` | 법령이 조례로 정하도록 위임한 조문(「…조례로 정한다」)과 연결된 조례 조문(`region` 으로 지자체 거름) |
+| `compare_ordinance_with_law` | 조례 조문과 그 조문이 인용한 근거법 조문(오늘 시행본)을 나란히. 내용이 맞는지는 판정하지 않음 |
 | `get_linked_laws_from_ordinance` | 자치법규에서 상위법령 조회 |
 
 ### 조약 (2개)
