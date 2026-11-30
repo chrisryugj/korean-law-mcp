@@ -4,6 +4,7 @@
 
 import { z } from "zod"
 import { DOMParser } from "@xmldom/xmldom"
+import { collapseCdataRuns } from "../lib/xml-parser.js"
 import type { LawApiClient } from "../lib/api-client.js"
 import { truncateResponse, MAX_RESPONSE_SIZE, formatDateDot } from "../lib/schemas.js"
 import { formatToolError, noResultHint, ErrorCodes } from "../lib/errors.js"
@@ -335,7 +336,7 @@ export async function compareAdminRuleOldNew(
       })
 
       const parser = new DOMParser()
-      const doc = parser.parseFromString(xmlText, "text/xml")
+      const doc = parser.parseFromString(collapseCdataRuns(xmlText), "text/xml")
 
       // 응답 구조: <구조문_기본정보>/<신조문_기본정보> + <구조문목록>/<신조문목록> 안의 <조문 no="N">
       const oldInfo = doc.getElementsByTagName("구조문_기본정보")[0]

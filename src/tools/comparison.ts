@@ -4,6 +4,7 @@
 
 import { z } from "zod"
 import { DOMParser } from "@xmldom/xmldom"
+import { collapseCdataRuns } from "../lib/xml-parser.js"
 import type { LawApiClient } from "../lib/api-client.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
@@ -50,7 +51,7 @@ export async function compareOldNew(
     })
 
     const parser = new DOMParser()
-    const doc = parser.parseFromString(xmlText, "text/xml")
+    const doc = parser.parseFromString(collapseCdataRuns(xmlText), "text/xml")
 
     const lawName = doc.getElementsByTagName("법령명")[0]?.textContent || "알 수 없음"
     const oldInfo = doc.getElementsByTagName("구조문_기본정보")[0]

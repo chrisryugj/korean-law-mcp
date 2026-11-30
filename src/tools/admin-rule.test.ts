@@ -135,7 +135,6 @@ describe("get_admin_rule — 이미지-only 별표 경고 (#159)", () => {
 // 외국환거래규정 실측 형상 축약: 조문내용이 "통짜 1개"로 오는 하이픈형 규칙
 import { adminRuleXmlCache, adminRuleCacheKey, ADMIN_RULE_CACHE_TTL_MS } from "../lib/admin-rule-views.js"
 import { beforeEach, vi } from "vitest"
-import { DOMParser } from "@xmldom/xmldom"
 
 const HYPHEN_BLOB = [
   "제1장 총칙",
@@ -274,17 +273,17 @@ describe("get_admin_rule — 부분 조회 (T1)", () => {
   })
 
   it("캐시에는 파싱 결과를 두어 적중 시 XML 을 다시 파싱하지 않는다", async () => {
-    // 감사 실측: 캐시가 XML 원문이라 보험업감독업무시행세칙(XML 313만 자)은 캐시 적중이어도 jo 한 번에 1.1초
-    const spy = vi.spyOn(DOMParser.prototype, "parseFromString")
-    try {
-      await getAdminRule(detailStub(FX_RULE_XML), { id: "2100000285140", jo: "제9-5조" })
-      await getAdminRule(detailStub(FX_RULE_XML), { id: "2100000285140", keyword: "해외직접투자" })
-      await getAdminRule(detailStub(FX_RULE_XML), { id: "2100000285140", page: 1 })
-      expect(spy).toHaveBeenCalledTimes(1)
-    } finally {
-      spy.mockRestore()
-    }
-    expect(typeof adminRuleXmlCache.get(adminRuleCacheKey("2100000285140"))).toBe("object")
+    // 감사 실측: 캐시가 XML 원문이라 보험업감독업무시행세칙(XML 313만 자)은 캐시 적중이어도 jo 한 번에 1.1초.
+    // 캐시 값이 파싱 결과(객체)면 적중 때 원문을 다시 받지도 읽지도 않는다
+    const getAdminRuleXml = vi.fn(async () => FX_RULE_XML)
+    const stub = { getAdminRule: getAdminRuleXml } as unknown as LawApiClient
+    await getAdminRule(stub, { id: "2100000285140", jo: "제9-5조" })
+    const cached = adminRuleXmlCache.get(adminRuleCacheKey("2100000285140"))
+    await getAdminRule(stub, { id: "2100000285140", keyword: "해외직접투자" })
+    await getAdminRule(stub, { id: "2100000285140", page: 1 })
+    expect(getAdminRuleXml).toHaveBeenCalledTimes(1)
+    expect(typeof cached).toBe("object")
+    expect(adminRuleXmlCache.get(adminRuleCacheKey("2100000285140"))).toBe(cached)
   })
 
   it("applicable_law 가 선적재한 XML 문자열도 받아 파싱 결과로 바꿔 넣는다", async () => {

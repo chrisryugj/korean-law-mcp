@@ -5,7 +5,6 @@
  * (XML 313만 자)은 캐시 적중 jo 한 번에 약 1초 이벤트 루프를 막았다(2026-10-01 감사). 부분 조회는 같은 규칙을
  * 여러 번 부르는 용도라 누적된다. 그래서 파싱은 받을 때 한 번, 조문 파싱은 첫 부분 조회 때 한 번만 한다.
  */
-import { DOMParser } from "@xmldom/xmldom"
 import type { LawApiClient } from "./api-client.js"
 import { analyzeImageOnlyBody, markInlineImages, type ImageOnlyBody } from "./image-only-body.js"
 import { parseAdminRuleArticles, type ParsedAdminRule } from "./admin-rule-articles.js"
@@ -45,18 +44,71 @@ export interface AdminRuleDoc {
   parsed?: ParsedAdminRule
 }
 
-type XmlDoc = ReturnType<InstanceType<typeof DOMParser>["parseFromString"]>
+/**
+ * DOM 을 만들지 않고 태그마다 글(textContent 와 같은 값)을 한 번 훑어 뽑는다.
+ *
+ * 종전 xmldom DOMParser 는 파싱 끝(normalize)에서 이웃 글 조각을 하나씩 합치며 자식 목록을 매번 다시 세는데, 글 조각이 수만 개인
+ * 행정규칙에서 이 단계가 O(n²) 이 돼 이벤트 루프를 1분 넘게 막았다. 운영 서버가 30분에 열 번 hang 으로 재시작했고(2026-11-30,
+ * 멈춘 순간 스택 = parseAdminRuleXml → DOMParser.parseFromString → normalize, 자식 114,351번째), 파싱이 끝나지 않으니 캐시에도
+ * 못 들어가 클라이언트 재시도마다 다시 멈췄다. 필요한 건 태그 몇 개의 글뿐이라 DOM 이 필요 없다.
+ *
+ * 같은 이름 태그가 중첩되지 않는 법제처 응답을 전제로 한다. 글 = 하위 태그를 뺀 글자 + CDATA 원문, XML 기본 개체·문자 참조 풀기,
+ * 줄바꿈 \r\n·\r → \n(XML 파서와 같다)
+ */
+type XmlTexts = Map<string, string[]>
 
-const first = (doc: XmlDoc, tag: string) => doc.getElementsByTagName(tag)[0]?.textContent || ""
-const all = (doc: XmlDoc, tag: string): string[] => {
-  const nodes = doc.getElementsByTagName(tag)
-  const out: string[] = []
-  for (let i = 0; i < nodes.length; i++) out.push(nodes[i].textContent || "")
+const decodeEntities = (t: string) => t.replace(/&(?:#(\d+)|#x([0-9a-fA-F]+)|(lt|gt|amp|quot|apos));/g, (m, dec, hex, name) =>
+  dec ? String.fromCodePoint(Number(dec)) : hex ? String.fromCodePoint(parseInt(hex, 16)) : ({ lt: "<", gt: ">", amp: "&", quot: "\"", apos: "'" } as Record<string, string>)[name] ?? m)
+
+function innerText(inner: string): string {
+  let out = ""
+  let i = 0
+  while (i < inner.length) {
+    const c = inner.indexOf("<![CDATA[", i)
+    const plain = c < 0 ? inner.slice(i) : inner.slice(i, c)
+    out += decodeEntities(plain.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]*>/g, ""))
+    if (c < 0) break
+    const end = inner.indexOf("]]>", c + 9)
+    out += end < 0 ? inner.slice(c + 9) : inner.slice(c + 9, end)
+    i = end < 0 ? inner.length : end + 3
+  }
   return out
 }
 
+function xmlTexts(xmlText: string, tags: string[]): XmlTexts {
+  const xml = xmlText.replace(/\r\n?/g, "\n")
+  const out: XmlTexts = new Map(tags.map(t => [t, []]))
+  const re = new RegExp(`<(${tags.join("|")})(?:\\s[^>]*?)?(\\/)?>`, "g")
+  let m: RegExpExecArray | null
+  while ((m = re.exec(xml))) {
+    const tag = m[1]
+    if (m[2]) { out.get(tag)!.push(""); continue }
+    const close = new RegExp(`</${tag}\\s*>`, "g")
+    close.lastIndex = re.lastIndex
+    // CDATA 안의 닫는 태그 모양은 닫는 태그가 아니다
+    let from = re.lastIndex, endAt = -1
+    for (;;) {
+      const cm = close.exec(xml)
+      if (!cm) break
+      const cd = xml.lastIndexOf("<![CDATA[", cm.index)
+      if (cd >= from && xml.indexOf("]]>", cd) > cm.index) { from = cm.index + 1; continue }
+      endAt = cm.index
+      re.lastIndex = close.lastIndex
+      break
+    }
+    if (endAt < 0) { out.get(tag)!.push(innerText(xml.slice(m.index + m[0].length))); break }
+    out.get(tag)!.push(innerText(xml.slice(m.index + m[0].length, endAt)))
+  }
+  return out
+}
+
+const ADMIN_RULE_TAGS = ["조문내용", "별표내용", "별표제목", "부칙내용", "첨부파일링크", "첨부파일명", "행정규칙명", "공포일자", "발령일자", "발령번호",
+  "소관부처", "소관부처명", "행정규칙종류", "조문형식여부", "시행일자", "제개정구분명", "현행여부", "제개정이유내용"]
+
 function parseAdminRuleXml(xmlText: string): AdminRuleDoc {
-  const doc = new DOMParser().parseFromString(xmlText, "text/xml")
+  const doc = xmlTexts(xmlText, ADMIN_RULE_TAGS)
+  const all = (_: XmlTexts, tag: string): string[] => doc.get(tag) ?? []
+  const first = (_: XmlTexts, tag: string) => doc.get(tag)?.[0] || ""
   const joRaw = all(doc, "조문내용").map(t => t.trim())
   const annexRaw = all(doc, "별표내용").map(t => t.trim())
   const annexTitles = all(doc, "별표제목").map(t => t.trim())

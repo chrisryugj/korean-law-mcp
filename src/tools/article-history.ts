@@ -4,6 +4,7 @@
 
 import { z } from "zod"
 import { DOMParser } from "@xmldom/xmldom"
+import { collapseCdataRuns } from "../lib/xml-parser.js"
 import type { LawApiClient } from "../lib/api-client.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
@@ -102,12 +103,12 @@ export async function getArticleHistory(
       ...(wholeJo ? { display: 100, page } : {}),
     })
     const parser = new DOMParser()
-    const first = parser.parseFromString(await fetchPage(), "text/xml")
+    const first = parser.parseFromString(collapseCdataRuns(await fetchPage()), "text/xml")
     const totalCnt = first.getElementsByTagName("totalCnt")[0]?.textContent || "0"
     const pageCount = wholeJo ? Math.min(5, Math.ceil((parseInt(totalCnt, 10) || 0) / 100)) : 1
     const docs = [first, ...(await Promise.all(
       Array.from({ length: Math.max(0, pageCount - 1) }, (_, i) => fetchPage(i + 2)),
-    )).map(x => parser.parseFromString(x, "text/xml"))]
+    )).map(x => parser.parseFromString(collapseCdataRuns(x), "text/xml"))]
     const laws = docs.flatMap(d => {
       const nodes = d.getElementsByTagName("law")
       return Array.from({ length: nodes.length }, (_, i) => nodes[i])

@@ -15,6 +15,16 @@ export function stripHtml(text: string): string {
  * 단일 객체 정규화 (Critical Rule 6) — API 응답의 배열 필드가 단일 객체로 올 수 있음.
  * 기존 수동 패턴 `Array.isArray(x) ? x : x ? [x] : []`과 의미 동일 (falsy → []).
  */
+/**
+ * 줄마다 따로 감싼 CDATA("]]>\n<![CDATA[")를 하나로 합친다. 사이 공백은 CDATA 안으로 옮겨 글은 그대로다.
+ * xmldom DOMParser 는 파싱 끝 정리(normalize)에서 한 요소의 자식이 많으면 O(n²) 으로 돈다 — 상자 그림 표를 줄마다 CDATA 로 싼
+ * 행정규칙 별표(CDATA 8만 7천 개)가 운영 서버 이벤트 루프를 1분 넘게 막아 hang 재시작을 되풀이했다(2026-11-30). 큰 본문을 DOM 으로
+ * 읽는 곳(신구대조·조문 연혁)은 이걸 거친 뒤 파싱한다
+ */
+export function collapseCdataRuns(xml: string): string {
+  return xml.replace(/\]\]>([ \t\r\n]*)<!\[CDATA\[/g, "$1")
+}
+
 export function toArray<T>(x: T | T[] | null | undefined): T[] {
   return Array.isArray(x) ? x : x ? [x] : []
 }
