@@ -363,16 +363,16 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.37**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.38**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.38 | Fixes ordinance annexes where a table and a form share the same number and both come back as forms: asking for the table by its exact `bylSeq` returned the form. An exact `bylSeq` match now wins, and otherwise the title marking (table vs form) decides | Anseong parking ordinance, table 4 request: form 4 → **table 4** |
 | 4.15.37 | Fixes a server stall of over a minute while reading one administrative rule with a very large annex. Rule bodies are now read in a single pass over the needed fields | Same rule 21.7 s → 0.03 s |
 | 4.15.36 | Adds a per-IP daily share to the shared server key used by keyless calls, so one IP sending all day cannot use up the daily cap alone. Shared egress such as claude.ai connectors is exempt | Daily cap of 43,200 on the hosted server ran out in 17 hours → per-IP share |
 | 4.15.35 | Fixes precedent search that mixed the search term and the referenced statute into unrelated results. Only the referenced statute goes to the 법제처 API, and the term filters the returned case names | "해고" + 근로기준법: one 1970 case → **3** dismissal cases · 근로기준법 alone 3,141 (same count and top 3 as the official law-mcp) |
 | 4.15.34 | Adds the referenced statute (`refLaw`) to precedent search, the court (`court`) to precedent text, `date` to amendment tracking (before and after that day's amendment), `page` to law search, `offset`/`limit` for long tables of contents, and full ordinance text (`full`) | 6 remaining parameter gaps against the official law-mcp closed |
 | 4.15.33 | The ordinance radar's per-article check now reads the amendment and deletion marks in today's text instead of comparing old versions. One full text per statute, and no more "not checked" | Gwangjin-gu parking ordinance: **5** of 36 citations changed (including 주차장법 Article 12(6), deleted 2026-02-27) · not checked 16 → **0** |
-| 4.15.32 | Reads a bare "시행규칙 제N조" in ordinance text as the parent statute's enforcement rule, and takes each paragraph's own amendment mark as its reference date | Gwangjin-gu parking ordinance Article 15 "시행규칙 제6조제5항" checked |
 
 Earlier versions: see [CHANGELOG.md](CHANGELOG.md). Milestones:
 
