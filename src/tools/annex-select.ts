@@ -86,6 +86,23 @@ export function findMatchingAnnex(
   }
   if (matches.length === 1) return matches[0]
 
+  // 정본 코드(bylSeq) 정확 일치가 있으면 그것이 정답이다. 자치법규는 별표·별지가
+  // 모두 별표종류 '서식'으로 오고, 제목도 "별표4"/"별지4"처럼 번호만 같아
+  // 제목 매칭이 별지를 함께 집는다 — 코드를 준 요청이 별지로 새면 안 된다.
+  const exact = matches.filter((a) => selectorCandidates.has(String(a.별표번호 || "").trim()))
+  if (exact.length === 1 && /^\d{6}$/.test(annexSelector.trim())) return exact[0]
+
+  // 별표종류가 같아 못 가를 때는 제목의 표기(별표 / 별지·서식)로 가른다.
+  const titleIsForm = (a: AnnexItem) => /별지|서식\s*\]?$|호\s*서식/.test(String(a.별표명 || ""))
+  const titleIsTable = (a: AnnexItem) => /별표/.test(String(a.별표명 || "")) && !titleIsForm(a)
+  const wantForm = knd === "2" || knd === "4"
+  const byTitle = matches.filter(wantForm ? titleIsForm : titleIsTable)
+  if (byTitle.length === 1) return byTitle[0]
+  if (byTitle.length > 1) {
+    const exactInTitle = byTitle.filter((a) => exact.includes(a))
+    if (exactInTitle.length === 1) return exactInTitle[0]
+  }
+
   // 별표번호 충돌 → 별표종류("별표"/"서식")로 구분
   const isForm = (a: AnnexItem) => /서식/.test(String(a.별표종류 || ""))
   const isTable = (a: AnnexItem) => /별표/.test(String(a.별표종류 || ""))
