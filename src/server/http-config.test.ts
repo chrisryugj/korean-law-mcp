@@ -45,6 +45,9 @@ describe("HTTP security configuration", () => {
   })
 
   it("keeps the per-client fallback share off unless configured", () => {
+    expect(readHttpServerConfig({}).fallbackPerIpDaily).toBe(0)
+    expect(readHttpServerConfig({ FALLBACK_SHARED_EGRESS: "160.79.104.0/21" }).isSharedEgress("160.79.106.1")).toBe(true)
+    expect(() => readHttpServerConfig({ FALLBACK_SHARED_EGRESS: "nope" })).toThrow(/FALLBACK_SHARED_EGRESS/)
     expect(readHttpServerConfig({}).fallbackPerIpRpm).toBe(0)
     const config = readHttpServerConfig({ FALLBACK_PER_IP_RPM: "60" })
     expect([config.fallbackPerIpRpm, config.fallbackPerIpBurst]).toEqual([60, 60])

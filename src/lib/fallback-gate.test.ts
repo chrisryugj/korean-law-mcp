@@ -46,11 +46,38 @@ describe("createFallbackGate", () => {
   })
 })
 
+describe("클라이언트별 24시간 몫", () => {
+  // 2026-11-30: 일일 총량 43,200 이 17시간 만에 차서 키 없는 호출이 전부 429
+  it("한 클라이언트가 하루 몫을 다 쓰면 그 클라이언트만 막고 다음 날 풀린다", () => {
+    const g = gate({ perClientRpm: 0, rpm: 1000, burst: 1000, perClientDaily: 3 })
+    for (let i = 0; i < 3; i++) expect(g.take("heavy", 1, T0).ok).toBe(true)
+    expect(g.take("heavy", 1, T0 + 1000)).toMatchObject({ ok: false, scope: "client-daily" })
+    expect(g.take("other", 1, T0 + 1000).ok).toBe(true)
+    expect(g.take("heavy", 1, T0 + 86_400_000).ok).toBe(true)
+  })
+
+  it("공용 출구 IP 는 막지 않고 세기만 한다", () => {
+    const g = gate({ perClientRpm: 0, rpm: 1000, burst: 1000, perClientDaily: 2, isShared: c => c === "egress" })
+    for (let i = 0; i < 5; i++) expect(g.take("egress", 1, T0).ok).toBe(true)
+    expect(g.top(5, T0)).toEqual([{ client: "egress", count: 5, shared: true }])
+  })
+
+  it("거부된 호출은 하루 몫을 쓰지 않는다", () => {
+    const g = gate({ perClientRpm: 0, rpm: 2, burst: 2, perClientDaily: 3 })
+    for (let i = 0; i < 10; i++) g.take("a", 1, T0) // 공유 2 만 통과
+    expect(g.top(1, T0)[0].count).toBe(2)
+    expect(g.take("a", 1, T0 + 60_000).ok).toBe(true)
+    expect(g.take("a", 1, T0 + 120_000)).toMatchObject({ ok: false, scope: "client-daily" })
+  })
+})
+
 describe("fallbackDeniedMessage", () => {
   it("거부 원인과 할 일을 적는다", () => {
     expect(fallbackDeniedMessage({ ok: false, scope: "client", retryAfterSec: 15 }, 60))
       .toMatch(/60 tool calls\/min per client.*retry in 15s.*own key/)
     expect(fallbackDeniedMessage({ ok: false, scope: "minute", retryAfterSec: 3 }, 60)).toMatch(/^Shared API quota exceeded/)
     expect(fallbackDeniedMessage({ ok: false, scope: "daily", retryAfterSec: 3 }, 60)).toMatch(/^Shared API daily cap reached/)
+    expect(fallbackDeniedMessage({ ok: false, scope: "client-daily", retryAfterSec: 9 }, 60, 3000))
+      .toMatch(/3000 tool calls per 24h per client.*Retry in 9s.*own key/)
   })
 })

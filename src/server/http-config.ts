@@ -2,6 +2,7 @@
 
 import { parseIntegerLimit, readExecutionLimits, type ExecutionLimits } from "../lib/execution-limits.js"
 import { resolveChainDeadlineMs } from "../tools/chain-deadline.js"
+import { parseCidrList } from "../lib/ip-cidr.js"
 
 const DEFAULT_BODY_LIMIT_BYTES = 100 * 1024
 const MAX_BODY_LIMIT_BYTES = 10 * 1024 * 1024
@@ -19,6 +20,8 @@ export interface HttpServerConfig {
   fallbackDailyCap: number
   fallbackPerIpRpm: number
   fallbackPerIpBurst: number
+  fallbackPerIpDaily: number
+  isSharedEgress: (ip: string) => boolean
   executionLimits: ExecutionLimits
 }
 
@@ -108,6 +111,9 @@ export function readHttpServerConfig(env: NodeJS.ProcessEnv = process.env): Http
     fallbackDailyCap: parseIntegerLimit("FALLBACK_DAILY_CAP", env.FALLBACK_DAILY_CAP, 0, 0, 100_000_000),
     fallbackPerIpRpm,
     fallbackPerIpBurst: parseIntegerLimit("FALLBACK_PER_IP_BURST", env.FALLBACK_PER_IP_BURST, Math.max(1, fallbackPerIpRpm), 1, 100_000),
+    // 클라이언트(IP)별 24시간 몫. 0 = 끔. 공용 출구 IP(FALLBACK_SHARED_EGRESS, IPv4 CIDR 쉼표 구분)는 빼고 센다
+    fallbackPerIpDaily: parseIntegerLimit("FALLBACK_PER_IP_DAILY", env.FALLBACK_PER_IP_DAILY, 0, 0, 100_000_000),
+    isSharedEgress: parseCidrList(env.FALLBACK_SHARED_EGRESS, "FALLBACK_SHARED_EGRESS"),
     executionLimits: readExecutionLimits(env),
   }
 }

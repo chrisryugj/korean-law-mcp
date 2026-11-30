@@ -363,16 +363,16 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.35**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.36**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.36 | Adds a per-IP daily share to the shared server key used by keyless calls, so one IP sending all day cannot use up the daily cap alone. Shared egress such as claude.ai connectors is exempt | Daily cap of 43,200 on the hosted server ran out in 17 hours → per-IP share |
 | 4.15.35 | Fixes precedent search that mixed the search term and the referenced statute into unrelated results. Only the referenced statute goes to the 법제처 API, and the term filters the returned case names | "해고" + 근로기준법: one 1970 case → **3** dismissal cases · 근로기준법 alone 3,141 (same count and top 3 as the official law-mcp) |
 | 4.15.34 | Adds the referenced statute (`refLaw`) to precedent search, the court (`court`) to precedent text, `date` to amendment tracking (before and after that day's amendment), `page` to law search, `offset`/`limit` for long tables of contents, and full ordinance text (`full`) | 6 remaining parameter gaps against the official law-mcp closed |
 | 4.15.33 | The ordinance radar's per-article check now reads the amendment and deletion marks in today's text instead of comparing old versions. One full text per statute, and no more "not checked" | Gwangjin-gu parking ordinance: **5** of 36 citations changed (including 주차장법 Article 12(6), deleted 2026-02-27) · not checked 16 → **0** |
 | 4.15.32 | Reads a bare "시행규칙 제N조" in ordinance text as the parent statute's enforcement rule, and takes each paragraph's own amendment mark as its reference date | Gwangjin-gu parking ordinance Article 15 "시행규칙 제6조제5항" checked |
 | 4.15.31 | Re-compared with the official law-mcp at the parameter and behavior level. Precedent date filters now reach the API, citation checks catch deleted articles and wrong penalties or amounts, three-tier and old/new comparisons select one article, and the ordinance radar checks each cited statute article. Adds statute body search, in-law article search, upcoming changes, delegated ordinances, ordinance-vs-statute side by side and legal term explanations | Damages · Supreme Court · 2015 precedents 0 → **98** · Criminal Act art. 241 (deleted) ✓exists → **✗deleted** · three-tier articles 5 → **all** · tools 104 → **110** · 1,526 tests |
-| 4.15.30 | Connects the Easy-to-find Life Law Open API directly. Life-law search now covers ten categories including precedents, appeals, interpretations and local ordinance guides, and `get_life_law` returns full Q&A answers and guides; `region` for local ordinance guides, `lang` for translated guides | “출산” + Yeoncheon → childbirth grant guide · 35 English guides · 15 tests |
 
 Earlier versions: see [CHANGELOG.md](CHANGELOG.md). Milestones:
 

@@ -11,6 +11,11 @@
  * 사용자도 429 를 받았다. 같은 날 claude.ai·OpenAI 의 egress IP 는 IP 하나당 분당 최대 36·56건이었다.
  *
  * 1 이 거부하면 공유 토큰을 건드리지 않고, 2·3 이 거부하면 1 에서 뺀 몫을 돌려준다.
+ *
+ * 1 앞에 클라이언트별 24시간 몫(FALLBACK_PER_IP_DAILY)도 본다. 분당 몫만으로는 한 IP 가 분당 60건을
+ * 하루 내내 보내면 일일 총량을 혼자 다 쓴다. 2026-11-30 실측: 일일 총량 43,200 이 17시간 만에 차서
+ * 키 없는 호출이 전부 429. 사용자 여럿이 같은 IP 로 오는 공용 출구(claude.ai 커넥터)는 isShared 로 빼고
+ * 세기만 한다. 통과한 호출만 센다.
  */
 
 import { createDailyCap, createKeyedTokenBuckets, createTokenBucket } from "./rate-limit.js"
@@ -21,9 +26,15 @@ export interface FallbackGateOptions {
   dailyCap: number
   perClientRpm: number
   perClientBurst: number
+  /** 클라이언트별 24시간 허용량. 0 이면 끔 */
+  perClientDaily?: number
+  /** 공용 출구 IP 판정. 참이면 클라이언트별 24시간 몫을 적용하지 않는다(세기는 한다) */
+  isShared?: (client: string) => boolean
+  /** 세는 클라이언트 수 상한 */
+  maxClients?: number
 }
 
-export type FallbackScope = "client" | "minute" | "daily"
+export type FallbackScope = "client" | "client-daily" | "minute" | "daily"
 
 export type FallbackVerdict =
   | { ok: true }
@@ -33,15 +44,29 @@ export interface FallbackGate {
   /** n = 이 요청이 소모하는 tools/call 개수 (배치는 개수만큼 서버 키를 쓴다) */
   take(client: string, n: number, now?: number): FallbackVerdict
   sweep(now?: number): void
+  /** 24시간 창 안에서 서버 키를 많이 쓴 클라이언트 (많은 순) */
+  top(n: number, now?: number): Array<{ client: string; count: number; shared: boolean }>
 }
 
 export function createFallbackGate(opts: FallbackGateOptions): FallbackGate {
   const perClient = createKeyedTokenBuckets(opts.perClientRpm, opts.perClientBurst)
   const minute = createTokenBucket(opts.rpm, opts.burst)
   const day = createDailyCap(opts.dailyCap)
+  const perDay = opts.perClientDaily ?? 0
+  const isShared = opts.isShared ?? (() => false)
+  const maxClients = opts.maxClients ?? 50_000
+  const used = new Map<string, { count: number; resetAt: number }>()
+  const usage = (client: string, now: number) => {
+    const u = used.get(client)
+    return u && now < u.resetAt ? u : undefined
+  }
 
   return {
     take(client, n, now = Date.now()) {
+      const today = usage(client, now)
+      if (perDay > 0 && today && today.count + n > perDay && !isShared(client)) {
+        return { ok: false, scope: "client-daily", retryAfterSec: Math.max(1, Math.ceil((today.resetAt - now) / 1000)) }
+      }
       const mine = perClient.take(client, n, now)
       if (!mine.ok) return { ok: false, scope: "client", retryAfterSec: mine.retryAfterSec }
       const shared = minute.take(n, now)
@@ -55,16 +80,32 @@ export function createFallbackGate(opts: FallbackGateOptions): FallbackGate {
         perClient.refund(client, n)
         return { ok: false, scope: "daily", retryAfterSec: daily.retryAfterSec }
       }
+      if (today) today.count += n
+      else {
+        if (used.size >= maxClients) used.delete(used.keys().next().value as string)
+        used.delete(client)
+        used.set(client, { count: n, resetAt: now + 86_400_000 })
+      }
       return { ok: true }
     },
-    sweep: (now) => perClient.sweep(now),
+    sweep(now = Date.now()) {
+      perClient.sweep(now)
+      for (const [client, u] of used) if (now >= u.resetAt) used.delete(client)
+    },
+    top(n, now = Date.now()) {
+      return [...used].filter(([, u]) => now < u.resetAt).sort((a, b) => b[1].count - a[1].count).slice(0, n)
+        .map(([client, u]) => ({ client, count: u.count, shared: isShared(client) }))
+    },
   }
 }
 
 const OWN_KEY = "provide your own key via 'apiKey' header (free: https://open.law.go.kr)"
 
 /** 429 본문 메시지. 에이전트가 읽고 사용자에게 옮길 수 있게 원인과 할 일을 같이 적는다 */
-export function fallbackDeniedMessage(verdict: Extract<FallbackVerdict, { ok: false }>, perClientRpm: number): string {
+export function fallbackDeniedMessage(verdict: Extract<FallbackVerdict, { ok: false }>, perClientRpm: number, perClientDaily = 0): string {
+  if (verdict.scope === "client-daily") {
+    return `This client used its daily share of the shared API key (${perClientDaily} tool calls per 24h per client). Retry in ${verdict.retryAfterSec}s, or ${OWN_KEY}.`
+  }
   if (verdict.scope === "daily") return `Shared API daily cap reached. Provide your own key via 'apiKey' header (free: https://open.law.go.kr).`
   if (verdict.scope === "client") {
     return `This client exceeded its share of the shared API key (${perClientRpm} tool calls/min per client). Slow down and retry in ${verdict.retryAfterSec}s, or ${OWN_KEY}.`

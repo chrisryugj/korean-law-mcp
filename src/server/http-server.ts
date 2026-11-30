@@ -283,8 +283,15 @@ export async function startHTTPServer(
     dailyCap: config.fallbackDailyCap,
     perClientRpm: config.fallbackPerIpRpm,
     perClientBurst: config.fallbackPerIpBurst,
+    perClientDaily: config.fallbackPerIpDaily,
+    isShared: config.isSharedEgress,
   })
-  if (config.fallbackPerIpRpm > 0) setInterval(() => fallbackGate.sweep(), 5 * 60 * 1000).unref()
+  setInterval(() => fallbackGate.sweep(), 5 * 60 * 1000).unref()
+  // 서버 키를 많이 쓰는 클라이언트를 한 시간마다 남긴다 (몫을 정할 근거)
+  setInterval(() => {
+    const top = fallbackGate.top(10)
+    if (top.length) console.error(`[fallback] 24h top: ${top.map(t => `${t.client}=${t.count}${t.shared ? "(shared)" : ""}`).join(" ")}`)
+  }, 60 * 60 * 1000).unref()
 
   // POST /mcp - stateless 요청 처리
   app.post("/mcp", async (req, res) => {
@@ -326,7 +333,7 @@ export async function startHTTPServer(
         res.setHeader("Retry-After", String(verdict.retryAfterSec))
         res.status(429).json({
           jsonrpc: "2.0",
-          error: { code: -32000, message: fallbackDeniedMessage(verdict, config.fallbackPerIpRpm) },
+          error: { code: -32000, message: fallbackDeniedMessage(verdict, config.fallbackPerIpRpm, config.fallbackPerIpDaily) },
           id: null,
         })
         return
