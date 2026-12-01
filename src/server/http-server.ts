@@ -17,6 +17,7 @@ import { maskSensitiveUrl } from "../lib/fetch-with-retry.js"
 import { TOOL_COUNTS } from "../tool-registry.js"
 import { VERSION } from "../version.js"
 import { readHttpServerConfig } from "./http-config.js"
+import { heavyCallLine, heavyThresholdMb } from "../lib/heavy-call-log.js"
 
 /** 타이밍 공격 내성 문자열 비교 (길이가 달라도 throw하지 않음) */
 function safeEqual(a: string, b: string): boolean {
@@ -79,6 +80,7 @@ export async function startHTTPServer(
   // Parse every security boundary before the listener is opened.  A bad value
   // must fail startup, not degrade into NaN and disable a comparison later.
   const config = readHttpServerConfig()
+  const heavyRssMb = heavyThresholdMb()
   const app = express()
   // Direct deployments must not trust a spoofable X-Forwarded-For header.
   // A reverse-proxy deployment opts in with a bounded numeric hop count.
@@ -376,6 +378,8 @@ export async function startHTTPServer(
       await server.connect(transport)
 
       // ALS로 요청 단위 API 키 격리 (동시 요청 안전)
+      const rssBefore = process.memoryUsage.rss()
+      const startedAt = Date.now()
       await requestContext.run({
         apiKey,
         signal: connectionAbort.signal,
@@ -383,6 +387,8 @@ export async function startHTTPServer(
       }, async () => {
         await transport!.handleRequest(req, res, req.body)
       })
+      const heavy = heavyCallLine(rssBefore, process.memoryUsage.rss(), Date.now() - startedAt, req.body, heavyRssMb)
+      if (heavy) console.error(heavy)
     } catch (error) {
       const scrubbed = scrubError(error)
       console.error("[POST /mcp] Error:", scrubbed.message)
