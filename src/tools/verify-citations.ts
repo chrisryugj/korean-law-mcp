@@ -52,11 +52,29 @@ interface ParsedCitation {
   claimText?: string
 }
 
-/** 수량 단위. 형량·기간·금액·비율. 같은 단위끼리 값으로 견준다 */
-const QUANTITY_REGEX = /(\d[\d,]*(?:\.\d+)?)\s*(천|백)?\s*(만|억)?\s*(천|백)?\s*(원|년|개월|월|일|시간|퍼센트|%|배)/g
+/** 수량 단위. 형량·기간·금액·비율. 같은 단위끼리 값으로 견준다. "1억 5천만원" 처럼 자릿수 말이 붙은 덩어리 여럿도 한 수량 */
+const QUANTITY_REGEX = /((?:\d[\d,]*(?:\.\d+)?\s*[억만천백십]+\s*)*\d[\d,]*(?:\.\d+)?\s*[억만천백십]*)\s*(원|년|개월|월|일|시간|퍼센트|%|배)/g
+const NUMBER_PART = /(\d[\d,]*(?:\.\d+)?)\s*([억만천백십]*)/g
+const SMALL_PLACE: Record<string, number> = { 천: 1000, 백: 100, 십: 10 }
+const BIG_PLACE: Record<string, number> = { 억: 1e8, 만: 1e4 }
 const UNIT_CLASS: Record<string, string> = { 원: "원", 년: "년", 개월: "월", 월: "월", 일: "일", 시간: "시간", 퍼센트: "%", "%": "%", 배: "배" }
 
-/** 글 속 수량(값·단위). "5천만원" 과 "5,000만 원" 은 같은 값 */
+/** "1억 5천만" → 150000000, "3천500만" → 35000000 */
+function koreanNumber(s: string): number {
+  let total = 0, group = 0
+  for (const [, digits, places] of s.matchAll(NUMBER_PART)) {
+    let n = parseFloat(digits.replace(/,/g, ""))
+    let flushed = false
+    for (const ch of places) {
+      if (SMALL_PLACE[ch]) n *= SMALL_PLACE[ch]
+      else { total += (group + n) * BIG_PLACE[ch]; group = 0; n = 0; flushed = true }
+    }
+    if (!flushed) group += n
+  }
+  return total + group
+}
+
+/** 글 속 수량(값·단위). "5천만원" 과 "5,000만 원", "1억 5천만원" 과 "150,000,000원" 은 같은 값 */
 export function quantitiesOf(text: string): Array<{ raw: string; key: string }> {
   const out: Array<{ raw: string; key: string }> = []
   QUANTITY_REGEX.lastIndex = 0
@@ -65,11 +83,7 @@ export function quantitiesOf(text: string): Array<{ raw: string; key: string }> 
     // 조문 번호·날짜("제3조"·"2016. 1. 6.")에 붙은 수는 수량이 아니다
     const before = text[m.index - 1] ?? ""
     if (before === "제") continue
-    let v = parseFloat(m[1].replace(/,/g, ""))
-    if (m[2]) v *= m[2] === "천" ? 1000 : 100
-    if (m[3]) v *= m[3] === "만" ? 1e4 : 1e8
-    if (m[4]) v *= m[4] === "천" ? 1000 : 100
-    out.push({ raw: m[0].replace(/\s+/g, ""), key: `${v}${UNIT_CLASS[m[5]]}` })
+    out.push({ raw: m[0].replace(/\s+/g, ""), key: `${koreanNumber(m[1])}${UNIT_CLASS[m[2]]}` })
   }
   return out
 }

@@ -39,4 +39,27 @@ describe("삭제 조문·수량 대조", () => {
     expect(quantitiesOf("5천만원 이하의 벌금").map(q => q.key)).toEqual(quantitiesOf("5,000만 원 이하").map(q => q.key))
     expect(quantitiesOf("제3조 2년")).toEqual([{ raw: "2년", key: "2년" }])
   })
+
+  it("자릿수 말이 여러 번 붙은 금액도 같은 값이면 같다 (#191)", () => {
+    const key = (s: string) => quantitiesOf(s).map(q => q.key)
+    expect(key("한도는 1억 5천만원이다")).toEqual(["150000000원"])
+    expect(key("150,000,000원")).toEqual(["150000000원"])
+    expect(key("1억5천만 원")).toEqual(["150000000원"])
+    expect(key("3천500만원")).toEqual(["35000000원"])
+    expect(key("1만 2천원")).toEqual(["12000원"])
+    expect(key("200,000,000원")).toEqual(["200000000원"])
+  })
+
+  it("원문 \"1억 5천만원\" 을 \"150,000,000원\" 으로 인용하면 통과, 다른 금액은 경고 (#191)", async () => {
+    const amountClient = {
+      searchLaw: vi.fn(async () => lawSearch.replace("형법", "시험법")),
+      getLawText: vi.fn(async () => JSON.stringify({ 법령: { 조문: { 조문단위: [{ 조문여부: "조문", 조문번호: "3", 조문제목: "금액", 조문내용: "제3조(금액) 한도는 1억 5천만원이다." }] } } })),
+      fetchApi: vi.fn(async () => "<PrecSearch><totalCnt>0</totalCnt></PrecSearch>"),
+    } as unknown as LawApiClient
+    for (const [amount, mismatch] of [["1억 5천만원", false], ["150,000,000원", false], ["200,000,000원", true]] as const) {
+      lawCache.clear()
+      const r = await verifyCitations(amountClient, { text: `시험법 제3조의 한도는 ${amount}이다.`, maxCitations: 15 })
+      expect(r.content[0].text.includes("NUMBER_MISMATCH"), amount).toBe(mismatch)
+    }
+  })
 })

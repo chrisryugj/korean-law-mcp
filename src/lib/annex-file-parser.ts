@@ -11,6 +11,9 @@
 // kordoc 은 별표 파일을 실제로 파싱할 때만 불러온다. 정적 import 면 기동 즉시 RSS 가
 // 27MB 늘어난다(로컬 실측). 5종이 1GB 를 나눠 쓰는 통합 호스트에선 큰 몫이다.
 import type { ParseResult, FileType } from "kordoc"
+import { fork } from "node:child_process"
+import { existsSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 
 // ─── 기존 인터페이스 호환 ────────────────────────────
 
@@ -27,11 +30,32 @@ export interface AnnexParseResult {
 
 // ─── 메인 엔트리 ─────────────────────────────────────
 
+/**
+ * 별표 파일 하나를 파싱한다. 빌드본에서는 자식 프로세스에서 파싱하고 끝나면 프로세스를 내린다.
+ * 같은 프로세스에서 파싱하면 큰 PDF 한 건에 RSS 가 150~350MB 늘고 내려오지 않았다(2026-12-01~02 운영
+ * [heavy] 로그 6건 모두 get_annexes, +190MB). 통합 호스트가 law RSS 상한 896MB 를 넘겼다고 재시작하면서
+ * 진행 중 요청이 502 로 끊겼다. 워커 스레드는 끝내도 RSS 가 남았고(리눅스 실측 365→398MB) 자식 프로세스는
+ * 본 프로세스 RSS 를 57MB 그대로 두었다. 자식은 한 번에 하나만 띄운다(동시에 여럿이면 피크가 겹친다).
+ * 자식 스크립트가 없는 실행(소스 직접 실행·시험)은 같은 프로세스에서 파싱한다.
+ */
 export async function parseAnnexFile(buffer: ArrayBuffer): Promise<AnnexParseResult> {
+  if (!existsSync(CHILD_SCRIPT)) return parseInProcess(buffer)
+  const run = lane.then(() => parseInChild(buffer, CHILD_SCRIPT))
+  lane = run.catch(() => undefined)
+  return run
+}
+
+const CHILD_SCRIPT = fileURLToPath(new URL("./annex-parse-child.js", import.meta.url))
+const CHILD_TIMEOUT_MS = 90_000
+let lane: Promise<unknown> = Promise.resolve()
+
+export async function parseInProcess(buffer: ArrayBuffer): Promise<AnnexParseResult> {
   const { parse } = await import("kordoc")
   // kordoc 4.17 은 OCR 모델이 캐시에 있으면 PDF 를 자동 OCR 한다 — 모델 유무로 결과·시간(파일당 최대 7초)이 갈리지 않게 끈다
-  const result: ParseResult = await parse(buffer, { ocr: false })
+  return toAnnexResult(await parse(buffer, { ocr: false }))
+}
 
+export function toAnnexResult(result: ParseResult): AnnexParseResult {
   if (result.success) {
     return {
       success: true,
@@ -47,6 +71,27 @@ export async function parseAnnexFile(buffer: ArrayBuffer): Promise<AnnexParseRes
     pageCount: result.pageCount,
     error: result.error,
   }
+}
+
+/** 자식 프로세스 하나를 띄워 파싱 한 건을 맡기고 결과를 받는다. 자식의 표준 출력은 버린다(stdio MCP 응답과 섞이지 않게) */
+export function parseInChild(buffer: ArrayBuffer, script: string, timeoutMs = CHILD_TIMEOUT_MS): Promise<AnnexParseResult> {
+  return new Promise(resolve => {
+    const child = fork(script, [], { execArgv: [], serialization: "advanced", stdio: ["ignore", "ignore", "ignore", "ipc"] })
+    let done = false
+    const finish = (r: AnnexParseResult): void => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      if (child.exitCode === null && child.signalCode === null) child.kill()
+      resolve(r)
+    }
+    const fail = (error: string): void => finish({ success: false, fileType: "unknown", error })
+    const timer = setTimeout(() => fail(`별표 파일 파싱이 ${Math.round(timeoutMs / 1000)}초 안에 끝나지 않음`), timeoutMs)
+    child.once("message", m => finish(m as AnnexParseResult))
+    child.once("error", e => fail(`별표 파일 파싱 프로세스 오류: ${e.message}`))
+    child.once("exit", (code, signal) => fail(`별표 파일 파싱 프로세스가 결과 없이 끝남 (${signal ?? code})`))
+    child.send(new Uint8Array(buffer))
+  })
 }
 
 // ─── 본문 미추출 판정 (#91) ───────────────────────────
