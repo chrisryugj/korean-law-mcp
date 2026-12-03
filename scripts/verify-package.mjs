@@ -124,6 +124,8 @@ export function verifyPackageArtifacts() {
     assert(file.startsWith("build/") || allowedTopLevel.has(file), `Unexpected packed artifact: ${file}`)
     assert(!file.includes("sse-server"), `Stale server artifact would be published: ${file}`)
   }
+  // 별표 파싱 자식 프로세스 스크립트가 빠지면 parseAnnexFile 이 조용히 같은 프로세스 파싱으로 돌아가 서버를 다시 막는다(4.15.40)
+  assert(files.includes("build/lib/annex-parse-child.js"), "build/lib/annex-parse-child.js must be packed (annex parsing runs in a child process)")
 
   console.log(`package artifacts verified (${files.length} packed files)`)
 }
