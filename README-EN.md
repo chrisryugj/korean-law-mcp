@@ -363,16 +363,16 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.40**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.41**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.41 | Updates the annex parser to kordoc 4.25.40. 231 real annexes parsed with both versions give the same body text | 231 annexes: 5.8 s → **3.9 s** · 4 differing characters out of 517,000 |
 | 4.15.40 | Parses annex files in a separate process that exits afterwards. One large annex raised server memory by hundreds of MB and caused the production memory-cap restarts. Citation checks now treat "1억 5천만원" and "150,000,000원" as the same amount | Server memory after parsing one PDF twice: 539 MB → **45 MB** |
 | 4.15.39 | Logs one line naming the tool when a single request raises server memory sharply (argument values are not logged), to find what drives the production memory-cap restarts | Threshold 64 MB (`MCP_HEAVY_RSS_MB`) |
 | 4.15.38 | Fixes ordinance annexes where a table and a form share the same number and both come back as forms: asking for the table by its exact `bylSeq` returned the form. An exact `bylSeq` match now wins, and otherwise the title marking (table vs form) decides | Anseong parking ordinance, table 4 request: form 4 → **table 4** |
 | 4.15.37 | Fixes a server stall of over a minute while reading one administrative rule with a very large annex. Rule bodies are now read in a single pass over the needed fields | Same rule 21.7 s → 0.03 s |
 | 4.15.36 | Adds a per-IP daily share to the shared server key used by keyless calls, so one IP sending all day cannot use up the daily cap alone. Shared egress such as claude.ai connectors is exempt | Daily cap of 43,200 on the hosted server ran out in 17 hours → per-IP share |
-| 4.15.35 | Fixes precedent search that mixed the search term and the referenced statute into unrelated results. Only the referenced statute goes to the 법제처 API, and the term filters the returned case names | "해고" + 근로기준법: one 1970 case → **3** dismissal cases · 근로기준법 alone 3,141 (same count and top 3 as the official law-mcp) |
 
 Earlier versions: see [CHANGELOG.md](CHANGELOG.md). Milestones:
 
