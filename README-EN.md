@@ -363,16 +363,16 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.42**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.43**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.43 | Citation checks now read fractions such as "3분의 2" as ratios and compare them with the quoted amount. Quoting "3분의 2 이상" as "2분의 1 이상" used to pass and now warns; quoting "100분의 50" as "50퍼센트" is treated as the same value | 3 fraction cases from the report: pass or false alarm → **judged correctly** |
 | 4.15.42 | Updates the annex parser to kordoc 4.25.41, which yields between PDF pages. Package verification now checks that the annex child-process script is packed | Longest stall on a 210-page PDF: 3,419 ms → **101 ms** |
 | 4.15.41 | Updates the annex parser to kordoc 4.25.40. 231 real annexes parsed with both versions give the same body text | 231 annexes: 5.8 s → **3.9 s** · 4 differing characters out of 517,000 |
 | 4.15.40 | Parses annex files in a separate process that exits afterwards. One large annex raised server memory by hundreds of MB and caused the production memory-cap restarts. Citation checks now treat "1억 5천만원" and "150,000,000원" as the same amount | Server memory after parsing one PDF twice: 539 MB → **45 MB** |
 | 4.15.39 | Logs one line naming the tool when a single request raises server memory sharply (argument values are not logged), to find what drives the production memory-cap restarts | Threshold 64 MB (`MCP_HEAVY_RSS_MB`) |
 | 4.15.38 | Fixes ordinance annexes where a table and a form share the same number and both come back as forms: asking for the table by its exact `bylSeq` returned the form. An exact `bylSeq` match now wins, and otherwise the title marking (table vs form) decides | Anseong parking ordinance, table 4 request: form 4 → **table 4** |
-| 4.15.37 | Fixes a server stall of over a minute while reading one administrative rule with a very large annex. Rule bodies are now read in a single pass over the needed fields | Same rule 21.7 s → 0.03 s |
 
 Earlier versions: see [CHANGELOG.md](CHANGELOG.md). Milestones:
 
