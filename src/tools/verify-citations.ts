@@ -58,6 +58,10 @@ const NUMBER_PART = /(\d[\d,]*(?:\.\d+)?)\s*([억만천백십]*)/g
 const SMALL_PLACE: Record<string, number> = { 천: 1000, 백: 100, 십: 10 }
 const BIG_PLACE: Record<string, number> = { 억: 1e8, 만: 1e4 }
 const UNIT_CLASS: Record<string, string> = { 원: "원", 년: "년", 개월: "월", 월: "월", 일: "일", 시간: "시간", 퍼센트: "%", "%": "%", 배: "배" }
+/** 분수. "3분의 2"·"1천분의 15"·"삼분의 이". 비율이라 백분율로 바꿔 "%" 와 견준다("100분의 50" = "50퍼센트").
+ *  한글 수사는 앞뒤가 다른 글자에 붙지 않을 때만 읽는다("구분의 일부"·"삼분의 이상"은 분수가 아니다) */
+const FRACTION_REGEX = /(\d+(?:,\d{3})*\s*[만천백십]*|(?<![가-힣])[일이삼사오육륙칠팔구십백천]+)\s*분의\s*(\d+(?:,\d{3})*(?:\.\d+)?|[일이삼사오육륙칠팔구십백천]+(?![가-힣]))/g
+const SINO_DIGIT: Record<string, number> = { 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 륙: 6, 칠: 7, 팔: 8, 구: 9 }
 
 /** "1억 5천만" → 150000000, "3천500만" → 35000000 */
 function koreanNumber(s: string): number {
@@ -74,7 +78,23 @@ function koreanNumber(s: string): number {
   return total + group
 }
 
-/** 글 속 수량(값·단위). "5천만원" 과 "5,000만 원", "1억 5천만원" 과 "150,000,000원" 은 같은 값 */
+/** 분수의 분모·분자. "3"·"1천"은 아라비아 숫자, "이십오"·"백"은 한글 수사. 수사 숫자가 겹치면("이이") 수가 아니다 */
+function fractionPart(s: string): number {
+  if (/\d/.test(s)) return koreanNumber(s)
+  let total = 0, digit = 0
+  for (const ch of s) {
+    if (SINO_DIGIT[ch]) {
+      if (digit) return NaN
+      digit = SINO_DIGIT[ch]
+    } else {
+      total += (digit || 1) * SMALL_PLACE[ch]
+      digit = 0
+    }
+  }
+  return total + digit
+}
+
+/** 글 속 수량(값·단위). "5천만원" 과 "5,000만 원", "1억 5천만원" 과 "150,000,000원", "100분의 50" 과 "50퍼센트" 는 같은 값 */
 export function quantitiesOf(text: string): Array<{ raw: string; key: string }> {
   const out: Array<{ raw: string; key: string }> = []
   QUANTITY_REGEX.lastIndex = 0
@@ -84,6 +104,13 @@ export function quantitiesOf(text: string): Array<{ raw: string; key: string }> 
     const before = text[m.index - 1] ?? ""
     if (before === "제") continue
     out.push({ raw: m[0].replace(/\s+/g, ""), key: `${koreanNumber(m[1])}${UNIT_CLASS[m[2]]}` })
+  }
+  FRACTION_REGEX.lastIndex = 0
+  while ((m = FRACTION_REGEX.exec(text)) !== null) {
+    const percent = fractionPart(m[2]) / fractionPart(m[1]) * 100
+    if (!Number.isFinite(percent)) continue
+    // 3분의 2 와 6분의 4 처럼 나누어 떨어지지 않는 같은 값이 부동소수 끝자리로 갈리지 않게 반올림
+    out.push({ raw: m[0].replace(/\s+/g, ""), key: `${Math.round(percent * 1e6) / 1e6}%` })
   }
   return out
 }
