@@ -62,4 +62,43 @@ describe("삭제 조문·수량 대조", () => {
       expect(r.content[0].text.includes("NUMBER_MISMATCH"), amount).toBe(mismatch)
     }
   })
+
+  it("분수(\"N분의 M\")는 비율로 읽어 같은 값이면 같다", () => {
+    const key = (s: string) => quantitiesOf(s).map(q => q.key)
+    expect(key("재적의원 3분의 2 이상의 찬성")).toEqual(key("재적의원 삼분의 이 이상의 찬성"))
+    expect(key("3분의 2")).toEqual(key("6분의 4"))
+    expect(key("100분의 50")).toEqual(["50%"])
+    expect(key("2분의 1")).toEqual(key("50퍼센트"))
+    expect(key("1천분의 15")).toEqual(key("1.5%"))
+    expect(key("3분의 2")).not.toEqual(key("2분의 1"))
+    expect(quantitiesOf("3분의2 이상")).toEqual([{ raw: "3분의2", key: key("3분의 2")[0] }])
+    // 분수가 아닌 "분의"
+    expect(key("30분의 휴게시간")).toEqual([])
+    expect(key("각 호 구분의 일부")).toEqual([])
+    expect(key("삼분의 이상")).toEqual([])
+  })
+
+  it("원문 \"3분의 2 이상\" 을 다른 분수로 인용하면 경고, 같은 값이면 통과", async () => {
+    const fractionClient = {
+      searchLaw: vi.fn(async () => lawSearch.replace("형법", "시험법")),
+      getLawText: vi.fn(async () => JSON.stringify({ 법령: { 조문: { 조문단위: [{ 조문여부: "조문", 조문번호: "3", 조문제목: "의결", 조문내용: "제3조(의결) 재적의원 3분의 2 이상의 찬성으로 의결한다." }] } } })),
+      fetchApi: vi.fn(async () => "<PrecSearch><totalCnt>0</totalCnt></PrecSearch>"),
+    } as unknown as LawApiClient
+    for (const [ratio, mismatch] of [["3분의 2", false], ["삼분의 이", false], ["2분의 1", true], ["이분의 일", true]] as const) {
+      lawCache.clear()
+      const r = await verifyCitations(fractionClient, { text: `시험법 제3조는 재적의원 ${ratio} 이상의 찬성으로 의결한다.`, maxCitations: 15 })
+      expect(r.content[0].text.includes("NUMBER_MISMATCH"), ratio).toBe(mismatch)
+    }
+  })
+
+  it("원문 \"100분의 50\" 을 \"50퍼센트\" 로 인용하면 통과", async () => {
+    const percentClient = {
+      searchLaw: vi.fn(async () => lawSearch.replace("형법", "시험법")),
+      getLawText: vi.fn(async () => JSON.stringify({ 법령: { 조문: { 조문단위: [{ 조문여부: "조문", 조문번호: "3", 조문제목: "감경", 조문내용: "제3조(감경) 과태료를 100분의 50 범위에서 줄일 수 있다." }] } } })),
+      fetchApi: vi.fn(async () => "<PrecSearch><totalCnt>0</totalCnt></PrecSearch>"),
+    } as unknown as LawApiClient
+    const r = await verifyCitations(percentClient, { text: "시험법 제3조는 과태료를 50퍼센트 범위에서 줄일 수 있게 한다.", maxCitations: 15 })
+    expect(r.content[0].text).toContain("✓ 시험법 제3조(감경) 실존")
+    expect(r.content[0].text).not.toContain("NUMBER_MISMATCH")
+  })
 })
