@@ -101,4 +101,29 @@ describe("삭제 조문·수량 대조", () => {
     expect(r.content[0].text).toContain("✓ 시험법 제3조(감경) 실존")
     expect(r.content[0].text).not.toContain("NUMBER_MISMATCH")
   })
+
+  it("분자에 자릿수 말이 붙은 \"1천분의 1백\" 은 \"1천분의 100\" 과 같은 값으로 읽는다 (#195)", async () => {
+    const key = (s: string) => quantitiesOf(s).map(q => q.key)
+    expect(key("1천분의 1백")).toEqual(key("1천분의 100"))
+    expect(key("1천분의 1백")).toEqual(["10%"])
+    expect(key("100분의 1십")).toEqual(key("100분의 10"))
+    // 분자 뒤 "만"은 조사("~만")라 자릿수로 읽지 않는다
+    expect(key("손해의 2분의 1만 인정한다")).toEqual(["50%"])
+    for (const [source, quote, mismatch] of [
+      ["10퍼센트", "1천분의 1백", false],
+      ["1천분의 1", "1천분의 1백", true],
+      ["10퍼센트", "1천분의 100", false],
+      ["1천분의 1", "1천분의 100", true],
+    ] as const) {
+      lawCache.clear()
+      const client = {
+        searchLaw: vi.fn(async () => lawSearch.replace("형법", "시험법")),
+        getLawText: vi.fn(async () => JSON.stringify({ 법령: { 조문: { 조문단위: [{ 조문여부: "조문", 조문번호: "3", 조문제목: "비율", 조문내용: `제3조(비율) 한도는 ${source}이다.` }] } } })),
+        fetchApi: vi.fn(async () => "<PrecSearch><totalCnt>0</totalCnt></PrecSearch>"),
+      } as unknown as LawApiClient
+      const r = await verifyCitations(client, { text: `시험법 제3조에 따른 한도는 ${quote}이다.`, maxCitations: 15 })
+      expect(r.content[0].text).toContain("시험법 제3조")
+      expect(r.content[0].text.includes("NUMBER_MISMATCH"), `${source} / ${quote}`).toBe(mismatch)
+    }
+  })
 })
