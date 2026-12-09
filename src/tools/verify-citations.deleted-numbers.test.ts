@@ -147,4 +147,27 @@ describe("삭제 조문·수량 대조", () => {
       expect(r.content[0].text.includes("NUMBER_MISMATCH"), `${source} / ${quote}`).toBe(mismatch)
     }
   })
+
+  it("날짜(\"2025년 3월 2일\"·\"2025년 3월\")는 수량이 아니다. 기간 \"3월\"·\"1년 6월\"은 그대로 읽는다", async () => {
+    const key = (s: string) => quantitiesOf(s).map(q => q.key)
+    expect(key("2025년 3월 2일 기소된 피고인")).toEqual([])
+    expect(key("2025년 3월부터 3년 이하의 징역")).toEqual(["3년"])
+    expect(key("3월 이내에 신고")).toEqual(["3월"])
+    expect(key("1년 6월 이하의 징역")).toEqual(["1년", "6월"])
+    for (const [source, quote, mismatch] of [
+      ["3년 이하의 징역에 처한다", "2025년 3월 2일 기소된 피고인은 3년 이하의 징역에 처해진다", false],
+      ["3년 이하의 징역에 처한다", "2025년 3월 2일 기소된 피고인은 5년 이하의 징역에 처해진다", true],
+      ["3월 이내에 신고하여야 한다", "6월 이내에 신고하게 한다", true],
+    ] as const) {
+      lawCache.clear()
+      const client = {
+        searchLaw: vi.fn(async () => lawSearch.replace("형법", "시험법")),
+        getLawText: vi.fn(async () => JSON.stringify({ 법령: { 조문: { 조문단위: [{ 조문여부: "조문", 조문번호: "3", 조문제목: "벌칙", 조문내용: `제3조(벌칙) ${source}.` }] } } })),
+        fetchApi: vi.fn(async () => "<PrecSearch><totalCnt>0</totalCnt></PrecSearch>"),
+      } as unknown as LawApiClient
+      const r = await verifyCitations(client, { text: `시험법 제3조에 따라 ${quote}.`, maxCitations: 15 })
+      expect(r.content[0].text).toContain("시험법 제3조")
+      expect(r.content[0].text.includes("NUMBER_MISMATCH"), `${source} / ${quote}`).toBe(mismatch)
+    }
+  })
 })
