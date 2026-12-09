@@ -247,6 +247,11 @@ function extractClaimTitle(after: string): string | undefined {
   return t
 }
 
+/** 인용 뒤 같은 문장의 끝. 마침표·줄바꿈·다음 조문 인용. 숫자 사이 점("1.5배")은 소수점이라 끊지 않는다 */
+const SENTENCE_END_REGEX = /(?<!\d)\.|\.(?!\d)|[。!?\n]|제\s*\d+\s*조/
+/** 점 찍은 날짜("2024. 3. 1."·"2024.3.1."·"2024. 3."). 문장 끝을 찾기 전에 같은 길이의 공백으로 가린다 */
+const DOTTED_DATE_REGEX = /(?<!\d)\d{4}\.\s*\d{1,2}\.(?:\s*\d{1,2}\.)?/g
+
 // export: 조응 해소·법령명 역추적이 순회 상태에 의존하므로 단위 테스트로 고정한다.
 export function parseCitations(text: string, maxCitations: number): ParsedCitation[] {
   const citations: ParsedCitation[] = []
@@ -306,9 +311,9 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
     // 조문 번호 바로 뒤 "(제목)" 캡처 — 내용검증(matchCitationContent)용
     const afterIdx = m.index + raw.length
     const claimTitle = extractClaimTitle(text.slice(afterIdx, afterIdx + 45))
-    // 같은 문장. 마침표·줄바꿈·다음 조문 인용 앞까지(150자 안). 숫자 사이 점("1.5배")은 소수점이라 끊지 않는다
+    // 같은 문장. 마침표·줄바꿈·다음 조문 인용 앞까지(150자 안). 점 찍은 날짜("2024. 3. 1.")의 점에서는 끊지 않는다
     const tail = text.slice(afterIdx, afterIdx + 150)
-    const stop = tail.search(/(?<!\d)\.|\.(?!\d)|[。!?\n]|제\s*\d+\s*조/)
+    const stop = tail.replace(DOTTED_DATE_REGEX, d => " ".repeat(d.length)).search(SENTENCE_END_REGEX)
     const claimText = stop >= 0 ? tail.slice(0, stop) : tail
 
     citations.push({
