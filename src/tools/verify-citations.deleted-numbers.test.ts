@@ -35,6 +35,27 @@ describe("삭제 조문·수량 대조", () => {
     expect(ok.content[0].text).not.toContain("NUMBER_MISMATCH")
   })
 
+  it("인용문의 소수(\"1.5배\")는 소수점에서 문장을 끊지 않고 대조한다", async () => {
+    for (const [source, quote, mismatch] of [
+      ["과태료를 2배로 가중한다", "과태료를 1.5배로 가중한다", true],
+      ["과태료를 1.5배로 가중한다", "과태료를 1.5배로 가중한다", false],
+      ["세율은 100분의 10으로 한다", "세율을 12.5퍼센트로 정한다", true],
+      ["세율은 100분의 12.5로 한다", "세율을 12.5퍼센트로 정한다", false],
+      // 문장 끝 마침표에서는 여전히 끊는다. 다음 문장의 "3배"는 대조하지 않는다
+      ["과태료를 2배로 가중한다", "과태료를 2배로 가중한다. 다른 법은 3배다", false],
+    ] as const) {
+      lawCache.clear()
+      const client = {
+        searchLaw: vi.fn(async () => lawSearch.replace("형법", "시험법")),
+        getLawText: vi.fn(async () => JSON.stringify({ 법령: { 조문: { 조문단위: [{ 조문여부: "조문", 조문번호: "3", 조문제목: "가중", 조문내용: `제3조(가중) ${source}.` }] } } })),
+        fetchApi: vi.fn(async () => "<PrecSearch><totalCnt>0</totalCnt></PrecSearch>"),
+      } as unknown as LawApiClient
+      const r = await verifyCitations(client, { text: `시험법 제3조는 ${quote}.`, maxCitations: 15 })
+      expect(r.content[0].text).toContain("시험법 제3조")
+      expect(r.content[0].text.includes("NUMBER_MISMATCH"), `${source} / ${quote}`).toBe(mismatch)
+    }
+  })
+
   it("금액은 표기가 달라도 같은 값이면 같다", () => {
     expect(quantitiesOf("5천만원 이하의 벌금").map(q => q.key)).toEqual(quantitiesOf("5,000만 원 이하").map(q => q.key))
     expect(quantitiesOf("제3조 2년")).toEqual([{ raw: "2년", key: "2년" }])

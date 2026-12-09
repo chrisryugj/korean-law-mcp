@@ -302,9 +302,9 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
     // 조문 번호 바로 뒤 "(제목)" 캡처 — 내용검증(matchCitationContent)용
     const afterIdx = m.index + raw.length
     const claimTitle = extractClaimTitle(text.slice(afterIdx, afterIdx + 45))
-    // 같은 문장. 마침표·줄바꿈·다음 조문 인용 앞까지(150자 안)
+    // 같은 문장. 마침표·줄바꿈·다음 조문 인용 앞까지(150자 안). 숫자 사이 점("1.5배")은 소수점이라 끊지 않는다
     const tail = text.slice(afterIdx, afterIdx + 150)
-    const stop = tail.search(/[.。!?\n]|제\s*\d+\s*조/)
+    const stop = tail.search(/(?<!\d)\.|\.(?!\d)|[。!?\n]|제\s*\d+\s*조/)
     const claimText = stop >= 0 ? tail.slice(0, stop) : tail
 
     citations.push({
