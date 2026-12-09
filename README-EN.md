@@ -363,10 +363,11 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.44**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.45**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.45 | Citation checks no longer cut a quote at a decimal point ("1.5배") and skip the quantity check, and no longer read a date ("2025년 3월 2일") as a sentence length or period and flag a correct quote | Reported cases misjudged: 3 (2 decimals, 1 date) → **all 3 judged correctly** |
 | 4.15.44 | Citation checks no longer read a fraction whose numerator carries a place word ("1천분의 1백") as "1천분의 1". The same ratio no longer warns, and a ratio 100 times off no longer passes | 4 reported cases: 2 misjudged → **all 4 judged correctly** |
 | 4.15.43 | Citation checks now read fractions such as "3분의 2" as ratios and compare them with the quoted amount. Quoting "3분의 2 이상" as "2분의 1 이상" used to pass and now warns; quoting "100분의 50" as "50퍼센트" is treated as the same value | 3 fraction cases from the report: pass or false alarm → **judged correctly** |
 | 4.15.42 | Updates the annex parser to kordoc 4.25.41, which yields between PDF pages. Package verification now checks that the annex child-process script is packed | Longest stall on a 210-page PDF: 3,419 ms → **101 ms** |
