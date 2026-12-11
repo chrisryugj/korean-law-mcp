@@ -183,3 +183,47 @@ describe("verifyCaseCitations — 실존 확인", () => {
     expect(r.lines.join("\n")).toContain("미검증")
   })
 })
+
+describe("verifyCaseCitations — 헌재 사건번호는 헌재결정례에서 확인한다 (#205)", () => {
+  const detcXml = (...caseNos: string[]) => `<?xml version="1.0" encoding="UTF-8"?><DetcSearch>` +
+    `<totalCnt>${caseNos.length}</totalCnt><page>1</page>` +
+    caseNos.map(no => `<Detc><헌재결정례일련번호>1</헌재결정례일련번호>` +
+      `<사건명><![CDATA[도시계획법 제6조 위헌소원]]></사건명><사건번호>${no}</사건번호>` +
+      `<종국일자>19991021</종국일자></Detc>`).join("") +
+    `</DetcSearch>`
+  const emptyPrec = `<?xml version="1.0" encoding="UTF-8"?><PrecSearch><totalCnt>0</totalCnt><page>1</page></PrecSearch>`
+
+  // 법제처 DB처럼 target별로 다른 결과를 돌려주는 가짜 클라이언트
+  const client = (detc: string) => {
+    const targets: string[] = []
+    const fake = {
+      fetchApi: async (opts: { target: string }) => {
+        targets.push(opts.target)
+        return opts.target === "detc" ? detc : emptyPrec
+      },
+    } as unknown as LawApiClient
+    return { fake, targets }
+  }
+
+  it("실존하는 헌재 사건번호를 판례가 아닌 헌재결정례로 찾아 실존으로 본다", async () => {
+    const { fake, targets } = client(detcXml("97헌바26"))
+    const r = await verifyCaseCitations(fake, "헌법재판소 97헌바26 결정 참조.")
+    expect(r.ok).toBe(1)
+    expect(r.lines[0]).toContain("헌법재판소 19991021")
+    expect(targets).toEqual(["detc"])
+  })
+
+  it("detc의 전방 일치로 딸려 온 다른 사건번호는 실존 근거로 삼지 않는다", async () => {
+    const { fake } = client(detcXml("2019헌바26", "2011헌바353"))
+    const r = await verifyCaseCitations(fake, "헌재 97헌바26 결정")
+    expect(r.ok).toBe(0)
+    expect(r.unknown).toBe(1)
+    expect(r.lines[0]).toContain("헌재결정례에서 검색되지 않음")
+  })
+
+  it("대법원 사건번호는 여전히 판례에서 확인한다", async () => {
+    const { fake, targets } = client(detcXml())
+    await verifyCaseCitations(fake, "대법원 2013다61381 판결")
+    expect(targets).toEqual(["prec"])
+  })
+})
