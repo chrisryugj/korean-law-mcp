@@ -165,13 +165,24 @@ async function verifyConstitutional(
   caseNo: string,
   apiKey?: string
 ): Promise<{ mark: "ok" | "unknown"; line: string }> {
-  const xml = await apiClient.fetchApi({
-    endpoint: "lawSearch.do",
-    target: "detc",
-    extraParams: { nb: caseNo, display: "20" },
-    apiKey,
-  })
-  const hit = parseConstitutionalXML(xml).items.find(i => fieldHasExactCase(i.사건번호 || "", caseNo))
+  // 전방 일치라 짧은 일련번호("…헌바1")는 한 페이지(20건)를 넘겨 올 수 있다.
+  // 정확 일치를 찾거나 결과가 바닥날 때까지 몇 페이지만 더 따라간다.
+  const DISPLAY = 20
+  const MAX_PAGES = 5
+  let hit: ReturnType<typeof parseConstitutionalXML>["items"][number] | undefined
+  let seen = 0
+  for (let page = 1; page <= MAX_PAGES && !hit; page++) {
+    const xml = await apiClient.fetchApi({
+      endpoint: "lawSearch.do",
+      target: "detc",
+      extraParams: { nb: caseNo, display: String(DISPLAY), page: String(page) },
+      apiKey,
+    })
+    const parsed = parseConstitutionalXML(xml)
+    hit = parsed.items.find(i => fieldHasExactCase(i.사건번호 || "", caseNo))
+    seen += parsed.items.length
+    if (parsed.items.length === 0 || seen >= parsed.totalCnt) break
+  }
   if (hit) {
     const meta = ["헌법재판소", hit.종국일자].filter(Boolean).join(" ")
     return { mark: "ok", line: `✓ ${caseNo} 실존 — ${meta} ${hit.사건명 || ""}`.trimEnd() }

@@ -221,6 +221,24 @@ describe("verifyCaseCitations — 헌재 사건번호는 헌재결정례에서 �
     expect(r.lines[0]).toContain("헌재결정례에서 검색되지 않음")
   })
 
+  it("정확 일치가 뒤 페이지에 있어도 페이지를 따라가 찾는다", async () => {
+    const row = (no: string) => `<Detc><사건번호>${no}</사건번호><사건명>x</사건명><종국일자>20000101</종국일자></Detc>`
+    const pages: Record<string, string> = {
+      "1": `<DetcSearch><totalCnt>21</totalCnt><page>1</page>${Array.from({ length: 20 }, (_, i) => row(`2019헌바1${i}`)).join("")}</DetcSearch>`,
+      "2": `<DetcSearch><totalCnt>21</totalCnt><page>2</page>${row("2019헌바1")}</DetcSearch>`,
+    }
+    const asked: string[] = []
+    const fake = {
+      fetchApi: async (opts: { extraParams: { page: string } }) => {
+        asked.push(opts.extraParams.page)
+        return pages[opts.extraParams.page] ?? "<DetcSearch><totalCnt>0</totalCnt></DetcSearch>"
+      },
+    } as unknown as LawApiClient
+    const r = await verifyCaseCitations(fake, "헌재 2019헌바1 결정")
+    expect(r.ok).toBe(1)
+    expect(asked).toEqual(["1", "2"])
+  })
+
   it("대법원 사건번호는 여전히 판례에서 확인한다", async () => {
     const { fake, targets } = client(detcXml())
     await verifyCaseCitations(fake, "대법원 2013다61381 판결")
