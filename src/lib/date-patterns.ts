@@ -29,7 +29,10 @@ function monthsAgo(n: number, base: Date = new Date()): Date {
 /** 오늘 기준 N년 전 */
 function yearsAgo(n: number, base: Date = new Date()): Date {
   const d = new Date(base)
+  // 2월 29일에서 평년으로 이동하면 setFullYear가 3월 1일로 넘기므로 말일로 보정한다.
+  const month = d.getMonth()
   d.setFullYear(d.getFullYear() - n)
+  if (d.getMonth() !== month) d.setDate(0)
   return d
 }
 
