@@ -7,7 +7,7 @@
 
 import { parseLawNameAndHint } from "./annex-notation.js"
 import { RELATIVE_NOW_WORDS, RELATIVE_PAST_WORDS } from "./date-patterns.js"
-import { kstNow } from "./date-types.js"
+import { kstToday } from "./date-types.js"
 
 /**
  * 조문 표기 정규식.
@@ -163,12 +163,12 @@ export function extractTimeTravel(query: string): Record<string, unknown> {
   if (dates[0]) params.fromDate = toYmd(dates[0])
   // 연도 없는 상대 과거("작년이랑 지금")는 여기서 연초로 확정해야 단독 완결된다(#150) —
   // 비우면 시나리오가 입력 안내로 끝난다. 예전·과거·종전은 날짜가 정해지지 않아 그대로 둔다
-  else if (/재작년|작년/.test(query)) params.fromDate = `${kstNow().getFullYear() - (/재작년/.test(query) ? 2 : 1)}0101`
+  else if (/재작년|작년/.test(query)) params.fromDate = `${kstToday().getFullYear() - (/재작년/.test(query) ? 2 : 1)}0101`
   if (dates[1]) params.toDate = toYmd(dates[1])
   // "지금" 쪽 어휘는 date-patterns 한 벌에서 온다 — 여기만 좁으면 같은 질문이
   // "vs 현행"은 되고 "vs 올해"는 안 되는, 표현에 따라 갈리는 라우팅이 된다(#144 후속)
   else if (new RegExp(RELATIVE_NOW_WORDS).test(query)) {
-    const now = kstNow()
+    const now = kstToday()
     params.toDate = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`
   }
   const lawName = lawNameFromQuery(
