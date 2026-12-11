@@ -11,8 +11,9 @@
  * (형사소송법에 섞인 1948년 동명 타법 1행만 제외), 분리시행 슬라이스를 더 담았다(소득세법 시행령 +78).
  */
 import type { LawApiClient } from "./api-client.js"
+import { parseAbolishedLawsXml, type AbolishedLaw } from "./abolished-laws.js"
 import { extractTag } from "./xml-parser.js"
-import { findLaws, parseLawXml, INTERPUNCT_CHARS, type LawInfo } from "./law-search.js"
+import { findLaws, parseLawXml, INTERPUNCT_CHARS } from "./law-search.js"
 import { normalizeLawSearchText, resolveLawAlias } from "./search-normalizer.js"
 import { rethrowIfFatal } from "./fatal-errors.js"
 import {
@@ -81,17 +82,22 @@ export async function findFormerName(
   name: string,
   apiKey?: string,
   keys: Set<string> = new Set([nameKey(name)]),
-): Promise<ResolvedLaw | undefined> {
-  let rows: LawInfo[] = []
+): Promise<(ResolvedLaw & { abolished?: AbolishedLaw }) | undefined> {
+  let xml: string
   try {
-    rows = parseLawXml(await apiClient.searchLaw(name, apiKey, 100, "eflaw"), 100)
+    xml = await apiClient.searchLaw(name, apiKey, 100, "eflaw")
   } catch (error) {
     rethrowIfFatal(error)
+    return undefined
   }
-  const old = rows
+  const old = parseLawXml(xml, 100)
     .filter(r => r.lawId && keys.has(nameKey(r.lawName)))
     .sort((a, b) => (b.effectiveDate || "").localeCompare(a.effectiveDate || ""))[0]
-  return old ? { lawId: old.lawId, matchedName: old.lawName } : undefined
+  if (!old) return undefined
+  // 연혁에는 제명 변경 전 이름도 있다. 같은 ID의 최신 이력이 같은 이름으로 폐지된 경우만 안내한다.
+  const abolished = parseAbolishedLawsXml(xml, old.lawName)
+    .find(r => r.lawId === old.lawId && nameKey(r.name) === nameKey(old.lawName))
+  return { lawId: old.lawId, matchedName: old.lawName, ...(abolished && { abolished }) }
 }
 
 function fetchLineagePage(apiClient: LawApiClient, lawId: string, page: number, apiKey?: string): Promise<string> {

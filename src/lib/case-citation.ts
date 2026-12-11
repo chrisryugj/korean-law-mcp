@@ -171,6 +171,7 @@ async function verifyConstitutional(
   const MAX_PAGES = 5
   let hit: ReturnType<typeof parseConstitutionalXML>["items"][number] | undefined
   let seen = 0
+  let truncated = false
   for (let page = 1; page <= MAX_PAGES && !hit; page++) {
     const xml = await apiClient.fetchApi({
       endpoint: "lawSearch.do",
@@ -182,10 +183,14 @@ async function verifyConstitutional(
     hit = parsed.items.find(i => fieldHasExactCase(i.사건번호 || "", caseNo))
     seen += parsed.items.length
     if (parsed.items.length === 0 || seen >= parsed.totalCnt) break
+    truncated = page === MAX_PAGES
   }
   if (hit) {
     const meta = ["헌법재판소", hit.종국일자].filter(Boolean).join(" ")
     return { mark: "ok", line: `✓ ${caseNo} 실존 — ${meta} ${hit.사건명 || ""}`.trimEnd() }
+  }
+  if (truncated) {
+    return { mark: "unknown", line: `⚠ ${caseNo} 미확인 (헌재결정례 ${MAX_PAGES}페이지 조회 한도에 도달했습니다. 나머지 결과는 확인하지 못했습니다.)` }
   }
   return {
     mark: "unknown",

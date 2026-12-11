@@ -239,6 +239,20 @@ describe("verifyCaseCitations — 헌재 사건번호는 헌재결정례에서 �
     expect(asked).toEqual(["1", "2"])
   })
 
+  it("조회 상한까지 정확히 일치하지 않으면 미확인으로 남기고 한도를 밝힌다", async () => {
+    let calls = 0
+    const fake = {
+      fetchApi: async () => {
+        calls++
+        return detcXml("2019헌바11").replace("<totalCnt>1", "<totalCnt>200")
+      },
+    } as unknown as LawApiClient
+    const r = await verifyCaseCitations(fake, "2019헌바1")
+    expect(calls).toBe(5)
+    expect(r.unknown).toBe(1)
+    expect(r.lines[0]).toContain("조회 한도")
+  })
+
   it("대법원 사건번호는 여전히 판례에서 확인한다", async () => {
     const { fake, targets } = client(detcXml())
     await verifyCaseCitations(fake, "대법원 2013다61381 판결")

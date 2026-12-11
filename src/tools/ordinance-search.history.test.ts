@@ -1,6 +1,6 @@
-import { describe, it, expect } from "vitest"
-import { searchOrdinance } from "./ordinance-search.js"
-import type { LawApiClient } from "../lib/api-client.js"
+import { describe, it, expect, vi } from "vitest"
+import { searchOrdinance, SearchOrdinanceSchema } from "./ordinance-search.js"
+import { LawApiClient } from "../lib/api-client.js"
 
 const XML =
   `<?xml version="1.0" encoding="UTF-8"?><OrdinSearch><target>ordin</target><totalCnt>2</totalCnt><page>1</page>` +
@@ -9,8 +9,9 @@ const XML =
   `</OrdinSearch>`
 
 function client() {
-  const calls: any[] = []
-  const c = { async searchOrdinance(p: any) { calls.push(p); return XML } } as unknown as LawApiClient
+  type Params = Parameters<LawApiClient["searchOrdinance"]>[0]
+  const calls: Params[] = []
+  const c = { async searchOrdinance(p: Params) { calls.push(p); return XML } } as unknown as LawApiClient
   return { c, calls }
 }
 
@@ -25,6 +26,37 @@ describe("search_ordinance history", () => {
     expect(text).toContain("연혁 검색 결과")
     expect(text).toContain("[2000001]")
     expect(text).toContain("공포번호: 3776 (일부개정)")
+  })
+  it.each(["20230229~20231231", "20241231~20240101", "20240101~20241301"])("잘못된 시행일 범위 %s를 거부한다", effectiveRange => {
+    expect(SearchOrdinanceSchema.safeParse({ query: "조례", effectiveRange }).success).toBe(false)
+  })
+  it("윤일과 같은 날 범위를 허용한다", () => {
+    expect(SearchOrdinanceSchema.safeParse({ query: "조례", effectiveRange: "20240229~20240229" }).success).toBe(true)
+  })
+  it("API가 시행일 범위를 무시해도 다른 판으로 안내하지 않는다", async () => {
+    const { c } = client()
+    const r = await searchOrdinance(c, { query: "제주 조례", display: 20, history: true, effectiveRange: "20240101~20241231" })
+    expect(r.content[0].text).toContain("[2000001]")
+    expect(r.content[0].text).not.toContain("2000002")
+  })
+  it("법제처 요청 URL에 연혁과 시행일 범위를 전달하고 현행 기본값은 유지한다", async () => {
+    const requests: URLSearchParams[] = []
+    vi.stubGlobal("fetch", async (url: string) => {
+      requests.push(new URL(url).searchParams)
+      return new Response(XML, { status: 200 })
+    })
+    try {
+      const api = new LawApiClient({ apiKey: "test" })
+      await searchOrdinance(api, { query: "제주 조례", display: 20, history: true, effectiveRange: "20240101~20241231" })
+      await searchOrdinance(api, { query: "제주 조례", display: 20 })
+      expect(requests[0].get("nw")).toBe("2")
+      expect(requests[0].get("efYd")).toBe("20240101~20241231")
+      expect(requests[0].get("sort")).toBe("efdes")
+      expect(requests[1].has("nw")).toBe(false)
+      expect(requests[1].has("efYd")).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
   it("history 미지정이면 nw 를 보내지 않는다", async () => {
     const { c, calls } = client()

@@ -16,6 +16,8 @@ describe("explicit year ranges", () => {
     "개인정보 2023-1234 판례",
     "공고 제2023-0045호",
     "12020-2023 판례",
+    "공고 제2023-20245호",
+    "공고 제2023-2024호",
   ])("does not read %s as a year range", (query) => {
     expect(parseDateRange(query).range).toBeUndefined()
   })
