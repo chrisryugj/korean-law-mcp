@@ -403,6 +403,10 @@ export class LawApiClient {
     /** 자치법규 종류 코드 (30001 조례 등) */
     knd?: string
     sort?: string
+    /** 1 현행(기본) · 2 연혁 — 개정 전 판까지 판별 일련번호로 받는다 */
+    nw?: "1" | "2"
+    /** 시행일자 범위 (예: "20240101~20241231") */
+    efYd?: string
   }): Promise<string> {
     const apiParams = new URLSearchParams({
       target: "ordin",
@@ -415,6 +419,8 @@ export class LawApiClient {
     if (params.page && params.page > 1) apiParams.append("page", String(params.page))
     if (params.knd) apiParams.append("knd", params.knd)
     if (params.sort) apiParams.append("sort", params.sort)
+    if (params.nw === "2") apiParams.append("nw", "2")
+    if (params.efYd) apiParams.append("efYd", params.efYd)
 
     const url = `${LAW_API_BASE}/lawSearch.do?${apiParams.toString()}`
     const response = await fetchWithRetry(url, DRF_RETRY)
