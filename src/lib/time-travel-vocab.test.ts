@@ -9,10 +9,8 @@ import { routeQuery } from "./query-router.js"
 import { extractTimeTravel } from "./query-extract.js"
 import { RELATIVE_NOW_WORDS } from "./date-patterns.js"
 
-const today = () => {
-  const d = new Date()
-  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`
-}
+// 한국 시각 기준 오늘 — 시간대와 무관하게 구현과 같은 날을 가리킨다
+const today = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10).replace(/-/g, "")
 
 describe("두 시점 비교 — 지금 쪽 어휘가 표현에 따라 갈리지 않는다", () => {
   it("현행·지금·현재·오늘·올해가 모두 시점 비교로 간다", () => {

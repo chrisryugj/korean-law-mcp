@@ -4,7 +4,7 @@
  * 순서가 규칙이다 — 구체적인 표현이 먼저 와야 한다. 맨 뒤의 "YYYY년" 단독이
  * 앞에 오면 "2020년부터 2023년까지"의 시작 연도만 집어삼킨다.
  */
-import type { DateRange } from "./date-types.js"
+import { kstNow, type DateRange } from "./date-types.js"
 
 /** YYYYMMDD 포맷 */
 function fmt(d: Date): string {
@@ -15,7 +15,7 @@ function fmt(d: Date): string {
 }
 
 /** 오늘 기준 N개월 전 */
-function monthsAgo(n: number, base: Date = new Date()): Date {
+function monthsAgo(n: number, base: Date = kstNow()): Date {
   const d = new Date(base)
   const day = d.getDate()
   // 월말에서 짧은 달로 이동하면 setMonth가 다음 달로 넘기므로 1일에서 이동 후 보정한다.
@@ -27,7 +27,7 @@ function monthsAgo(n: number, base: Date = new Date()): Date {
 }
 
 /** 오늘 기준 N년 전 */
-function yearsAgo(n: number, base: Date = new Date()): Date {
+function yearsAgo(n: number, base: Date = kstNow()): Date {
   const d = new Date(base)
   // 2월 29일에서 평년으로 이동하면 setFullYear가 3월 1일로 넘기므로 말일로 보정한다.
   const month = d.getMonth()
@@ -37,7 +37,7 @@ function yearsAgo(n: number, base: Date = new Date()): Date {
 }
 
 /** 오늘 기준 N일 전 */
-function daysAgo(n: number, base: Date = new Date()): Date {
+function daysAgo(n: number, base: Date = kstNow()): Date {
   const d = new Date(base)
   d.setDate(d.getDate() - n)
   return d
@@ -84,7 +84,7 @@ export const TIME_PATTERNS: TimePattern[] = [
     regex: /최근\s*(\d+)\s*년/,
     resolve: (m) => ({
       from: fmt(yearsAgo(parseInt(m[1], 10))),
-      to: fmt(new Date()),
+      to: fmt(kstNow()),
     }),
   },
   // "최근 N개월"
@@ -92,7 +92,7 @@ export const TIME_PATTERNS: TimePattern[] = [
     regex: /최근\s*(\d+)\s*개월/,
     resolve: (m) => ({
       from: fmt(monthsAgo(parseInt(m[1], 10))),
-      to: fmt(new Date()),
+      to: fmt(kstNow()),
     }),
   },
   // "YYYY년 이후" / "YYYY년부터"
@@ -100,7 +100,7 @@ export const TIME_PATTERNS: TimePattern[] = [
     regex: /(\d{4})\s*년\s*(?:이후|이래|부터)/,
     resolve: (m) => ({
       from: `${m[1]}0101`,
-      to: fmt(new Date()),
+      to: fmt(kstNow()),
     }),
   },
   // "YYYY년 이전" / "YYYY년까지"
@@ -132,7 +132,7 @@ export const TIME_PATTERNS: TimePattern[] = [
   {
     regex: /올해\s*(상반기|하반기)/,
     resolve: (m) => {
-      const y = new Date().getFullYear()
+      const y = kstNow().getFullYear()
       if (m[1] === "상반기") return { from: `${y}0101`, to: `${y}0630` }
       return { from: `${y}0701`, to: `${y}1231` }
     },
@@ -141,7 +141,7 @@ export const TIME_PATTERNS: TimePattern[] = [
   {
     regex: /(지난달|저번달|이번\s*달)/,
     resolve: (m) => {
-      const now = new Date()
+      const now = kstNow()
       if (/이번/.test(m[1])) {
         return { from: fmt(monthStart(now.getFullYear(), now.getMonth() + 1)), to: fmt(monthEnd(now.getFullYear(), now.getMonth() + 1)) }
       }
@@ -153,7 +153,7 @@ export const TIME_PATTERNS: TimePattern[] = [
   {
     regex: /(지난주|이번\s*주)/,
     resolve: (m) => {
-      const now = new Date()
+      const now = kstNow()
       const day = now.getDay() // 0=Sun
       if (/이번/.test(m[1])) {
         const mon = daysAgo(day === 0 ? 6 : day - 1, now)
@@ -174,7 +174,7 @@ export const TIME_PATTERNS: TimePattern[] = [
   {
     regex: /(재작년|작년|올해|금년)/,
     resolve: (m) => {
-      const now = new Date()
+      const now = kstNow()
       const y = now.getFullYear()
       let target = y
       if (m[1] === "작년") target = y - 1
@@ -187,7 +187,7 @@ export const TIME_PATTERNS: TimePattern[] = [
     regex: /(?:^|\s)(최신|요즘|근래)(?:\s|$)/,
     resolve: () => ({
       from: fmt(yearsAgo(3)),
-      to: fmt(new Date()),
+      to: fmt(kstNow()),
     }),
   },
   // "YYYY년" 단독 — 그 해 전체. 반드시 마지막에 둔다(위 구체 패턴이 먼저 잡아야 한다).
