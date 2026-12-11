@@ -50,3 +50,18 @@ describe("relative month ranges at month end", () => {
     })
   })
 })
+
+describe("relative year ranges on a leap day", () => {
+  it.each([
+    ["2028-02-29", "최근 1년", "20270228", "20280229"],
+    ["2028-02-29", "최근 3년", "20250228", "20280229"],
+    ["2028-02-29", "최근 4년", "20240229", "20280229"],
+    ["2028-02-29", "최신 판례", "20250228", "20280229"],
+    ["2027-02-28", "최근 1년", "20260228", "20270228"],
+    ["2028-03-01", "최근 1년", "20270301", "20280301"],
+  ])("%s: %s clamps to the last day of February", (today, phrase, from, to) => {
+    vi.setSystemTime(new Date(`${today}T12:00:00`))
+    const result = parseDateRange(`${phrase} 음주운전`)
+    expect(result.range).toEqual({ from, to })
+  })
+})

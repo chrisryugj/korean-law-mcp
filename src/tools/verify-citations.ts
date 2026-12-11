@@ -58,8 +58,9 @@ const NUMBER_PART = /(\d[\d,]*(?:\.\d+)?)\s*([억만천백십]*)/g
 const SMALL_PLACE: Record<string, number> = { 천: 1000, 백: 100, 십: 10 }
 const BIG_PLACE: Record<string, number> = { 억: 1e8, 만: 1e4 }
 const UNIT_CLASS: Record<string, string> = { 원: "원", 년: "년", 개월: "월", 월: "월", 일: "일", 시간: "시간", 퍼센트: "%", "%": "%", 배: "배" }
-/** 날짜. 네 자리 연도에 월이 붙은 꼴("2025년 3월 2일"·"2025년 3월")만. "3월"만 있으면 옛 법령의 기간(3개월)일 수 있어 남긴다 */
-const DATE_REGEX = /(?<!\d)\d{4}\s*년\s*\d{1,2}\s*월(?:\s*\d{1,2}\s*일)?/g
+/** 날짜. 네 자리 연도("2025년"·"2025년도")와 그 뒤에 붙은 월·일("2025년 3월 2일"). 네 자리 "N년"은 형량·기간으로 쓰지 않는다.
+ *  연도 없는 "3월"은 옛 법령의 기간(3개월)일 수 있어 남긴다 */
+const DATE_REGEX = /(?<!\d)\d{4}\s*년(?:도)?(?:\s*\d{1,2}\s*월(?:\s*\d{1,2}\s*일)?)?/g
 /** 분수. "3분의 2"·"1천분의 15"·"삼분의 이". 비율이라 백분율로 바꿔 "%" 와 견준다("100분의 50" = "50퍼센트").
  *  한글 수사는 앞뒤가 다른 글자에 붙지 않을 때만 읽는다("구분의 일부"·"삼분의 이상"은 분수가 아니다).
  *  분자도 분모처럼 자릿수 말이 붙은 꼴("1천분의 1백")을 통째로 읽는다. 숫자만 읽으면 "1백"이 1이 된다(#195).
@@ -101,7 +102,7 @@ function fractionPart(s: string): number {
 /** 글 속 수량(값·단위). "5천만원" 과 "5,000만 원", "1억 5천만원" 과 "150,000,000원", "100분의 50" 과 "50퍼센트" 는 같은 값 */
 export function quantitiesOf(text: string): Array<{ raw: string; key: string }> {
   const out: Array<{ raw: string; key: string }> = []
-  // 날짜("2025년 3월 2일")는 같은 길이의 공백으로 지우고 읽는다
+  // 날짜("2025년"·"2025년 3월 2일")는 같은 길이의 공백으로 지우고 읽는다
   const scan = text.replace(DATE_REGEX, d => " ".repeat(d.length))
   QUANTITY_REGEX.lastIndex = 0
   let m: RegExpExecArray | null
@@ -247,6 +248,11 @@ function extractClaimTitle(after: string): string | undefined {
   return t
 }
 
+/** 인용 뒤 같은 문장의 끝. 마침표·줄바꿈·다음 조문 인용. 숫자 사이 점("1.5배")은 소수점이라 끊지 않는다 */
+const SENTENCE_END_REGEX = /(?<!\d)\.|\.(?!\d)|[。!?\n]|제\s*\d+\s*조/
+/** 점 찍은 날짜("2024. 3. 1."·"2024.3.1."·"2024. 3."). 문장 끝을 찾기 전에 같은 길이의 공백으로 가린다 */
+const DOTTED_DATE_REGEX = /(?<!\d)\d{4}\.[ \t]*\d{1,2}\.(?:[ \t]*\d{1,2}\.)?/g
+
 // export: 조응 해소·법령명 역추적이 순회 상태에 의존하므로 단위 테스트로 고정한다.
 export function parseCitations(text: string, maxCitations: number): ParsedCitation[] {
   const citations: ParsedCitation[] = []
@@ -306,9 +312,9 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
     // 조문 번호 바로 뒤 "(제목)" 캡처 — 내용검증(matchCitationContent)용
     const afterIdx = m.index + raw.length
     const claimTitle = extractClaimTitle(text.slice(afterIdx, afterIdx + 45))
-    // 같은 문장. 마침표·줄바꿈·다음 조문 인용 앞까지(150자 안). 숫자 사이 점("1.5배")은 소수점이라 끊지 않는다
+    // 같은 문장. 마침표·줄바꿈·다음 조문 인용 앞까지(150자 안). 점 찍은 날짜("2024. 3. 1.")의 점에서는 끊지 않는다
     const tail = text.slice(afterIdx, afterIdx + 150)
-    const stop = tail.search(/(?<!\d)\.|\.(?!\d)|[。!?\n]|제\s*\d+\s*조/)
+    const stop = tail.replace(DOTTED_DATE_REGEX, d => " ".repeat(d.length)).search(SENTENCE_END_REGEX)
     const claimText = stop >= 0 ? tail.slice(0, stop) : tail
 
     citations.push({

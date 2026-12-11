@@ -29,7 +29,10 @@ function monthsAgo(n: number, base: Date = new Date()): Date {
 /** 오늘 기준 N년 전 */
 function yearsAgo(n: number, base: Date = new Date()): Date {
   const d = new Date(base)
+  // 2월 29일에서 평년으로 이동하면 setFullYear가 3월 1일로 넘기므로 말일로 보정한다.
+  const month = d.getMonth()
   d.setFullYear(d.getFullYear() - n)
+  if (d.getMonth() !== month) d.setDate(0)
   return d
 }
 
@@ -68,11 +71,13 @@ export interface TimePattern {
 export const TIME_PATTERNS: TimePattern[] = [
   // "2020년부터 2023년까지" / "2020~2023"
   {
-    regex: /(\d{4})\s*(?:년\s*)?(?:부터|~|–|-)\s*(\d{4})\s*(?:년\s*)?(?:까지)?/,
-    resolve: (m) => ({
-      from: `${m[1]}0101`,
-      to: `${m[2]}1231`,
-    }),
+    // 연도는 19xx·20xx 만 — "2023-1234" 같은 번호를 연도 범위로 읽지 않는다.
+    regex: /\b((?:19|20)\d{2})\s*(?:년\s*)?(?:부터|~|–|-)\s*((?:19|20)\d{2})(?!\d|\s*호)\s*(?:년\s*)?(?:까지)?/,
+    resolve: (m) => {
+      // "2023~2020" 처럼 거꾸로 적어도 빈 범위(from > to)가 되지 않게 순서를 바로잡는다.
+      const [start, end] = Number(m[1]) <= Number(m[2]) ? [m[1], m[2]] : [m[2], m[1]]
+      return { from: `${start}0101`, to: `${end}1231` }
+    },
   },
   // "최근 N년"
   {

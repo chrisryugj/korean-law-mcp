@@ -181,7 +181,7 @@ export const allTools: McpTool[] = [
   // === 자치법규 ===
   {
     name: "search_ordinance",
-    description: "[자치법규] 조례/규칙 검색. 지역명 포함 권장.",
+    description: "[자치법규] 조례/규칙 검색. 지역명 포함 권장. history=true로 연혁 검색. 판별 일련번호로 get_ordinance에서 본문 조회.",
     schema: SearchOrdinanceSchema,
     handler: searchOrdinance
   },

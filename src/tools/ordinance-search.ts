@@ -13,7 +13,7 @@ function lawNameOf(query: string): string {
   return stripArticleTail(query)
 }
 import { parseSearchXML, extractTag } from "../lib/xml-parser.js"
-import { truncateResponse } from "../lib/schemas.js"
+import { dateSchema, truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
 
 export const SearchOrdinanceSchema = z.object({
@@ -24,6 +24,13 @@ export const SearchOrdinanceSchema = z.object({
   bodySearch: z.boolean().optional().describe("이름이 아니라 본문에서 찾기 (예: 조문에 '전동킥보드' 가 든 조례)"),
   sort: z.enum(["name", "nameDesc", "promulgated", "promulgatedDesc", "effective", "effectiveDesc"]).optional()
     .describe("정렬: 이름 가나다(name)·공포일(promulgated)·시행일(effective), Desc 는 내림차순"),
+  history: z.boolean().optional()
+    .describe("true면 자치법규 연혁 검색. 판별 일련번호를 get_ordinance에 전달하면 해당 판의 본문 조회. 현행은 생략"),
+  effectiveRange: z.string().regex(/^\d{8}~\d{8}$/).refine(value => {
+    const [from, to] = value.split("~")
+    return dateSchema.safeParse(from).success && dateSchema.safeParse(to).success && from <= to
+  }, "시행일 범위는 유효한 날짜를 빠른 순서로 입력하세요.").optional()
+    .describe("시행일자 범위 YYYYMMDD~YYYYMMDD (예: '20240101~20241231'). history 와 함께 쓰면 그 기간에 시행된 판만"),
   verifyArticleRelevance: z.boolean().optional()
     .describe("질의에 조문 번호가 있을 때 상위 후보의 본문을 열어 그 조문을 인용하는지 확인 (기본 false — 건당 업스트림 1회·약 1초가 추가된다)"),
   relevanceLimit: z.number().min(1).max(30).optional()
@@ -55,7 +62,10 @@ export async function searchOrdinance(
       search: input.bodySearch ? "2" as const : undefined,
       page: input.page,
       knd: input.kind ? ORDIN_KIND[input.kind] : undefined,
-      sort: input.sort ? ORDIN_SORT[input.sort] : undefined,
+      // 연혁 검색은 판을 시간순으로 읽어야 하므로 정렬 미지정 시 시행일 내림차순
+      sort: input.sort ? ORDIN_SORT[input.sort] : (input.history ? ORDIN_SORT.effectiveDesc : undefined),
+      nw: input.history ? "2" as const : undefined,
+      efYd: input.effectiveRange,
     }
     let xmlText = await apiClient.searchOrdinance({
       query: normalizedQuery,
@@ -73,6 +83,8 @@ export async function searchOrdinance(
         지자체기관명: extractTag(content, "지자체기관명"),
         공포일자: extractTag(content, "공포일자"),
         시행일자: extractTag(content, "시행일자"),
+        공포번호: extractTag(content, "공포번호"),
+        제개정구분명: extractTag(content, "제개정구분명"),
         자치법규상세링크: extractTag(content, "자치법규상세링크"),
       })
     )
@@ -99,6 +111,8 @@ export async function searchOrdinance(
             지자체기관명: extractTag(content, "지자체기관명"),
             공포일자: extractTag(content, "공포일자"),
             시행일자: extractTag(content, "시행일자"),
+            공포번호: extractTag(content, "공포번호"),
+            제개정구분명: extractTag(content, "제개정구분명"),
             자치법규상세링크: extractTag(content, "자치법규상세링크"),
           })
         )
@@ -113,6 +127,13 @@ export async function searchOrdinance(
 
     const currentPage = parsed.page
     let ordinances = parsed.items
+    if (input.effectiveRange) {
+      const [from, to] = input.effectiveRange.split("~")
+      ordinances = ordinances.filter(o => {
+        const date = o.시행일자.replace(/[.-]/g, "")
+        return dateSchema.safeParse(date).success && date >= from && date <= to
+      })
+    }
 
     if (totalCount === 0) {
       // 확장 검색도 실패한 경우, 시도한 쿼리들 안내
@@ -143,17 +164,23 @@ export async function searchOrdinance(
       ordinances = [...relevance.confirmed, ...relevance.unconfirmed]
     }
 
-    let output = `자치법규 검색 결과 (총 ${totalCount}건, ${currentPage}페이지`
+    let output = `자치법규 ${input.history ? "연혁 " : ""}검색 결과 (총 ${totalCount}건, ${currentPage}페이지`
     if (usedQuery !== normalizedQuery) {
       output += `, 확장쿼리: "${usedQuery}"`
     }
     output += `):\n\n`
 
+    if (ordinances.length < parsed.items.length) {
+      output += `요청한 시행일 범위(${input.effectiveRange})를 확인할 수 없는 결과를 제외했습니다. 이 페이지에서 ${ordinances.length}건을 표시합니다.\n`
+    }
     for (const ordin of ordinances) {
       output += `[${ordin.자치법규일련번호}] ${ordin.자치법규명}\n`
       output += `  지자체: ${ordin.지자체기관명 || "N/A"}\n`
       output += `  공포일: ${ordin.공포일자 || "N/A"}\n`
       output += `  시행일: ${ordin.시행일자 || "N/A"}\n`
+      if (ordin.공포번호 || ordin.제개정구분명) {
+        output += `  공포번호: ${ordin.공포번호 || "N/A"}${ordin.제개정구분명 ? ` (${ordin.제개정구분명})` : ""}\n`
+      }
       if (ordin.자치법규상세링크) {
         output += `  링크: ${ordin.자치법규상세링크}\n`
       }
@@ -174,6 +201,12 @@ export async function searchOrdinance(
     } else if (queryArticle !== undefined) {
       output += `⚠️ 자치법규 검색은 자치법규명만 대조하므로 질의의 조문 번호는 반영되지 않았습니다. 위 결과가 해당 조문과 관련된다는 보장이 없습니다.\n`
       output += `💡 verifyArticleRelevance=true 로 상위 후보 본문을 열어 ${queryArticle} 인용 여부를 확인할 수 있습니다(건당 약 1초).\n`
+    }
+
+    if (input.history) {
+      output += `📜 연혁 검색입니다. 자치법규명과 시행일·공포번호를 확인한 뒤 [번호]별로 get_ordinance를 호출하세요. 현행 판은 history를 생략해 조회하세요.\n`
+    } else {
+      output += `💡 개정 전 판이 필요하면 history=true 로 다시 검색하세요.\n`
     }
 
     // 다음 단계 힌트 — 자치법규 ID로 본문 조회 유도

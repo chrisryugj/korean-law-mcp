@@ -108,6 +108,41 @@ describe("searchLaw — 옛 법령명으로 찾으면 현행 명칭을 알린다
     expect(text).not.toContain("정확매칭 없음")
   })
 
+  it("부분 일치한 현행법과 정확히 일치한 폐지 법령을 구별한다", async () => {
+    let historyCalls = 0
+    const stub = {
+      searchLaw: async (_q: string, _k?: string, _d?: number, target?: string, nw?: string) => {
+        if (target !== "eflaw") return row("자연공원법", "900", "현행")
+        if (nw) return "<LawSearch/>"
+        historyCalls++
+        return row("공원법시행령", "200", "연혁").replace("</law>", "<제개정구분명>폐지</제개정구분명></law>") +
+          row("공원법", "100", "연혁").replace("236977", "9231").replace("20241201", "19800601")
+            .replace("</law>", "<제개정구분명>타법폐지</제개정구분명></law>")
+      },
+    } as unknown as LawApiClient
+    const text = (await searchLaw(stub, { query: "공원법", display: 50 })).content[0].text
+    expect(historyCalls).toBe(1)
+    expect(text).toContain("자연공원법")
+    expect(text).toContain("[폐지] 「공원법」")
+    expect(text).toContain("타법폐지")
+    expect(text).toContain("MST 9231")
+    expect(text).toContain("applicable_law")
+    expect(text).not.toMatch(/정식 법령명으로 재검색|현행 법령 0건|mst="236977"/)
+  })
+
+  it.each(["하위법령", "새 시행본"])("%s 이력만으로 폐지를 확정하지 않는다", async kind => {
+    const name = kind === "하위법령" ? "시험공원법" : "예시공원법"
+    const old = row(kind === "하위법령" ? name + "시행령" : name, "100", "연혁")
+      .replace("20241201", "20000101").replace("</law>", "<제개정구분명>폐지</제개정구분명></law>")
+    const stub = {
+      searchLaw: async (_q: string, _k?: string, _d?: number, target?: string, nw?: string) =>
+        target !== "eflaw" ? row("국립" + name, "900", "현행") : nw ? "<LawSearch/>" : old + row(name, "100", "연혁"),
+    } as unknown as LawApiClient
+    const text = (await searchLaw(stub, { query: name, display: 50 })).content[0].text
+    expect(text).toContain("정확매칭 없음")
+    expect(text).not.toContain("[폐지]")
+  })
+
   it("법령명 꼴이 아닌 키워드 검색은 연혁을 더 묻지 않는다", async () => {
     const seen: string[] = []
     await searchLaw(client(seen), { query: "소방시설 설치", display: 50 })

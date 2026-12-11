@@ -56,6 +56,29 @@ describe("삭제 조문·수량 대조", () => {
     }
   })
 
+  it("인용문의 점 찍은 날짜(\"2024. 3. 1.\")에서 문장을 끊지 않고 대조한다", async () => {
+    for (const [source, quote, mismatch] of [
+      ["5년 이상의 징역에 처한다", "2024. 3. 1. 시행 뒤 3년 이상의 징역이다", true],
+      ["5년 이상의 징역에 처한다", "2024.\n3. 다른 조문은 3년이다", false],
+      ["5년 이상의 징역에 처한다", "2024.3.1. 시행 뒤 3년 이상의 징역이다", true],
+      ["5년 이상의 징역에 처한다", "2024. 3. 개정 뒤 3년 이상의 징역이다", true],
+      ["5년 이상의 징역에 처한다", "2024. 3. 1. 시행 뒤 5년 이상의 징역이다", false],
+      ["과태료를 2배로 가중한다", "2024. 3. 1. 시행 뒤 과태료를 1.5배로 가중한다", true],
+      // 날짜 뒤 문장 끝 마침표에서는 여전히 끊는다. 다음 문장의 "3년"은 대조하지 않는다
+      ["5년 이상의 징역에 처한다", "2024. 3. 1. 시행 뒤 5년 이상의 징역이다. 다른 법은 3년이다", false],
+    ] as const) {
+      lawCache.clear()
+      const client = {
+        searchLaw: vi.fn(async () => lawSearch.replace("형법", "시험법")),
+        getLawText: vi.fn(async () => JSON.stringify({ 법령: { 조문: { 조문단위: [{ 조문여부: "조문", 조문번호: "3", 조문제목: "벌칙", 조문내용: `제3조(벌칙) ${source}.` }] } } })),
+        fetchApi: vi.fn(async () => "<PrecSearch><totalCnt>0</totalCnt></PrecSearch>"),
+      } as unknown as LawApiClient
+      const r = await verifyCitations(client, { text: `시험법 제3조는 ${quote}.`, maxCitations: 15 })
+      expect(r.content[0].text).toContain("시험법 제3조")
+      expect(r.content[0].text.includes("NUMBER_MISMATCH"), `${source} / ${quote}`).toBe(mismatch)
+    }
+  })
+
   it("금액은 표기가 달라도 같은 값이면 같다", () => {
     expect(quantitiesOf("5천만원 이하의 벌금").map(q => q.key)).toEqual(quantitiesOf("5,000만 원 이하").map(q => q.key))
     expect(quantitiesOf("제3조 2년")).toEqual([{ raw: "2년", key: "2년" }])
@@ -168,6 +191,36 @@ describe("삭제 조문·수량 대조", () => {
       const r = await verifyCitations(client, { text: `시험법 제3조에 따라 ${quote}.`, maxCitations: 15 })
       expect(r.content[0].text).toContain("시험법 제3조")
       expect(r.content[0].text.includes("NUMBER_MISMATCH"), `${source} / ${quote}`).toBe(mismatch)
+    }
+  })
+
+  it("연도만 쓴 \"2024년\"·\"2024년도\"도 날짜라 수량이 아니다. 형량 \"3월\"·\"1년 6월\"은 그대로 읽는다", async () => {
+    const key = (s: string) => quantitiesOf(s).map(q => q.key)
+    expect(key("2024년 개정 뒤에도 5년 이상의 징역")).toEqual(["5년"])
+    expect(key("2024년도 예산")).toEqual([])
+    expect(key("2020~2024년 사이 5년")).toEqual(["5년"])
+    expect(key("2024년도 3월부터 3년")).toEqual(["3년"])
+    // 연도가 네 자리가 아닌 형량·기간, "년"이 아닌 단위는 그대로
+    expect(key("1년 6월 이하의 징역")).toEqual(["1년", "6월"])
+    expect(key("징역 10년")).toEqual(["10년"])
+    expect(key("1000일 이내")).toEqual(["1000일"])
+    for (const [source, quote, mismatch] of [
+      ["5년 이상의 징역에 처한다", "2024년 개정 뒤에도 5년 이상의 징역에 처한다", false],
+      ["5년 이상의 징역에 처한다", "2024년도에도 5년 이상의 징역이다", false],
+      ["1년 6월 이하의 징역에 처한다", "2024년 개정 뒤에도 1년 6월 이하의 징역이다", false],
+      ["5년 이상의 징역에 처한다", "2024년 개정 뒤에도 3년 이상의 징역에 처한다", true],
+    ] as const) {
+      lawCache.clear()
+      const client = {
+        searchLaw: vi.fn(async () => lawSearch.replace("형법", "시험법")),
+        getLawText: vi.fn(async () => JSON.stringify({ 법령: { 조문: { 조문단위: [{ 조문여부: "조문", 조문번호: "3", 조문제목: "벌칙", 조문내용: `제3조(벌칙) ${source}.` }] } } })),
+        fetchApi: vi.fn(async () => "<PrecSearch><totalCnt>0</totalCnt></PrecSearch>"),
+      } as unknown as LawApiClient
+      const r = await verifyCitations(client, { text: `시험법 제3조는 ${quote}.`, maxCitations: 15 })
+      expect(r.content[0].text).toContain("시험법 제3조")
+      expect(r.content[0].text.includes("NUMBER_MISMATCH"), `${source} / ${quote}`).toBe(mismatch)
+      // 틀린 형량만 짚는다. 연도는 경고에 섞이지 않는다
+      expect(r.content[0].text).not.toContain("'2024년'")
     }
   })
 })
