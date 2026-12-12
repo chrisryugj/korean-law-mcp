@@ -363,10 +363,11 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.47**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.48**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.48 | When the 법제처 API sends `Retry-After` as an HTTP date instead of seconds, the server now waits until that time before retrying. The wait is still capped at 30 seconds | HTTP-date `Retry-After`: retried after 0.3 to 0.45 s → **waits until that time (30 s cap)** |
 | 4.15.47 | Current statute lookups use the law ID to avoid selecting a future effective date from the same promulgation. |
 | 4.15.46 | The OpenAI submission endpoint `/law/openai` lists 28 individual operations. Existing clients can continue using `/law`. |
 | 4.15.45 | Citation checks no longer cut a quote at a decimal point ("1.5배") and skip the quantity check, and no longer read a date ("2025년 3월 2일") as a sentence length or period and flag a correct quote | Reported cases misjudged: 3 (2 decimals, 1 date) → **all 3 judged correctly** |
