@@ -19,7 +19,7 @@ describe("relative month ranges at month end", () => {
     ["2025-01-31", "0개월 전", "20250101", "20250131"],
     ["2025-01-31", "이번달", "20250101", "20250131"],
   ])("%s: %s selects the requested month", (today, phrase, from, to) => {
-    vi.setSystemTime(new Date(`${today}T12:00:00`))
+    vi.setSystemTime(new Date(`${today}T12:00:00+09:00`))
     expect(parseDateRange(`${phrase} 음주운전 판례`)).toEqual({
       range: { from, to }, matched: phrase,
     })
@@ -34,14 +34,14 @@ describe("relative month ranges at month end", () => {
     ["2025-03-15", "최근 1개월", "20250215", "20250315"],
     ["2025-01-31", "최근 0개월", "20250131", "20250131"],
   ])("%s: %s clamps only days absent in the target month", (today, phrase, from, to) => {
-    vi.setSystemTime(new Date(`${today}T12:00:00`))
+    vi.setSystemTime(new Date(`${today}T12:00:00+09:00`))
     expect(parseDateRange(`${phrase} 음주운전 판례`)).toEqual({
       range: { from, to }, matched: phrase,
     })
   })
 
   it("passes the previous calendar month into CLI search filters", () => {
-    vi.setSystemTime(new Date("2025-03-31T12:00:00"))
+    vi.setSystemTime(new Date("2025-03-31T12:00:00+09:00"))
     const route = routeQuery("지난달 음주운전 판례")
     applyDateRange(route)
     expect(route.tool).toBe("search_precedents")
@@ -60,7 +60,7 @@ describe("relative year ranges on a leap day", () => {
     ["2027-02-28", "최근 1년", "20260228", "20270228"],
     ["2028-03-01", "최근 1년", "20270301", "20280301"],
   ])("%s: %s clamps to the last day of February", (today, phrase, from, to) => {
-    vi.setSystemTime(new Date(`${today}T12:00:00`))
+    vi.setSystemTime(new Date(`${today}T12:00:00+09:00`))
     const result = parseDateRange(`${phrase} 음주운전`)
     expect(result.range).toEqual({ from, to })
   })
