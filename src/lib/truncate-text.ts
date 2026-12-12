@@ -101,7 +101,7 @@ export function extractSummary(text: string, maxSize: number): string {
         collected.push(nextLine)
         budget -= nextLine.length + 1
       }
-      i += j // j 루프로 소비한 만큼 i를 추가 증가
+      i += j - 1 // 헤더 다음에 소비한 줄 수만큼 건너뛴다 (아래 i++ 가 다음 미처리 줄로 옮긴다)
     }
     i++
   }
