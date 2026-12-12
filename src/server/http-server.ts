@@ -7,6 +7,7 @@
  */
 
 import express from "express"
+import type { ToolProfile } from "../lib/tool-profiles.js"
 import { timingSafeEqual } from "node:crypto"
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js"
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js"
@@ -74,7 +75,7 @@ export function describeEnvelope(body: unknown): string {
 }
 
 export async function startHTTPServer(
-  createServer: (executionLimits: ExecutionLimits) => Server,
+  createServer: (executionLimits: ExecutionLimits, profile: ToolProfile) => Server,
   port: number,
 ) {
   // Parse every security boundary before the listener is opened.  A bad value
@@ -296,7 +297,7 @@ export async function startHTTPServer(
   }, 60 * 60 * 1000).unref()
 
   // POST /mcp - stateless 요청 처리
-  app.post("/mcp", async (req, res) => {
+  const handleMcp = (profile: ToolProfile) => async (req: express.Request, res: express.Response) => {
     // Extract API key: header > URL query
     // 쿼리스트링 키는 프록시/엣지 액세스 로그에 평문으로 남으므로 헤더 사용 권장.
     // ALLOW_QUERY_API_KEY=0 으로 쿼리 경로를 차단할 수 있다 (폐쇄망 권장).
@@ -323,7 +324,7 @@ export async function startHTTPServer(
       })
       return
     }
-    const apiKey = candidateApiKey
+    const apiKey = profile === "directory" ? undefined : candidateApiKey
 
     // 자체 키 없는 요청은 서버 LAW_OC로 폴백 — 전역 상한 적용
     // initialize/tools/list 등 핸드셰이크는 법제처 쿼터를 안 쓰므로 tools/call만 게이트
@@ -346,7 +347,7 @@ export async function startHTTPServer(
     let transport: StreamableHTTPServerTransport | undefined
 
     try {
-      server = createServer(config.executionLimits)
+      server = createServer(config.executionLimits, profile)
       transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,  // ← stateless 모드
         enableJsonResponse: true,
@@ -405,10 +406,12 @@ export async function startHTTPServer(
         })
       }
     }
-  })
+  }
+  app.post("/mcp", handleMcp("default"))
+  app.post("/openai", handleMcp("directory"))
 
   // GET/DELETE /mcp - stateless 모드에서는 불허 (MCP 공식 예제와 동일)
-  app.get("/mcp", (req, res) => {
+  app.get(["/mcp", "/openai"], (req, res) => {
     res.status(405).json({
       jsonrpc: "2.0",
       error: { code: -32000, message: "Method not allowed. Server runs in stateless mode." },
@@ -416,7 +419,7 @@ export async function startHTTPServer(
     })
   })
 
-  app.delete("/mcp", (req, res) => {
+  app.delete(["/mcp", "/openai"], (req, res) => {
     res.status(405).json({
       jsonrpc: "2.0",
       error: { code: -32000, message: "Method not allowed. Server runs in stateless mode." },

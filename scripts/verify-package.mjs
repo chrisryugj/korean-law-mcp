@@ -117,7 +117,7 @@ export function verifyPackageArtifacts() {
   const gptPlugin = JSON.parse(readFileSync(resolve(root, "plugins/chatgpt/korean-law/plugin.json"), "utf8"))
   const gptMcp = JSON.parse(readFileSync(resolve(root, "plugins/chatgpt/korean-law/mcp.json"), "utf8"))
   assert(gptPlugin.version === packageJson.version, `plugins/chatgpt/korean-law/plugin.json version ${gptPlugin.version} ≠ package.json ${packageJson.version}`)
-  assert(gptMcp.mcpServers["korean-law"]?.url === "https://mcp.gomdori.app/law", `plugins/chatgpt/korean-law/mcp.json must point to https://mcp.gomdori.app/law`)
+  assert(gptMcp.mcpServers["korean-law"]?.url === "https://mcp.gomdori.app/law/openai", `plugins/chatgpt/korean-law/mcp.json must point to https://mcp.gomdori.app/law/openai`)
 
   const allowedTopLevel = new Set(["README.md", "LICENSE", "NOTICE", "package.json"])
   const files = packedFiles()

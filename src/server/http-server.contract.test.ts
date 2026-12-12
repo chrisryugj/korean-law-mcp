@@ -20,14 +20,14 @@ beforeAll(async () => {
   vi.stubEnv("CORS_ORIGIN", "https://client.example")
   vi.stubEnv("ALLOWED_ORIGINS", "")
   vi.stubEnv("RATE_LIMIT_RPM", "0")
-  vi.stubEnv("FALLBACK_RATE_LIMIT_RPM", "0")
+  vi.stubEnv("FALLBACK_RATE_LIMIT_RPM", "1")
   vi.spyOn(console, "error").mockImplementation(() => {})
   const listen = express.application.listen
   vi.spyOn(express.application, "listen").mockImplementation(function (this: express.Application, ...args: any[]) {
     listener = listen.apply(this, args as any)
     return listener
   })
-  await startHTTPServer(() => {
+  await startHTTPServer((_limits, profile) => {
     const server = new Server({ name: "contract-test", version: "1" }, { capabilities: { tools: {} } })
     server.setRequestHandler(CallToolRequestSchema, async request => {
       if (request.params.name === "wait") {
@@ -41,7 +41,7 @@ beforeAll(async () => {
         // Resolve after another request can enter its own context.
         await new Promise<void>(resolve => setTimeout(resolve, 5))
       }
-      return { content: [{ type: "text", text: JSON.stringify({ apiKey: requestContext.getStore()?.apiKey }) }] }
+      return { content: [{ type: "text", text: JSON.stringify({ apiKey: requestContext.getStore()?.apiKey, directory: profile === "directory" || undefined }) }] }
     })
     return server
   }, 0)
@@ -116,4 +116,15 @@ describe("HTTP client contract", () => {
     expect(await pending).toMatchObject({ name: "AbortError" })
     waitStarted = waitCancelled = undefined
   })
+})
+
+it("keeps directory calls on the shared quota and does not forward a personal key", async () => {
+  const response = await fetch(url.replace("/mcp", "/openai/") + "?oc=sample", {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", apikey: "example" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "inspect", arguments: {} } }),
+  })
+  expect(response.status).toBe(200)
+  expect(JSON.parse((await response.json()).result.content[0].text)).toEqual({ directory: true })
+  expect((await call()).status).toBe(429)
 })

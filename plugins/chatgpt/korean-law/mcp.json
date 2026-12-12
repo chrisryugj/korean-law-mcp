@@ -3,7 +3,7 @@
   "mcpServers": {
     "korean-law": {
       "type": "streamable-http",
-      "url": "https://mcp.gomdori.app/law",
+      "url": "https://mcp.gomdori.app/law/openai",
       "extensions": {
         "com.openai": {
           "auth": { "type": "none" }
