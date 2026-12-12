@@ -108,3 +108,23 @@ describe("참조 법령 필터", () => {
     expect(r.hits.map(h => h.title)).toEqual(["퇴직금"])
   })
 })
+
+describe("선고일 범위 필터는 구분자 있는 날짜도 같은 날로 읽는다", () => {
+  it.each([
+    ["20240101", "20241231"],
+    ["2024-01-01", "2024-12-31"],
+    ["2024.01.01", "2024.12.31"],
+    ["2024-01-01", "20241231"],
+  ])("fromDate=%s toDate=%s 인 기간 안의 판례(20240101)를 남긴다", async (fromDate, toDate) => {
+    const { client } = api()
+    const result = await searchPrecedentsStructured(client, { query: "학원강사 근로자", fromDate, toDate, display: 20, page: 1 })
+    expect(result.hits.map(hit => hit.id)).toEqual(["1"])
+    expect(result.hits[0].outOfRequestedDateRange).toBeUndefined()
+  })
+
+  it("기간 밖의 판례는 구분자가 있어도 거른다", async () => {
+    const { client } = api()
+    const result = await searchPrecedentsStructured(client, { query: "학원강사 근로자", fromDate: "2024-06-01", toDate: "2024-12-31", display: 20, page: 1 })
+    expect(result.hits.filter(hit => !hit.outOfRequestedDateRange)).toEqual([])
+  })
+})

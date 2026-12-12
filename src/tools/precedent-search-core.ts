@@ -101,8 +101,12 @@ function cleanDate(date?: string): string | undefined {
 function isDateInRange(date: string | undefined, fromDate?: string, toDate?: string): boolean {
   const normalized = cleanDate(date)
   if (!normalized) return true
-  if (fromDate && normalized < fromDate) return false
-  if (toDate && normalized > toDate) return false
+  // 범위 끝도 같은 형태(숫자만)로 맞춘다 — "2024-12-31"·"2024.12.31" 도 prncYd 로는 숫자만 넘어가므로
+  // 문자열 그대로 비교하면 같은 해의 판례가 전부 범위 밖으로 걸러진다.
+  const from = cleanDate(fromDate)
+  const to = cleanDate(toDate)
+  if (from && normalized < from) return false
+  if (to && normalized > to) return false
   return true
 }
 
