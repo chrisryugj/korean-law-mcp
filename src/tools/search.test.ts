@@ -60,6 +60,7 @@ describe("search_law display 하한 (#89)", () => {
     const r = await searchLaw(client, { query: "민법", display: 3 })
     const text = r.content[0].text
     expect(text).toContain("📍 정확매칭")
+    expect(text).toContain('다음: get_law_text(lawId="1003")')
     expect(text).not.toContain("⚠️ 정확매칭 없음")
   })
 

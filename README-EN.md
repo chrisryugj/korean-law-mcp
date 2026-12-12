@@ -363,10 +363,11 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.46**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.47**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.47 | Current statute lookups use the law ID to avoid selecting a future effective date from the same promulgation. |
 | 4.15.46 | The OpenAI submission endpoint `/law/openai` lists 28 individual operations. Existing clients can continue using `/law`. |
 | 4.15.45 | Citation checks no longer cut a quote at a decimal point ("1.5배") and skip the quantity check, and no longer read a date ("2025년 3월 2일") as a sentence length or period and flag a correct quote | Reported cases misjudged: 3 (2 decimals, 1 date) → **all 3 judged correctly** |
 | 4.15.44 | Citation checks no longer read a fraction whose numerator carries a place word ("1천분의 1백") as "1천분의 1". The same ratio no longer warns, and a ratio 100 times off no longer passes | 4 reported cases: 2 misjudged → **all 4 judged correctly** |
