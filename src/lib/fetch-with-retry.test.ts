@@ -47,6 +47,26 @@ describe("getRetryDelay — Retry-After 상한", () => {
     expect(n).toBe(2)
     await expect(pending).resolves.toMatchObject({ status: 200 })
   })
+
+  it("HTTP-date 형식 Retry-After 도 그 시각까지 기다린다 (RFC 9110)", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"))
+    let n = 0
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      n++
+      return n === 1
+        ? new Response("busy", { status: 503, headers: { "Retry-After": "Thu, 01 Jan 2026 00:00:05 GMT" } })
+        : new Response("<ok/>", { status: 200 })
+    }))
+
+    const pending = fetchWithRetry("https://example.com/x", { retryDelay: 1 })
+    // 백오프(1ms 기준)로 곧바로 재시도하면 안 된다
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(n).toBe(1)
+    await vi.advanceTimersByTimeAsync(4_100)
+    expect(n).toBe(2)
+    await expect(pending).resolves.toMatchObject({ status: 200 })
+  })
 })
 
 // #161: undici 의 `fetch failed` 는 cause(ECONNRESET·ENOTFOUND·UND_ERR_CONNECT_TIMEOUT…)를 감춘 채
