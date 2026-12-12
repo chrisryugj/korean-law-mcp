@@ -313,6 +313,14 @@ function getRetryDelay(response: Response | null, retryDelay: number, attempt: n
       if (!isNaN(seconds) && seconds > 0) {
         return Math.min(seconds * 1000, MAX_RETRY_AFTER_MS)
       }
+      // RFC 9110 §10.2.3: Retry-After 는 초 대신 HTTP-date 로도 온다
+      // ("Wed, 21 Oct 2015 07:28:00 GMT"). 무시하면 300ms 백오프로 곧바로 다시 두드린다.
+      if (isNaN(seconds)) {
+        const untilMs = Date.parse(retryAfter) - Date.now()
+        if (Number.isFinite(untilMs) && untilMs > 0) {
+          return Math.min(untilMs, MAX_RETRY_AFTER_MS)
+        }
+      }
     }
   }
   const baseDelay = retryDelay * Math.pow(2, attempt)
