@@ -68,7 +68,7 @@ Go to the [법제처 Open API page](https://open.law.go.kr/LSO/openApi/guideList
 
 ### Option 1: Claude Code plugin (easiest)
 
-If you use [Claude Code](https://claude.com/claude-code), two lines are enough. The plugin asks for your API key during install and stores it as sensitive data; leave it empty to use the shared quota.
+Run these two commands in [Claude Code](https://claude.com/claude-code). The plugin uses the shared quota and never asks for a personal API key.
 
 ```
 /plugin marketplace add chrisryugj/korean-law-mcp
@@ -77,7 +77,7 @@ If you use [Claude Code](https://claude.com/claude-code), two lines are enough. 
 
 Then ask in natural language (`"근로기준법 제74조 알려줘"`, `"민법 제750조 판례 검증해줘"`) and the `korean-law` tools are called automatically. Update with `/plugin marketplace update korean-law-marketplace`.
 
-> The plugin connects to the hosted server `https://mcp.gomdori.app/law` (nothing is installed on your machine) and sends your key in the `apikey` header. To avoid the hosted server, use [Option 4](#option-4-local-install).
+> The plugin connects to `https://mcp.gomdori.app/law`. To run locally with your own key, see [Option 4](#option-4-local-install).
 
 <details>
 <summary>If install fails with <code>Permission denied (publickey)</code></summary>
@@ -275,8 +275,8 @@ Actual `verify_citations` output:
 
 ✓ 주택임대차보호법 제3조의2(보증금의 회수) 제2항 실존            (Art. 3-2(2) exists)
 ✓ 주택임대차보호법 제6조의3(계약갱신 요구 등) 제1항 실존        (Art. 6-3(1) exists)
-✗ 주택임대차보호법 제7조(차임 등의 증감청구권) — [NOT_FOUND] 제3항 없음 (최대 제2항)   (Art. 7 has only 2 paragraphs)
-✗ 주택임대차보호법 제8조(보증금 중 일정액의 보호) — [NOT_FOUND] 제4항 없음 (최대 제3항)  (Art. 8 has only 3 paragraphs)
+✗ 주택임대차보호법 제7조(차임 등의 증감청구권) · [NOT_FOUND] 제3항 없음 (최대 제2항)   (Art. 7 has only 2 paragraphs)
+✗ 주택임대차보호법 제8조(보증금 중 일정액의 보호) · [NOT_FOUND] 제4항 없음 (최대 제3항)  (Art. 8 has only 3 paragraphs)
 ```
 
 ### Handy options
