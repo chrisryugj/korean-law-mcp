@@ -147,3 +147,41 @@ describe("도구 설명에 다른 도구 안내 없음 (커넥터 디렉터리 �
     }
   })
 })
+
+describe("public directory tools", () => {
+  it("publishes individual operations and rejects unlisted tools and parameters", async () => {
+    const server = new Server({ name: "test", version: "1" }, { capabilities: { tools: {} } })
+    registerTools(server, {} as LawApiClient, undefined, "directory")
+    const [a, b] = InMemoryTransport.createLinkedPair()
+    const client = new Client({ name: "test", version: "1" })
+    await Promise.all([server.connect(a), client.connect(b)])
+    try {
+      const { tools } = await client.listTools()
+      const names = tools.map(t => t.name)
+      for (const name of ["search_law_bulk", "compare_old_new", "search_ordinance",
+        "search_constitutional_decisions", "get_constitutional_decision_text", "search_legal_terms",
+        "get_legal_term_detail", "search_precedents", "summarize_precedent",
+        "search_tax_tribunal_decisions", "search_english_law", "applicable_law", "cite_check", "verify_citations"]) {
+        expect(names).toContain(name)
+      }
+      for (const t of tools) {
+        expect(t.description).toBeTruthy()
+        expect(t.inputSchema.properties).not.toHaveProperty("apiKey")
+        expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: true })
+      }
+      for (const name of ["execute_tool", "discover_tools", "parse_jo_code", "legal_analysis", "search_decisions"]) {
+        expect(names).not.toContain(name)
+        expect(textOf(await client.callTool({ name, arguments: {} }))).toContain("Unknown tool")
+      }
+      for (const extra of [{ apiKey: "example" }, { tool_name: "search_law" }]) {
+        const result = await client.callTool({ name: "search_law", arguments: { query: "민법", ...extra } })
+        expect(textOf(result)).toContain("Unexpected argument")
+      }
+      const standard = await connect({})
+      expect((await standard.listTools()).tools).toHaveLength(10)
+      await standard.close()
+    } finally {
+      await client.close()
+    }
+  })
+})

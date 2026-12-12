@@ -14,7 +14,7 @@ import { RequestExecutionBudget, readExecutionLimits, type ExecutionLimits } fro
 import { truncateResponse } from "./lib/schemas.js"
 import { getRequestSignal, requestContext, runWithRequestContext, throwIfRequestCancelled } from "./lib/session-state.js"
 import { discoverTools, DiscoverToolsSchema, executeTool, ExecuteToolSchema, setAllToolsRef } from "./tools/meta-tools.js"
-import { V3_EXPOSED, TOOL_TITLES } from "./lib/tool-profiles.js"
+import { V3_EXPOSED, TOOL_TITLES, DIRECTORY_TITLES, type ToolProfile } from "./lib/tool-profiles.js"
 import { searchDecisions, SearchDecisionsSchema, getDecisionText, GetDecisionTextSchema } from "./tools/unified-decisions.js"
 
 // Tool imports
@@ -884,16 +884,22 @@ export const TOOL_COUNTS = { exposed: exposedTools.length, total: allTools.lengt
 
 // tools/list 응답은 정적이다. HTTP stateless 모드는 POST 마다 서버를 새로 만들어 매번
 // Zod → JSON Schema 변환을 10회씩 반복했다. 첫 요청에 한 번 만들고 재사용한다.
-let listToolsResult: { tools: object[] } | undefined
-function listTools() {
-  listToolsResult ??= {
-    tools: exposedTools.map(tool => ({
+const directoryTools = allTools.filter(tool => Object.prototype.hasOwnProperty.call(DIRECTORY_TITLES, tool.name))
+const listToolsResult: Partial<Record<ToolProfile, ReturnType<typeof buildToolList>>> = {}
+function listTools(profile: ToolProfile) {
+  return listToolsResult[profile] ??= buildToolList(profile)
+}
+
+function buildToolList(profile: ToolProfile) {
+  const titles = profile === "directory" ? DIRECTORY_TITLES : TOOL_TITLES
+  return {
+    tools: (profile === "directory" ? directoryTools : exposedTools).map(tool => ({
       name: tool.name,
-      title: TOOL_TITLES[tool.name],
+      title: titles[tool.name],
       description: `${SERVICE_NAME} — ${tool.description}`,
       inputSchema: toMcpInputSchema(tool.schema),
       annotations: {
-        title: TOOL_TITLES[tool.name],
+        title: titles[tool.name],
         readOnlyHint: true,
         destructiveHint: false,
         idempotentHint: true,
@@ -901,7 +907,6 @@ function listTools() {
       }
     }))
   }
-  return listToolsResult
 }
 
 /**
@@ -945,9 +950,10 @@ export function registerTools(
   server: Server,
   apiClient: LawApiClient,
   executionLimits: ExecutionLimits = readExecutionLimits(),
+  profile: ToolProfile = "default",
 ) {
   // ListTools 핸들러
-  server.setRequestHandler(ListToolsRequestSchema, async () => listTools())
+  server.setRequestHandler(ListToolsRequestSchema, async () => listTools(profile))
 
   // CallTool 핸들러 — 전체 도구 실행 가능 (execute_tool 프록시 지원)
   server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
@@ -959,7 +965,7 @@ export function registerTools(
     return runWithRequestContext({ budget, signal: extra.signal }, async () => {
       const { name, arguments: args } = request.params
       const tool = toolMap.get(name)
-      if (!tool) {
+      if (!tool || (profile === "directory" && !directoryTools.includes(tool))) {
         return {
           content: [{ type: "text" as const, text: `Unknown tool: ${name}` }],
           isError: true,
@@ -973,6 +979,13 @@ export function registerTools(
           throw new LawApiError(`인자가 너무 깁니다: ${oversized}`, ErrorCodes.INVALID_PARAM, [
             `조문·별표 번호는 ${MAX_SHORT_ARG_CHARS}자, 법령명·검색어는 ${MAX_ARG_CHARS}자, 본문(text)은 ${MAX_TEXT_ARG_CHARS}자까지 받습니다. 필요한 부분만 잘라 다시 호출하세요.`,
           ])
+        }
+        if (profile === "directory") {
+          const spec = listTools(profile).tools.find(t => t.name === name)
+          const properties = spec?.inputSchema.properties
+          if (!properties || Object.keys(args ?? {}).some(k => !Object.prototype.hasOwnProperty.call(properties, k))) {
+            return { content: [{ type: "text" as const, text: "Unexpected argument" }], isError: true }
+          }
         }
         const input = tool.schema.parse(args)
         const result = await tool.handler(apiClient, input)

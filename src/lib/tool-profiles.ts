@@ -53,6 +53,24 @@ export const SERVER_INSTRUCTIONS = [
  * 노출 도구의 사람용 제목 — tools/list 의 title·annotations.title 로 나간다.
  * Claude 커넥터 디렉터리는 모든 도구에 title 을 요구한다(gate test 가 빠진 도구를 잡는다).
  */
+// Only named, read-only operations are available through the public directory.
+export const DIRECTORY_TITLES: Record<string, string> = {
+  search_law: "법령 검색", get_law_text: "법령 조문 조회", search_law_bulk: "여러 법령 검색",
+  get_annexes: "별표·서식 조회", compare_old_new: "신구조문 비교",
+  search_ordinance: "자치법규 검색", get_ordinance: "자치법규 조회", ordinance_radar: "조례 정비 대상 조회",
+  search_admin_rule: "행정규칙 검색", get_admin_rule: "행정규칙 조회",
+  search_precedents: "판례 검색", get_precedent_text: "판례 본문 조회", summarize_precedent: "판례 요약",
+  search_constitutional_decisions: "헌재 결정 검색", get_constitutional_decision_text: "헌재 결정문 조회",
+  search_tax_tribunal_decisions: "조세심판례 검색", get_tax_tribunal_decision_text: "조세심판례 조회",
+  search_interpretations: "법령해석례 검색", get_interpretation_text: "법령해석례 조회",
+  search_treaties: "조약 검색", get_treaty_text: "조약 조회",
+  search_legal_terms: "법률 용어 검색", get_legal_term_detail: "법률 용어 조회",
+  search_english_law: "영문 법령 검색", get_english_law_text: "영문 법령 조회",
+  verify_citations: "인용 검증", cite_check: "후속 판례 조회", applicable_law: "특정 날짜의 법령 조회",
+}
+
+export type ToolProfile = "default" | "directory"
+
 export const TOOL_TITLES: Record<string, string> = {
   legal_research: "법령 종합 리서치",
   legal_analysis: "인용 검증·법령 분석·신구조문대비표",
