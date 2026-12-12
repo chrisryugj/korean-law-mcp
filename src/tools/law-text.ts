@@ -21,7 +21,7 @@ import { findLaws, resolvedLawMatches } from "../lib/law-search.js"
 
 export const GetLawTextSchema = z.object({
   mst: z.string().optional().describe("법령일련번호 (MST)"),
-  lawId: z.string().optional().describe("법령ID"),
+  lawId: z.string().optional().describe("현행 본문은 검색 결과의 현행 법령ID를 사용한다. 같은 MST에 서로 다른 시행일이 있을 수 있다."),
   lawName: z.string().optional().describe("법령명 (mst·lawId 대신, 예: '근로기준법'. 이름으로 찾아 현행 법령ID 로 조회)"),
   jo: z.string().optional().describe("조문 번호. 자연어 표기 권장 — '제38조'·'제148조의2'를 그대로 넣으면 서버가 변환한다. 6자리 JO 코드 직접 지정 시 조번호 4자리 zero-pad + 의X 2자리: 제38조→003800, 제10조의2→001002, 제234조의2→023402(234002 아님). '부칙' 이면 부칙 원문(최근 공포부터)"),
   offset: z.number().min(0).optional().describe("목차(jo 없이 부를 때) 몇 번째 조부터 (0부터, 큰 법령 목차를 나눠 볼 때)"),
@@ -191,11 +191,11 @@ async function renderLawText(apiClient: LawApiClient, input: GetLawTextInput, re
     } else if (resolved === "scheduled") {
       resultText += `⚠️ 시행예정 버전 (시행 ${input.efYd}, 조회기준일 ${today} 현재 미시행). 그 사이 다른 개정이 더 공포될 수 있음.\n`
     } else if (input.efYd) {
-      resultText += `⚠️ 특정 시행일자(efYd=${input.efYd}) 버전 조회 — 현행 법령이 아닐 수 있음. 현행 기준 답변에는 efYd 없이 재조회할 것.\n`
+      resultText += `⚠️ 특정 시행일자(efYd=${input.efYd}) 버전 조회 — 현행 법령이 아닐 수 있음. 현행 기준 답변에는 법령ID로 efYd 없이 재조회할 것.\n`
     } else if (effDate && String(effDate) > today) {
       resultText += `⚠️ 시행 예정 버전 (조회기준일 ${today} 현재 미시행). 현재 효력 있는 조문과 다를 수 있음.\n`
     } else if (effDate) {
-      resultText += `ℹ️ 조회기준일 ${today} — 위 시행일 버전 본문. 연혁 MST로 조회한 경우 과거 버전일 수 있으니, 개정 여부가 의심되면 search_law로 [현행] MST를 재확인할 것.\n`
+      resultText += `ℹ️ 조회기준일 ${today} — 위 시행일 버전 본문. 연혁 MST로 조회한 경우 과거 버전일 수 있으니, 개정 여부가 의심되면 search_law로 [현행] 법령ID를 재확인할 것.\n`
     }
     resultText += `\n`
 

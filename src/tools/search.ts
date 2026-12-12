@@ -148,9 +148,11 @@ export async function searchLaw(
     }
 
     if (primary) {
-      resultText += `💡 다음: get_law_text(mst="${primary.mst}") 로 「${primary.name}」 조문 전문. 특정 조문만은 jo="제N조" 추가.\n`
+      // One promulgation (MST) can include a future effective date. Use the current law ID.
+      const selector = primary.statusCode === "현행" && primary.lawId ? `lawId="${primary.lawId}"` : `mst="${primary.mst}"`
+      resultText += `💡 다음: get_law_text(${selector}) 로 「${primary.name}」 조문 전문. 특정 조문만은 jo="제N조" 추가.\n`
       if (primary.statusCode === "연혁") {
-        resultText += `⚠️ 위 법령은 **연혁(과거버전)** 입니다. 현행 기준 답변에는 [현행] 표시된 법령의 MST를 사용하세요.\n`
+        resultText += `⚠️ 위 법령은 **연혁(과거버전)** 입니다. 현행 기준 답변에는 [현행] 표시된 법령의 법령ID를 사용하세요.\n`
       }
     }
 

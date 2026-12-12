@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "korean-law",
-  "version": "4.15.46",
+  "version": "4.15.47",
   "description": "Korean law via the official Ministry of Government Legislation (법제처) Open API: statutes, ordinances, precedents, interpretations, and citation verification.",
   "author": {
     "name": "Seungin Ryu",
@@ -48,7 +48,7 @@
               "description": "Read the current text of a statute article",
               "prompt": "근로기준법 제74조 현행 조문 알려줘",
               "tools_triggered": "search_law, get_law_text",
-              "expected_behavior": "Finds the Labor Standards Act (근로기준법) and returns the current text of Article 74 (임산부의 보호, protection of pregnant workers) with its promulgation and enforcement dates."
+              "expected_behavior": "Uses the current lawId from search_law, checks the effective date for the Labor Standards Act (근로기준법) and returns the current text of Article 74 (임산부의 보호, protection of pregnant workers) with its promulgation and enforcement dates."
             },
             {
               "description": "Find the version of a law in force on a past date",
