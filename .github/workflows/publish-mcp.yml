@@ -1,0 +1,55 @@
+name: Publish released korean-law-mcp to MCP Registry
+
+# 수동 실행 전용. npm과 GitHub의 최신 정식 릴리스가 같은 커밋일 때만 등록한다.
+on: workflow_dispatch
+
+permissions: {}
+
+concurrency: publish-mcp-registry
+
+jobs:
+  register:
+    if: github.repository == 'chrisryugj/korean-law-mcp' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Match published npm metadata to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsS https://registry.npmjs.org/korean-law-mcp/latest -o npm.json
+          version=$(jq -er '.version | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' npm.json)
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          test "$tag" = "v$version"
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
+          test "$sha" = "$(jq -er .gitHead npm.json)"
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/server.json?ref=$sha" > server.json
+          jq -e --slurpfile npm npm.json '
+            .name == "io.github.chrisryugj/korean-law-mcp" and .name == $npm[0].mcpName and
+            .version == $npm[0].version and (.remotes | length) == 1 and
+            .remotes[0].type == "streamable-http" and .remotes[0].url == "https://mcp.gomdori.app/law"
+          ' server.json
+
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Verify publisher and register the released manifest
+        env:
+          VERSION: v1.8.26
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          base="https://github.com/modelcontextprotocol/registry/releases/download/$VERSION"
+          curl -fsSL "$base/$archive" -o "$archive"
+          echo "0236fbded8db89b856ac1497158895350e29343e57d6106647ee30cd570af2e6  $archive" | sha256sum -c -
+          curl -fsSL "$base/$archive.sigstore.json" -o bundle.json
+          cosign verify-blob --bundle bundle.json \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$VERSION" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$archive"
+          tar xzf "$archive" mcp-publisher
+          ./mcp-publisher validate
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
