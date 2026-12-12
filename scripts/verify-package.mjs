@@ -103,6 +103,7 @@ export function verifyPackageArtifacts() {
   // 플러그인은 로컬 npx 대신 공개 서버에 붙는다(디렉터리 정책 보류 사유 "고정 npx 실행·lockfile 설치" 제거)
   const pluginServer = pluginJson.mcpServers["korean-law"]
   assert(pluginServer.type === "http" && pluginServer.url === "https://mcp.gomdori.app/law" && !pluginServer.command, `.claude-plugin/plugin.json mcpServers must be the remote http server https://mcp.gomdori.app/law`)
+  assert(!pluginServer.headers && !pluginJson.userConfig, "Claude directory plugin must use the shared quota without collecting credentials")
   for (const plugin of marketplaceJson.plugins) {
     assert(plugin.version === packageJson.version, `.claude-plugin/marketplace.json ${plugin.name} version ${plugin.version} ≠ package.json ${packageJson.version}`)
   }

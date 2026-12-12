@@ -67,7 +67,7 @@
 
 ### 방법 1: Claude Code 플러그인 (한 줄 설치, 가장 쉬움) ⚡
 
-[Claude Code](https://claude.com/claude-code)에서 두 줄이면 됩니다. 설치 중 **법제처 API 키**를 묻습니다(민감정보로 저장, 비워 두면 공용 한도).
+[Claude Code](https://claude.com/claude-code)에서 아래 두 명령을 실행하세요. 플러그인은 공용 한도로 작동하며 개인 API 키를 요청하지 않습니다.
 
 ```
 /plugin marketplace add chrisryugj/korean-law-mcp
@@ -76,7 +76,7 @@
 
 이후 「근로기준법 제74조 알려줘」, 「민법 제750조 판례 검증해줘」처럼 물으면 `korean-law` 도구가 자동으로 불립니다. 새 버전은 `/plugin marketplace update korean-law-marketplace`로 받습니다.
 
-> 플러그인은 공개 서버 `https://mcp.gomdori.app/law`에 연결합니다(내 컴퓨터에 아무것도 설치하지 않음). 키는 `apikey` 헤더로 보냅니다. 서버를 거치지 않으려면 [방법 4](#방법-4-내-컴퓨터에-직접-설치-오프라인-가능)를 쓰세요.
+> 플러그인은 공개 서버 `https://mcp.gomdori.app/law`에 연결합니다. 개인 키로 직접 실행하려면 [방법 4](#방법-4-내-컴퓨터에-직접-설치-오프라인-가능)를 쓰세요.
 
 <details>
 <summary>설치 중 <code>Permission denied (publickey)</code> 오류가 나면</summary>
@@ -277,8 +277,8 @@ korean-law help search_law                 # 도구별 도움말
 
 ✓ 주택임대차보호법 제3조의2(보증금의 회수) 제2항 실존
 ✓ 주택임대차보호법 제6조의3(계약갱신 요구 등) 제1항 실존
-✗ 주택임대차보호법 제7조(차임 등의 증감청구권) — [NOT_FOUND] 제3항 없음 (최대 제2항)
-✗ 주택임대차보호법 제8조(보증금 중 일정액의 보호) — [NOT_FOUND] 제4항 없음 (최대 제3항)
+✗ 주택임대차보호법 제7조(차임 등의 증감청구권) · [NOT_FOUND] 제3항 없음 (최대 제2항)
+✗ 주택임대차보호법 제8조(보증금 중 일정액의 보호) · [NOT_FOUND] 제4항 없음 (최대 제3항)
 ```
 
 ### 자주 쓰는 옵션

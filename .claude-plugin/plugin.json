@@ -28,19 +28,7 @@
   "mcpServers": {
     "korean-law": {
       "type": "http",
-      "url": "https://mcp.gomdori.app/law",
-      "headers": {
-        "apikey": "${user_config.api_key}"
-      }
-    }
-  },
-  "userConfig": {
-    "api_key": {
-      "type": "string",
-      "title": "법제처 API 키 (LAW_OC, 선택)",
-      "description": "비워 두면 공용 한도로 동작합니다. 법제처 OpenAPI 인증키를 넣으면 본인 한도로 조회합니다. https://open.law.go.kr 에서 무료 발급 (예: honggildong)",
-      "sensitive": true,
-      "default": ""
+      "url": "https://mcp.gomdori.app/law"
     }
   }
 }
