@@ -2,8 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { verifyCaseCitations } from "./case-citation.js"
 import type { LawApiClient } from "./api-client.js"
 
-beforeEach(() => vi.useFakeTimers({ toFake: ["Date"] }))
-afterEach(() => vi.useRealTimers())
+// 프로세스 시간대를 UTC 로 고정한다. 한국 시간대 기계에서는 고치기 전 코드도 이 시험을 통과했다.
+const originalTZ = process.env.TZ
+beforeEach(() => {
+  process.env.TZ = "UTC"
+  vi.useFakeTimers({ toFake: ["Date"] })
+})
+afterEach(() => {
+  vi.useRealTimers()
+  if (originalTZ === undefined) delete process.env.TZ
+  else process.env.TZ = originalTZ
+})
 
 const xml = (caseNo: string) => `<?xml version="1.0" encoding="UTF-8"?><PrecSearch>` +
   `<totalCnt>1</totalCnt><page>1</page><prec><판례일련번호>1</판례일련번호>` +
