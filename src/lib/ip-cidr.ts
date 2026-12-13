@@ -14,10 +14,11 @@ function ipv4ToInt(ip: string): number | undefined {
 
 export function parseCidrList(raw: string | undefined, name = "CIDR list"): (ip: string) => boolean {
   const ranges = (raw ?? "").split(",").map(s => s.trim()).filter(Boolean).map(entry => {
-    const [addr, bitsRaw = "32"] = entry.split("/")
+    // "10.0.0.0/8/16" 처럼 슬래시가 더 있으면 뒤를 버리고 /8 로 받아들이지 않는다.
+    const [addr, bitsRaw = "32", ...rest] = entry.split("/")
     const base = ipv4ToInt(addr)
     const bits = Number(bitsRaw)
-    if (base === undefined || !/^\d{1,2}$/.test(bitsRaw) || bits > 32) throw new Error(`${name}: invalid IPv4 CIDR "${entry}"`)
+    if (base === undefined || rest.length > 0 || !/^\d{1,2}$/.test(bitsRaw) || bits > 32) throw new Error(`${name}: invalid IPv4 CIDR "${entry}"`)
     const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0
     return { net: (base & mask) >>> 0, mask }
   })
