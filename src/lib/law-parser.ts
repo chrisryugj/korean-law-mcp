@@ -21,9 +21,9 @@ export interface ParsedSearchQuery {
 
 function stripClauseAndItem(raw: string): string {
   return raw
-    .replace(/제?\d+항.*$/u, "")
-    .replace(/제?\d+호.*$/u, "")
-    .replace(/제?\d+목.*$/u, "")
+    .replace(/제?\s*\d+\s*항.*$/u, "")
+    .replace(/제?\s*\d+\s*호.*$/u, "")
+    .replace(/제?\s*\d+\s*목.*$/u, "")
 }
 
 function normalizeSeparators(raw: string): string {
