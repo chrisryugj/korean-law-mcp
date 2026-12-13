@@ -12,6 +12,7 @@
 import type { LawApiClient } from "./api-client.js"
 import { parseConstitutionalXML, parsePrecedentXML } from "./xml-parser.js"
 import { throwIfRequestCancelled } from "./session-state.js"
+import { kstToday } from "./date-types.js"
 
 /*
  * 추출 규칙과 그 균형 (#93 → #137)
@@ -203,7 +204,8 @@ async function verifyOne(
   caseNo: string,
   apiKey?: string
 ): Promise<{ mark: "ok" | "fail" | "unknown"; line: string }> {
-  if (isImpossibleCaseNumber(caseNo, new Date().getFullYear())) {
+  // 사건연도는 한국 시각 기준이다 — UTC 서버의 1월 1일 0시~9시(KST)에 새해 사건을 미래로 읽지 않게 한다.
+  if (isImpossibleCaseNumber(caseNo, kstToday().getFullYear())) {
     return {
       mark: "fail",
       line: `✗ ${caseNo} — [NOT_FOUND] 실존할 수 없는 사건번호 (사건연도가 미래)`,
