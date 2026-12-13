@@ -21,9 +21,9 @@ export interface ParsedSearchQuery {
 
 function stripClauseAndItem(raw: string): string {
   return raw
-    .replace(/제?\d+항.*$/u, "")
-    .replace(/제?\d+호.*$/u, "")
-    .replace(/제?\d+목.*$/u, "")
+    .replace(/제?\s*\d+\s*항.*$/u, "")
+    .replace(/제?\s*\d+\s*호.*$/u, "")
+    .replace(/제?\s*\d+\s*목.*$/u, "")
 }
 
 function normalizeSeparators(raw: string): string {
@@ -33,15 +33,15 @@ function normalizeSeparators(raw: string): string {
 }
 
 function parseArticleComponents(input: string): ArticleComponents {
-  const sanitized = stripClauseAndItem(
-    normalizeSeparators(input)
-      .replace(/제|第/gu, "")
-      .replace(/조문|條/gu, "조")
-      .replace(/之/gu, "의")
-      .replace(/[()]/gu, "")
-      .replace(/\s+/gu, "")
-      .trim(),
-  )
+  // 항·호·목은 "제"와 공백을 지우기 전에 뗀다. 지운 뒤에는 "제3조의2제1항"이 "3조의21항"이 되어
+  // 가지번호 2까지 항 번호(21항)로 읽혀 함께 지워진다.
+  const sanitized = stripClauseAndItem(normalizeSeparators(input))
+    .replace(/제|第/gu, "")
+    .replace(/조문|條/gu, "조")
+    .replace(/之/gu, "의")
+    .replace(/[()]/gu, "")
+    .replace(/\s+/gu, "")
+    .trim()
 
   const match = sanitized.match(/(\d+)(?:조)?(?:(?:의|-)\s*(\d+))?/u)
 
