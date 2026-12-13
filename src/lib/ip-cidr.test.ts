@@ -24,4 +24,9 @@ describe("parseCidrList", () => {
     expect(() => parseCidrList("1.2.3.4/33")).toThrow()
     expect(() => parseCidrList("300.1.1.1")).toThrow()
   })
+  it("슬래시가 둘 이상이면 던진다 — 뒤를 버리고 앞 대역만 쓰지 않는다", () => {
+    expect(() => parseCidrList("10.0.0.0/8/16", "X")).toThrow(/X: invalid IPv4 CIDR "10.0.0.0\/8\/16"/)
+    expect(() => parseCidrList("10.0.0.0/8/")).toThrow()
+    expect(() => parseCidrList("1.2.3.4/32/x")).toThrow()
+  })
 })
