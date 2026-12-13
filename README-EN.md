@@ -363,10 +363,11 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.48**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.49**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.49 | An article with a branch number followed by a clause ("제3조의2제1항") now resolves to 제3조의2. Case years are judged in Korean time, and long responses are no longer cut at a decimal point | "제3조의2제1항": looked up 제3조 → **looks up 제3조의2** |
 | 4.15.48 | When the 법제처 API sends `Retry-After` as an HTTP date instead of seconds, the server now waits until that time before retrying. The wait is still capped at 30 seconds | HTTP-date `Retry-After`: retried after 0.3 to 0.45 s → **waits until that time (30 s cap)** |
 | 4.15.47 | Current statute lookups use the law ID to avoid selecting a future effective date from the same promulgation. |
 | 4.15.46 | The OpenAI submission endpoint `/law/openai` lists 28 individual operations. Existing clients can continue using `/law`. |
