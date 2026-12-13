@@ -26,19 +26,19 @@ export function sliceWellFormed(text: string, end: number): string {
   return text.slice(0, last >= 0xd800 && last <= 0xdbff ? end - 1 : end)
 }
 
-/** s 안에서 "종결부호 + 공백(또는 끝)"의 마지막 위치 → 종결부호 바로 뒤 인덱스 */
-function lastSentenceEnd(s: string): number {
-  let best = -1
-  for (let i = s.length - 1; i >= 0; i--) {
-    const ch = s[i]
+/**
+ * text[from, to) 안에서 "종결부호 + 공백(또는 원문 끝)"의 마지막 위치 → 종결부호 바로 뒤 인덱스.
+ * 뒤 글자는 잘린 조각이 아니라 원문에서 본다 — 컷 직전의 "3." 처럼 원문에서는 숫자가 이어지는
+ * 마침표를 문장 끝으로 오인하면, 앞쪽의 진짜 문장 경계로 후퇴하지 못한다.
+ */
+function lastSentenceEnd(text: string, from: number, to: number): number {
+  for (let i = to - 1; i >= from; i--) {
+    const ch = text[i]
     if (ch !== "." && ch !== "!" && ch !== "?") continue
-    const next = s[i + 1]
-    if (next === undefined || /\s/.test(next)) {
-      best = i + 1
-      break
-    }
+    const next = text[i + 1]
+    if (next === undefined || /\s/.test(next)) return i + 1
   }
-  return best
+  return -1
 }
 
 /**
@@ -58,8 +58,8 @@ export function cutAtSafeBoundary(text: string, budget: number): string {
   if (nl >= floor && nl > 0) return hard.slice(0, nl)
 
   // 2순위: 문장 종결부호. 한국어 판결문은 "…다." 로 끝난다.
-  const sentence = lastSentenceEnd(hard.slice(floor))
-  if (sentence > 0) return hard.slice(0, floor + sentence)
+  const sentence = lastSentenceEnd(text, floor, budget)
+  if (sentence > 0) return text.slice(0, sentence)
 
   // 상한 안에 경계 없음 → 후퇴하지 않는다(무단 손실 0). 단, 서로게이트 쌍 반토막만 피한다
   return sliceWellFormed(text, budget)
