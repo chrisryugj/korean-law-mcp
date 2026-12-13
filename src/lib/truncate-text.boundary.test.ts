@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { cutAtSafeBoundary } from "./truncate-text.js"
 
-describe("cutAtSafeBoundary — 문장 경계는 원문 기준으로 판정", () => {
+describe("cutAtSafeBoundary: 문장 경계는 원문 기준으로 판정", () => {
   it("컷 직전의 마침표 뒤에 숫자가 이어지면 문장 끝이 아니다", () => {
     const text = "첫 문장이다. 금액은 3.5억원이다"
     const budget = text.indexOf("3.") + 2 // 하드컷이 "…3." 에서 끝난다

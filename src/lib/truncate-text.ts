@@ -28,7 +28,7 @@ export function sliceWellFormed(text: string, end: number): string {
 
 /**
  * text[from, to) 안에서 "종결부호 + 공백(또는 원문 끝)"의 마지막 위치 → 종결부호 바로 뒤 인덱스.
- * 뒤 글자는 잘린 조각이 아니라 원문에서 본다 — 컷 직전의 "3." 처럼 원문에서는 숫자가 이어지는
+ * 뒤 글자는 잘린 조각이 아니라 원문에서 본다. 컷 직전의 "3." 처럼 원문에서는 숫자가 이어지는
  * 마침표를 문장 끝으로 오인하면, 앞쪽의 진짜 문장 경계로 후퇴하지 못한다.
  */
 function lastSentenceEnd(text: string, from: number, to: number): number {

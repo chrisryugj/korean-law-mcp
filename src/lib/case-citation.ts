@@ -204,7 +204,7 @@ async function verifyOne(
   caseNo: string,
   apiKey?: string
 ): Promise<{ mark: "ok" | "fail" | "unknown"; line: string }> {
-  // 사건연도는 한국 시각 기준이다 — UTC 서버의 1월 1일 0시~9시(KST)에 새해 사건을 미래로 읽지 않게 한다.
+  // 사건연도는 한국 시각 기준이다. UTC 서버의 1월 1일 0시~9시(KST)에 새해 사건을 미래로 읽지 않게 한다.
   if (isImpossibleCaseNumber(caseNo, kstToday().getFullYear())) {
     return {
       mark: "fail",
