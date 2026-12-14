@@ -83,10 +83,9 @@ describe("searchPrecedentsStructured: 사건번호 쪽 정보 (#226)", () => {
 
 describe("검색 보정이 고른 사건번호 (#226)", () => {
   it("문장 속 사건번호로 보정 검색할 때는 쪽을 따라가 정확 일치를 찾고 page 안내를 붙이지 않는다", async () => {
-    // 보정 검색의 사건번호 인식(COURT_CASE_PATTERN)은 4자리 연도만 받으므로 4자리 연도로 재현한다
-    const { api, asked } = issueApi([...Array.from({ length: 100 }, (_, i) => `2013다7${100 + i}`), "2013다7"])
-    const r = await searchPrecedentsStructured(api, { query: "대법원 2013다7 판결 요지", display: 20, page: 1 })
-    expect(r.hits.map(h => h.caseNumber)).toEqual(["2013다7"])
+    const { api, asked } = issueApi()
+    const r = await searchPrecedentsStructured(api, { query: "대법원 80다7 판결 요지", display: 20, page: 1 })
+    expect(r.hits.map(h => h.caseNumber)).toEqual(["80다7"])
     expect(r.caseNumberScan).toBeUndefined()
     expect(asked.filter(q => q.nb).map(q => [q.display, q.page])).toEqual([["100", "1"], ["100", "2"]])
     expect(renderPrecedentSearchResult(r)).not.toContain("page=")

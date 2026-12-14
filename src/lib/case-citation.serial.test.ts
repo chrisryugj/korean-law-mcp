@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { LawApiClient } from "./api-client.js"
-import { COURT_CASE_PATTERN, extractCaseNumbers, verifyCaseCitations } from "./case-citation.js"
+import { extractCaseNumbers, verifyCaseCitations } from "./case-citation.js"
 import { routeQuery } from "./query-router.js"
+import { buildCompactLegalQueries } from "../tools/compact-query-planner.js"
 
 afterEach(() => vi.useRealTimers())
+
+/** 판례 검색 보정(compact-query-planner)이 사건번호 후보로 잡은 값 */
+const plannerCaseNumber = (query: string) =>
+  buildCompactLegalQueries({ originalQuery: query }).find(c => c.source === "case_number")?.query
 
 describe("case serial width agrees across parsing consumers", () => {
   // Synthetic parser-boundary cases; these tests do not assert that a case exists.
@@ -19,7 +24,7 @@ describe("case serial width agrees across parsing consumers", () => {
     const route = routeQuery(`${caseNo} 아직 유효해?`)
     expect(route.tool).toBe("cite_check")
     expect(route.params.caseNumber).toBe(caseNo)
-    expect(new RegExp(COURT_CASE_PATTERN).exec(caseNo)?.[0]).toBe(caseNo)
+    expect(plannerCaseNumber(caseNo)).toBe(caseNo)
     expect(extractCaseNumbers(route.params.caseNumber as string)).toEqual([caseNo])
   })
 
@@ -31,7 +36,7 @@ describe("case serial width agrees across parsing consumers", () => {
 
   it("does not route or classify an oversized serial as an eight-digit prefix", () => {
     const caseNo = "1900다100000000"
-    expect(new RegExp(COURT_CASE_PATTERN).test(caseNo)).toBe(false)
+    expect(plannerCaseNumber(caseNo)).toBeUndefined()
     expect(routeQuery(`${caseNo} 아직 유효해?`).tool).not.toBe("cite_check")
   })
 

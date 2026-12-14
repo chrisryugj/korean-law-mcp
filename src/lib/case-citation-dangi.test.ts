@@ -1,6 +1,6 @@
 /** #227 보강: 단기 연도 시절 사건부호 전체와 연도 경계, 다른 인용 경로 */
 import { describe, expect, it } from "vitest"
-import { COURT_CASE_PATTERN, extractCaseNumbers, isImpossibleCaseNumber } from "./case-citation.js"
+import { compactCaseNumbers, extractCaseNumbers, isImpossibleCaseNumber } from "./case-citation.js"
 import { routeQuery } from "./query-router.js"
 import { buildCompactLegalQueries } from "../tools/compact-query-planner.js"
 
@@ -55,10 +55,6 @@ describe("isImpossibleCaseNumber: 단기·서기 연도 경계 (#227)", () => {
 })
 
 describe("단기 연도 사건번호의 다른 경로 (#227)", () => {
-  it("COURT_CASE_PATTERN 이 단기 연도 사건번호를 받는다", () => {
-    expect(new RegExp(COURT_CASE_PATTERN).exec("대법원 4287민상77 판결")?.[0]).toBe("4287민상77")
-  })
-
   it("판례 검색 보정이 단기 연도 사건번호를 사건번호 후보로 잡는다", () => {
     const candidates = buildCompactLegalQueries({ originalQuery: "대법원 4287민상77 판결 요지" })
     expect(candidates.find(c => c.source === "case_number")?.query).toBe("4287민상77")
@@ -68,5 +64,26 @@ describe("단기 연도 사건번호의 다른 경로 (#227)", () => {
     const r = routeQuery("4294민상1149 아직 유효해?")
     expect(r.tool).toBe("cite_check")
     expect(r.params.caseNumber).toBe("4294민상1149")
+  })
+})
+
+describe("compactCaseNumbers: 띄어 쓴 사건번호만 붙인다", () => {
+  it("2자리·4자리·단기 연도 사건번호를 붙인다", () => {
+    expect(compactCaseNumbers("대법원 96 누 4671 판결과 2013 다 61381, 4294 민재항 675"))
+      .toBe("대법원 96누4671 판결과 2013다61381, 4294민재항675")
+  })
+
+  it("수량 산문·조문 번호·날짜는 그대로 둔다", () => {
+    for (const text of ["2030 도 3000 명이 증가", "제3조 제2항 제1호", "2024. 12. 31. 기준", "12다리 공사"]) {
+      expect(compactCaseNumbers(text)).toBe(text)
+    }
+  })
+})
+
+describe("부존재 단정 게이트: 2자리 연도는 단정하지 않는다", () => {
+  it("2자리 연도 사건번호는 어떤 연도도 실존 불가로 보지 않는다", () => {
+    for (const caseNo of ["96누4671", "99다1", "27다1", "80다7"]) {
+      expect(isImpossibleCaseNumber(caseNo, 2026)).toBe(false)
+    }
   })
 })

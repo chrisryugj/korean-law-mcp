@@ -1,4 +1,4 @@
-import { COURT_CASE_PATTERN } from "../lib/case-citation.js"
+import { compactCaseNumbers, extractCaseNumbers } from "../lib/case-citation.js"
 import type { AiLawArticleSignal } from "./life-law.js"
 
 export type CompactQuerySource =
@@ -66,7 +66,8 @@ const LOW_INFORMATION_ARTICLE_TITLES = new Set([
 const MIN_AI_ARTICLE_SCORE = 90
 // 사건부호 지식은 lib/case-citation이 단일 원본이다 (#125) — 여기서 따로 세면
 // 가사(므)·특허(후·허)·재심(재)처럼 빠뜨린 부호가 조용히 미인식으로 남는다.
-const COURT_CASE_RE = new RegExp(COURT_CASE_PATTERN, "u")
+// 사건번호 인식도 인용 검증과 같은 extractCaseNumbers·compactCaseNumbers 를 쓴다. 종전 4자리 연도 전용
+// 패턴은 "96누4671" 같은 2자리 연도 인용을 놓치고, 앞뒤 경계가 없어 "2030도3000명"·"12023다1" 을 읽었다.
 const LEGAL_CORE_KEYWORDS = new Set([
   "근로", "종속", "지휘", "감독", "출퇴근", "전속", "도급", "위장", "프리랜서",
   "임금", "퇴직금", "해고", "부당", "계약", "고용", "근로자", "사용자",
@@ -160,14 +161,11 @@ function normalizeCaseNumber(caseNumber: string): string {
 }
 
 function extractCaseNumber(text: string): string | null {
-  const match = normalizeCandidate(text).match(COURT_CASE_RE)
-  return match ? normalizeCaseNumber(match[0]) : null
+  return extractCaseNumbers(normalizeCandidate(text))[0] ?? null
 }
 
 function normalizeOriginalPrecedentQuery(query: string): string {
-  return normalizeCandidate(query)
-    .replace(/<[^>]*>/g, " ")
-    .replace(COURT_CASE_RE, match => normalizeCaseNumber(match))
+  return compactCaseNumbers(normalizeCandidate(query).replace(/<[^>]*>/g, " "))
     .replace(/(대법원|고등법원|지방법원|가정법원|행정법원|특허법원|법원)/g, " ")
     .replace(/(판례|판결|결정례|결정|사례)/g, " ")
     .replace(/(찾아주세요|찾아줘요|찾아줘|알려주세요|알려줘요|알려줘|검색해주세요|검색해줘요|검색해줘|조회해주세요|조회해줘요|조회해줘|검색|조회)/g, " ")

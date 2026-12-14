@@ -45,7 +45,7 @@ export interface Pattern {
 // 라우팅이 보는 사건번호. 부호 목록은 case-citation 단일 원본(#125) — 자체
 // `[가-힣]{1,5}` 와일드카드는 "2023년 5월"의 `년`을 부호로 읽었고, 어순마다 덧댄
 // `(?!년|월|일)` 가드는 한쪽에만 있었다. 실재 부호만 받으면 가드가 필요 없다.
-// COURT_CASE_PATTERN 은 연도 4자리 전용이라 "96누4671" 표기를 놓쳐 쓰지 않는다.
+// 연도는 2~4자리를 받는다("96누4671"·"2013다61381"). 판례 검색 보정도 같은 연도 규칙(extractCaseNumbers)을 쓴다.
 const CASE_NO_SRC = `(?<![\\d제])\\d{2,4}\\s*${CASE_CODE_PATTERN}\\s*${CASE_SERIAL_PATTERN}`
 const CASE_NO_RE = new RegExp(CASE_NO_SRC)
 /** cite_check 트리거 어휘 — 두 어순이 같은 목록을 본다 */

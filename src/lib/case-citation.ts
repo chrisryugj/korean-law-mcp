@@ -93,10 +93,6 @@ export const CASE_CODE_PATTERN =
 /** 사건 일련번호 문법 — 최대 8자리이며 긴 번호의 앞부분만 읽지 않는다. */
 export const CASE_SERIAL_PATTERN = "\\d{1,8}(?!\\d)"
 
-/** 법원 사건번호 전체 형태 (연도 4자리 + 부호 + 일련번호). 공백 표기를 허용한다. */
-export const COURT_CASE_PATTERN =
-  `(?:(?:19|20)\\d{2}|${DANGI_YEAR_PATTERN})\\s*${CASE_CODE_PATTERN}\\s*${CASE_SERIAL_PATTERN}`
-
 // 부존재 단정(✗) 전용 게이트. 추출보다 한 단계 더 보수적인 자리다 —
 // 여기서 통과시키면 "지어낸 인용"이라고 사용자에게 단정하게 된다.
 // 단기 부호는 연도와 떼어 보므로 앞 연도 조건 없이 목록만 대조한다.
@@ -139,6 +135,14 @@ export function extractCaseNumbers(text: string): string[] {
     }
   }
   return out
+}
+
+/**
+ * 텍스트 안의 띄어 쓴 사건번호를 붙여 쓴다("대법원 96 누 4671 판결" → "대법원 96누4671 판결").
+ * 추출(extractCaseNumbers)과 같은 규칙을 쓰므로 수량 산문·조문 번호는 건드리지 않는다. 공백 연속은 한 칸으로 접힌다.
+ */
+export function compactCaseNumbers(text: string): string {
+  return (text || "").replace(/\s+/g, " ").replace(CASE_NO_RE, (_m, year, code, serial) => `${year}${code}${serial}`)
 }
 
 /** 단기(檀紀) 연도는 서기 + 2333. 구 판결의 사건번호는 4자리 단기 연도를 쓴다 (#227) */
