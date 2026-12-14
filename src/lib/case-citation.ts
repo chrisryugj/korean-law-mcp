@@ -48,8 +48,12 @@ const CASE_CODES = [
   "가소", "가단", "가합", "가", "나", "다카", "다", "머", "자", "차전", "차",
   "카단", "카합", "카기", "카명", "카확", "카", "그", "마", "라", "바", "사", "아", "타",
   "하단", "하합", "하",
+  // 구 민사상고 사건부호: 단기 연도 시절 판결(예: 4294민상1149)에 쓰였다 (#227)
+  "민상",
   // 형사
   "고단", "고합", "고정", "고약", "고", "노", "도", "오", "초", "감", "전", "보", "모", "로", "코",
+  // 구 형사상고 사건부호 (#227)
+  "형상",
   // 행정·조세
   "구단", "구합", "구", "누", "두", "루", "부", "수", "우", "주",
   // 가사
@@ -120,6 +124,11 @@ export function extractCaseNumbers(text: string): string[] {
   return out
 }
 
+/** 단기(檀紀) 연도는 서기 + 2333. 구 판결의 사건번호는 4자리 단기 연도를 쓴다 (#227) */
+const DANGI_OFFSET = 2333
+/** 이 값 이상의 4자리 연도는 서기가 아닌 단기로 읽는다 (서기 연도는 이 값에 도달하지 않는다) */
+const DANGI_MIN_YEAR = 4000
+
 /**
  * 구조적으로 실존할 수 없는 사건번호인지. 사건연도가 미래면 어떤 검색 한계로도
  * 설명되지 않으므로 이때만 부존재를 단정한다(2자리 연도는 세기 추정이 필요해 판단하지 않음).
@@ -131,7 +140,9 @@ export function isImpossibleCaseNumber(caseNo: string, currentYear: number): boo
   const m = /^(\d{4})([가-힣]{1,3})\d+$/.exec(caseNo)
   if (!m) return false
   if (!KNOWN_CASE_CODE_RE.test(m[2])) return false
-  return Number.parseInt(m[1], 10) > currentYear
+  const year = Number.parseInt(m[1], 10)
+  const gregorianYear = year >= DANGI_MIN_YEAR ? year - DANGI_OFFSET : year
+  return gregorianYear > currentYear
 }
 
 /** 업스트림 사건번호 필드는 "2017다360, 2017다377"처럼 여러 건이 붙어 온다.

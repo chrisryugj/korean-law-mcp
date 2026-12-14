@@ -106,6 +106,19 @@ describe("extractCaseNumbers — 사건번호 인용 추출 (#93)", () => {
   })
 })
 
+describe("extractCaseNumbers: 단기 연도·구 사건부호 (#227)", () => {
+  it("단기 연도와 구 사건부호(민상·형상)가 붙은 인용을 추출한다", () => {
+    expect(extractCaseNumbers("대법원 4287민상77 판결")).toEqual(["4287민상77"])
+    expect(extractCaseNumbers("대법원 4290형상57 판결")).toEqual(["4290형상57"])
+    expect(extractCaseNumbers("대법원 4294민상1149의 판시")).toEqual(["4294민상1149"])
+  })
+
+  it("단기 연도 인용 옆의 수량 산문은 여전히 사건번호가 아니다", () => {
+    expect(extractCaseNumbers("4287민상77명 증가")).toEqual([])
+    expect(extractCaseNumbers("2030도3000명 증가 전망이다")).toEqual([])
+  })
+})
+
 describe("isImpossibleCaseNumber — 구조적으로 불가능한 사건번호", () => {
   it("미래 연도 사건번호는 실존 불가", () => {
     expect(isImpossibleCaseNumber("2099다99999", 2026)).toBe(true)
@@ -123,6 +136,19 @@ describe("isImpossibleCaseNumber — 구조적으로 불가능한 사건번호",
     expect(isImpossibleCaseNumber("2027예산500", 2026)).toBe(false)
     expect(isImpossibleCaseNumber("2030서울100", 2026)).toBe(false)
     expect(isImpossibleCaseNumber("2027회계3", 2026)).toBe(false)
+  })
+
+  // #227: 단기(檀紀) 연도는 4자리지만 미래 서기 연도가 아니다 (단기 - 2333 = 서기)
+  it("단기 연도는 미래 연도로 단정하지 않는다", () => {
+    expect(isImpossibleCaseNumber("4287민상77", 2026)).toBe(false)
+    expect(isImpossibleCaseNumber("4294민상1149", 2026)).toBe(false)
+    expect(isImpossibleCaseNumber("4290형상57", 2026)).toBe(false)
+  })
+
+  it("서기 미래 연도와 서기로 환산해도 미래인 단기 연도는 여전히 실존 불가", () => {
+    expect(isImpossibleCaseNumber("2099다1", 2026)).toBe(true)
+    expect(isImpossibleCaseNumber("2030민상1", 2026)).toBe(true)
+    expect(isImpossibleCaseNumber("4400민상1", 2026)).toBe(true) // 단기 4400 = 서기 2067
   })
 
   // #150: '파'가 CASE_CODES에 실리면 두 경로(추출·부존재 단정)가 같이 살아난다
@@ -257,5 +283,35 @@ describe("verifyCaseCitations — 헌재 사건번호는 헌재결정례에서 �
     const { fake, targets } = client(detcXml())
     await verifyCaseCitations(fake, "대법원 2013다61381 판결")
     expect(targets).toEqual(["prec"])
+  })
+})
+
+describe("verifyCaseCitations: 단기 연도 인용 (#227)", () => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><PrecSearch>` +
+    `<totalCnt>1</totalCnt><page>1</page><prec><판례일련번호>1</판례일련번호>` +
+    `<사건명><![CDATA[시험]]></사건명><사건번호>4287민상77</사건번호>` +
+    `<법원명>대법원</법원명><선고일자>19541201</선고일자></prec></PrecSearch>`
+
+  it("단기 연도 인용을 검증 대상으로 잡고 정확 일치하면 ✓로 확인한다", async () => {
+    let calls = 0
+    const client = {
+      fetchApi: async () => { calls++; return xml },
+    } as unknown as LawApiClient
+    const r = await verifyCaseCitations(client, "대법원 4287민상77 판결")
+    expect(calls).toBe(1)
+    expect(r.total).toBe(1)
+    expect(r.ok).toBe(1)
+    expect(r.fail).toBe(0)
+    expect(r.lines[0]).toContain("✓ 4287민상77")
+  })
+
+  it("단기 연도 인용이 검색되지 않으면 ✗가 아니라 미확인으로 남긴다", async () => {
+    const client = {
+      fetchApi: async () => `<PrecSearch><totalCnt>0</totalCnt></PrecSearch>`,
+    } as unknown as LawApiClient
+    const r = await verifyCaseCitations(client, "대법원 4287민상77 판결")
+    expect(r.total).toBe(1)
+    expect(r.fail).toBe(0)
+    expect(r.unknown).toBe(1)
   })
 })
