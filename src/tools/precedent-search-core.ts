@@ -32,6 +32,23 @@ export interface PrecedentSearchAttempt {
   requiresResultValidation?: boolean
   validationFailed?: boolean
   error?: string
+  /** 사건번호 검색의 쪽 정보. totalCount 는 이 쪽의 정확 일치 건수라 후보 수와 따로 둔다 (#226) */
+  caseNumberScan?: CaseNumberScan
+}
+
+/**
+ * 사건번호(nb=) 검색은 전방 일치라 업스트림 totalCnt 가 정확 일치 건수가 아니다(#226).
+ * 이 쪽까지 본 후보 수와 남은 후보가 있는지를 정확 일치 건수(totalCount)와 따로 알린다.
+ */
+export interface CaseNumberScan {
+  /** 업스트림 전방 일치 후보 수 */
+  candidateCount: number
+  /** 이 쪽까지(앞쪽 포함) 확인한 후보 수 */
+  checked: number
+  /** 후보를 끝까지 봤는지. false 면 다음 쪽에 정확 일치가 더 있을 수 있다 */
+  complete: boolean
+  /** 남은 후보가 있으면 이어서 볼 쪽 번호 */
+  nextPage?: number
 }
 
 export interface PrecedentHit {
@@ -55,6 +72,8 @@ export interface StructuredPrecedentSearchResult {
   attempts: PrecedentSearchAttempt[]
   fallbackUsed: boolean
   successfulAttempt?: PrecedentSearchAttempt
+  /** 사건번호 검색일 때만. 결과를 낸 시도(없으면 첫 사건번호 시도)의 쪽 정보 (#226) */
+  caseNumberScan?: CaseNumberScan
 }
 
 export interface PrecedentSearchContext {
@@ -84,7 +103,12 @@ interface SearchOnceInput {
   validationTermGroups?: string[][]
   requiresResultValidation?: boolean
   relaxDateRange?: boolean
+  /** 보정 검색이 골라낸 사건번호: 사용자가 쪽을 정하지 않았으므로 정확 일치가 나올 때까지 몇 쪽 더 본다 (#226) */
+  followCasePages?: boolean
 }
+
+/** followCasePages 일 때 볼 최대 쪽 수 (시작 쪽 포함) */
+const FOLLOW_CASE_MAX_PAGES = 3
 
 interface SearchOnceResult {
   attempt: PrecedentSearchAttempt
@@ -156,6 +180,13 @@ function markDateRelaxed(hits: PrecedentHit[], args: SearchPrecedentsInput): Pre
   }))
 }
 
+function caseNumberScan(candidateCount: number, page: number, display: number, itemsOnPage: number): CaseNumberScan {
+  const checked = Math.min(candidateCount, (page - 1) * display + itemsOnPage)
+  const complete = checked >= candidateCount
+  // 후보가 남았는데 이 쪽이 비었으면 다음 쪽 번호를 주지 않는다. 렌더가 "응답이 비었다"로 밝힌다
+  return { candidateCount, checked, complete, nextPage: !complete && itemsOnPage > 0 ? page + 1 : undefined }
+}
+
 async function runPrecedentSearchOnce(
   apiClient: LawApiClient,
   args: SearchPrecedentsInput,
@@ -165,7 +196,8 @@ async function runPrecedentSearchOnce(
   // 참조 법령이 있으면 검색어는 넘기지 않고, 받아 온 판례(100건)의 사건명에서 거른다
   const refFilter = args.refLaw && input.query && !input.caseNumber ? input.query.trim().split(/\s+/).filter(Boolean) : undefined
   const extraParams: Record<string, string> = {
-    display: refFilter ? "100" : String(args.display || 20),
+    // 쪽을 따라가는 사건번호 보정 검색도 100건씩 받는다. 정확 일치만 남으므로 표시 건수는 늘지 않는다
+    display: refFilter || input.followCasePages ? "100" : String(args.display || 20),
     page: String(args.page || 1),
   }
   if (input.query && !args.refLaw) extraParams.query = input.query
@@ -179,15 +211,22 @@ async function runPrecedentSearchOnce(
   // 다 걸러지고 「기간 밖 대체 결과」만 남았다(손해배상·대법원·2015년: 법제처 98건 → 우리 0건). 기간을 푼 재시도는 넘기지 않는다
   if (hasDateRange(args) && !input.relaxDateRange) extraParams.prncYd = `${args.fromDate?.replace(/\D/g, "") || "19000101"}~${args.toDate?.replace(/\D/g, "") || todayYmd()}`
 
-  const xmlText = await apiClient.fetchApi({
+  const fetchPage = async (page: number) => parsePrecedentXML(await apiClient.fetchApi({
     endpoint: "lawSearch.do",
     target: "prec",
-    extraParams,
+    extraParams: { ...extraParams, page: String(page) },
     apiKey: args.apiKey,
-  })
-  const parsed = parsePrecedentXML(xmlText)
+  }))
+  const firstPage = Number(extraParams.page)
+  let lastPage = firstPage
+  let parsed = await fetchPage(firstPage)
+  const isExact = (item: PrecedentItem) => fieldHasExactCase(item.사건번호 || "", input.caseNumber!)
+  while (input.followCasePages && lastPage - firstPage + 1 < FOLLOW_CASE_MAX_PAGES && !parsed.items.some(isExact) &&
+    parsed.items.length > 0 && lastPage * Number(extraParams.display) < parsed.totalCnt) {
+    parsed = await fetchPage(++lastPage)
+  }
   const items = input.caseNumber
-    ? parsed.items.filter(item => fieldHasExactCase(item.사건번호 || "", input.caseNumber!))
+    ? parsed.items.filter(isExact)
     : refFilter
       ? parsed.items.filter(item => refFilter.every(w => (item.판례명 || "").includes(w))).slice(0, args.display || 20)
       : parsed.items
@@ -210,6 +249,9 @@ async function runPrecedentSearchOnce(
     semanticAnchor: input.semanticAnchor,
     validationTermGroups: input.validationTermGroups,
     requiresResultValidation: input.requiresResultValidation,
+    caseNumberScan: input.caseNumber
+      ? caseNumberScan(parsed.totalCnt, lastPage, Number(extraParams.display), parsed.items.length)
+      : undefined,
   }
 
   return {
@@ -285,6 +327,7 @@ function fallbackInputs(args: SearchPrecedentsInput, context: PrecedentSearchCon
         semanticAnchor: candidate.semanticAnchor,
         validationTermGroups: candidate.validationTermGroups,
         requiresResultValidation,
+        followCasePages: true,
       })
     } else {
       inputs.push({
@@ -358,6 +401,9 @@ export async function searchPrecedentsStructured(
   }
 
   const initial = await run(firstAttempt(args))
+  // 쪽 안내는 사건번호로 바로 찾은 검색에만 붙인다. 보정 검색이 고른 사건번호에 page 를 안내하면
+  // 같은 page 가 원 검색어에도 걸려 엉뚱한 결과를 부른다 (#226)
+  const primaryScan = exactCaseNumber(args) ? initial?.attempt.caseNumberScan : undefined
 
   // search="both" (#167): 제목 적중 몇 건으로 끝내지 않고 본문검색까지 합친다. 사건번호 exact 조회는 제외.
   if (initial && args.query && precedentSearchScope(args) === "both" && initial.attempt.reason === "original_query") {
@@ -386,6 +432,7 @@ export async function searchPrecedentsStructured(
       attempts,
       fallbackUsed: false,
       successfulAttempt: initial.attempt,
+      caseNumberScan: primaryScan,
     }
   }
 
@@ -423,6 +470,7 @@ export async function searchPrecedentsStructured(
       attempts,
       fallbackUsed: true,
       successfulAttempt: relaxedAttempt,
+      caseNumberScan: primaryScan,
     }
   }
 
@@ -433,5 +481,6 @@ export async function searchPrecedentsStructured(
     hits: [],
     attempts,
     fallbackUsed: attempts.length > 1,
+    caseNumberScan: primaryScan,
   }
 }

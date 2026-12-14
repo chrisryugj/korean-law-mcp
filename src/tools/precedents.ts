@@ -22,14 +22,21 @@ import {
   densifyPrecedentRefs,
   stripRepeatedSummary,
 } from "../lib/decision-compact.js"
-import { precedentSearchScope, searchPrecedentsStructured, type StructuredPrecedentSearchResult } from "./precedent-search-core.js"
+import {
+  type CaseNumberScan,
+  precedentSearchScope,
+  searchPrecedentsStructured,
+  type StructuredPrecedentSearchResult,
+} from "./precedent-search-core.js"
+import { scanPrecedentCase, incompleteScanNote } from "../lib/case-number-scan.js"
+import { fieldHasExactCase } from "../lib/case-citation.js"
 
 export const searchPrecedentsSchema = z.object({
   query: z.string().optional().describe("검색 키워드 (예: '자동차', '담보권')"),
   search: z.union([z.number().int().min(1).max(2), z.literal("both")]).optional()
     .describe("검색범위: 1=판례명 검색(기본), 2=본문검색, \"both\"=판례명+본문 합침(법리·사실관계·유사판례 탐색용, 판례ID 중복 제거)"),
   court: z.string().optional().describe("법원명 필터 (예: '대법원', '서울고등법원')"),
-  caseNumber: z.string().optional().describe("사건번호 (예: '2009느합133')"),
+  caseNumber: z.string().optional().describe("사건번호 (예: '2009느합133'). 법제처가 전방 일치로 찾으므로 정확히 같은 사건번호만 보이고, 후보가 남으면 이어 볼 page 를 안내한다"),
   display: z.number().min(1).max(100).default(20).describe("결과 수 (기본:20, 최대:100)"),
   page: z.number().min(1).default(1).describe("페이지 번호 (기본:1)"),
   sort: z.enum(["lasc", "ldes", "dasc", "ddes", "nasc", "ndes"]).optional()
@@ -66,16 +73,41 @@ function renderNoPrecedentResult(result: StructuredPrecedentSearchResult): strin
   return lines.join("\n")
 }
 
+/**
+ * 사건번호 검색은 전방 일치라 이 쪽에 정확 일치가 없어도 다음 쪽에 있을 수 있다 (#226).
+ * 후보를 다 보지 못했으면 NOT_FOUND 로 끝내지 않고 확인한 범위와 이어 볼 쪽을 알린다.
+ */
+function renderIncompleteCaseResult(result: StructuredPrecedentSearchResult, scan: CaseNumberScan): string {
+  const caseNo = result.originalArgs.caseNumber || result.originalArgs.query || ""
+  const lines = [
+    `사건번호 '${caseNo}' 정확 일치 판례가 ${result.page}페이지까지 확인한 후보에는 없습니다(검색 미완료).`,
+    `법제처 사건번호 검색은 전방 일치라 후보 ${scan.candidateCount}건 중 ${scan.checked}건만 확인했습니다.`,
+    scan.nextPage
+      ? `다음: 같은 조건에 page=${scan.nextPage} 를 넣어 이어서 조회하세요.`
+      : `${result.page}페이지 응답이 비어 나머지 후보를 받지 못했습니다. 잠시 뒤 다시 조회하세요.`,
+    "",
+    "⚠️ 부존재로 단정하지 마세요. 판례를 추측해 만들지도 마세요.",
+  ]
+  return lines.join("\n")
+}
+
 export function renderPrecedentSearchResult(result: StructuredPrecedentSearchResult): string {
   const args = result.originalArgs
-  if (result.hits.length === 0) return renderNoPrecedentResult(result)
+  const scan = result.caseNumberScan
+  if (result.hits.length === 0) {
+    return scan && !scan.complete ? renderIncompleteCaseResult(result, scan) : renderNoPrecedentResult(result)
+  }
 
   // both 로 두 검색이 다 돈 경우: attempts[0]=제목, [1]=본문 (fallback 으로 넘어갔으면 일반 렌더)
   const both = precedentSearchScope(args) === "both" && !result.fallbackUsed && result.attempts.length === 2
   const scopeCount = (i: number) => (args.fromDate || args.toDate) ? result.attempts[i].hitCount : result.attempts[i].totalCount
+  // 사건번호 검색의 totalCount 는 이 쪽의 정확 일치 건수다. 1쪽에서 후보를 다 본 경우만 "총"이라 쓴다 (#226)
+  const caseScanHeader = scan && !(scan.complete && result.page === 1)
+    ? `판례 검색 결과 (사건번호 정확 일치 ${result.totalCount}건: 전방 일치 후보 ${scan.candidateCount}건 중 ${scan.checked}건까지 확인, ${result.page}페이지)`
+    : undefined
   let output = both
     ? `판례 검색 결과 (제목검색 ${scopeCount(0)}건 · 본문검색 ${scopeCount(1)}건, 중복 제외 ${result.hits.length}건 표시, ${result.page}페이지)`
-    : `판례 검색 결과 (총 ${result.totalCount}건, ${result.page}페이지)`
+    : caseScanHeader ?? `판례 검색 결과 (총 ${result.totalCount}건, ${result.page}페이지)`
   if (args.fromDate || args.toDate) {
     output += ` [기간: ${args.fromDate || "시작"} ~ ${args.toDate || "종료"}]`
   }
@@ -102,6 +134,10 @@ export function renderPrecedentSearchResult(result: StructuredPrecedentSearchRes
     const scope = attempt.search === 2 ? "본문검색" : "제목검색"
     const dateNote = attempt.outOfRequestedDateRange ? ", 요청 기간 밖 결과 포함" : ""
     output += `검색 보정: ${attempt.reason}="${label}" (${scope}${dateNote})\n\n`
+  }
+
+  if (scan?.nextPage) {
+    output += `⚠ 사건번호 검색은 전방 일치라 후보 ${scan.candidateCount}건 중 ${scan.checked}건까지만 확인했습니다. 같은 사건번호의 판례가 더 있을 수 있으니 page=${scan.nextPage} 로 이어서 조회하세요.\n\n`
   }
 
   // 안내는 직접 노출 도구(V3_EXPOSED)로 적는다. get_precedent_text·find_similar_precedents 는
@@ -135,7 +171,8 @@ export async function searchPrecedents(
         type: "text",
         text: truncateResponse(output)
       }],
-      isError: result.hits.length === 0 || undefined,
+      // 다음 쪽에 후보가 남은 사건번호 검색은 실패가 아니다: 이어서 볼 쪽을 안내한다 (#226)
+      isError: (result.hits.length === 0 && !result.caseNumberScan?.nextPage) || undefined,
     };
   } catch (error) {
     return formatToolError(error, "search_precedents")
@@ -511,13 +548,19 @@ export async function getPrecedentText(
   try {
     let id = rawArgs.id
     if (!id && rawArgs.caseNumber) {
-      // 사건번호로 판례일련번호를 찾는다 (같은 사건번호만)
+      // 사건번호로 판례일련번호를 찾는다 (같은 사건번호만). nb= 는 전방 일치라 정확 일치가
+      // 뒤쪽에 있을 수 있어 한도 안에서 쪽을 넘긴다 (#226)
       const nb = rawArgs.caseNumber.replace(/\s+/g, "")
-      const xml = await apiClient.fetchApi({ endpoint: "lawSearch.do", target: "prec", extraParams: { nb, display: "5" }, apiKey: rawArgs.apiKey })
-      const rows = [...xml.matchAll(/<prec\b[\s\S]*?<\/prec>/g)].map(m => ({ id: m[0].match(/<판례일련번호>(\d+)</)?.[1], no: (m[0].match(/<사건번호>([^<]+)</)?.[1] ?? "").replace(/\s+/g, ""), court: m[0].match(/<법원명>([^<]+)</)?.[1] ?? "" }))
-      const same = rows.filter(r => r.no === nb || r.no.split(/[,·]/).includes(nb))
-      id = (rawArgs.court ? same.find(r => r.court.replace(/\s+/g, "").includes(rawArgs.court!.replace(/\s+/g, ""))) : same[0])?.id
-      if (!id) return { content: [{ type: "text", text: `[NOT_FOUND] 사건번호 '${rawArgs.caseNumber}' 판례를 찾지 못했습니다. 법원 표기·부호(다·도·두·헌가 등)를 확인하세요.` }], isError: true }
+      const court = rawArgs.court?.replace(/\s+/g, "")
+      const scan = await scanPrecedentCase(apiClient, nb, item =>
+        fieldHasExactCase(item.사건번호 || "", nb) && (!court || (item.법원명 || "").replace(/\s+/g, "").includes(court)),
+      rawArgs.apiKey)
+      id = scan.hits[0]?.판례일련번호 || undefined
+      if (!id) {
+        const gap = incompleteScanNote(scan, "판례 검색")
+        const reason = gap ? ` ${gap}. 부존재로 단정하지 마세요.` : " 법원 표기·부호(다·도·두·헌가 등)를 확인하세요."
+        return { content: [{ type: "text", text: `[NOT_FOUND] 사건번호 '${rawArgs.caseNumber}' 판례를 찾지 못했습니다.${reason}` }], isError: true }
+      }
     }
     if (!id) return { content: [{ type: "text", text: "[INVALID_INPUT] id(판례일련번호) 또는 caseNumber(사건번호) 가 필요합니다." }], isError: true }
     const args: GetPrecedentTextInput = { ...rawArgs, id }

@@ -54,7 +54,10 @@ export async function searchConstitutionalDecisions(
       return noResultHint(args.query || args.caseNumber || "", "헌법재판소 결정")
     }
 
-    let output = `헌재결정례 검색 결과 (총 ${totalCount}건, ${currentPage}페이지):\n\n`;
+    // 사건번호(nb=)는 전방 일치라 totalCnt 는 정확 일치 건수가 아니라 후보 수다 (#226)
+    let output = args.caseNumber
+      ? `헌재결정례 검색 결과 (사건번호 '${args.caseNumber}' 전방 일치 후보 ${totalCount}건, ${currentPage}페이지. 각 사건번호를 확인하세요):\n\n`
+      : `헌재결정례 검색 결과 (총 ${totalCount}건, ${currentPage}페이지):\n\n`;
 
     for (const decision of decisions) {
       output += `[${decision.헌재결정례일련번호}] ${decision.사건명}\n`;

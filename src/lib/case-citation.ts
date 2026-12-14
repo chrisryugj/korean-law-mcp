@@ -10,7 +10,8 @@
  * (실재하는 사건부호 + 미래 연도)만 ✗로 단정하고, 나머지 미검색은 '미확인'으로 남긴다.
  */
 import type { LawApiClient } from "./api-client.js"
-import { parseConstitutionalXML, parsePrecedentXML } from "./xml-parser.js"
+import { parseConstitutionalXML } from "./xml-parser.js"
+import { incompleteScanNote, scanCasePages, scanPrecedentCase } from "./case-number-scan.js"
 import { throwIfRequestCancelled } from "./session-state.js"
 import { kstToday } from "./date-types.js"
 
@@ -48,12 +49,8 @@ const CASE_CODES = [
   "가소", "가단", "가합", "가", "나", "다카", "다", "머", "자", "차전", "차",
   "카단", "카합", "카기", "카명", "카확", "카", "그", "마", "라", "바", "사", "아", "타",
   "하단", "하합", "하",
-  // 구 민사상고 사건부호: 단기 연도 시절 판결(예: 4294민상1149)에 쓰였다 (#227)
-  "민상",
   // 형사
   "고단", "고합", "고정", "고약", "고", "노", "도", "오", "초", "감", "전", "보", "모", "로", "코",
-  // 구 형사상고 사건부호 (#227)
-  "형상",
   // 행정·조세
   "구단", "구합", "구", "누", "두", "루", "부", "수", "우", "주",
   // 가사
@@ -70,20 +67,40 @@ const CASE_CODES = [
   "재고합", "재나", "재다", "재두", "재누", "재",
 ] as const
 
+/**
+ * 단기(檀紀) 연도 시절(1961년까지) 사건부호 (#227). 법제처 수록 판례에서 확인한 것:
+ * 대법원 민상·형상·행상·민재항·형재항·민항·형항·행항·민특상·민준재·형재·비상·형비상,
+ * 고등법원 민공·형공·민재·민·형·행 (예: 4294민상1149, 4294행상66, 4292형공704, 4293행129).
+ * 이 부호는 1962년부터 쓰이지 않아 단기 연도(42xx) 바로 뒤에서만 부호로 읽는다.
+ * "2020 비상 3단계" 같은 산문이나 한 글자 부호(민·형·행)가 서기 연도 뒤에서 사건번호가 되지 않게 한다.
+ */
+const DANGI_CASE_CODES = [
+  "민상", "형상", "행상", "민재항", "형재항", "민항", "형항", "행항", "민특상", "민준재",
+  "형재", "비상", "형비상", "민공", "형공", "민재", "민", "형", "행",
+] as const
+
+/** 단기 연도 사건번호의 연도 (4278 = 1945년 ~ 4294 = 1961년을 넉넉히 덮는다) */
+const DANGI_YEAR_PATTERN = "42\\d{2}"
+
 // 긴 부호 우선. JS 정규식 대안은 leftmost-first라 "재"가 "재고합"보다 앞서면
 // 재심 사건번호를 "재" + (숫자 아님)으로 읽고 매칭에 실패한다. 정렬로 순서를 보장한다.
+const byLength = (codes: readonly string[]) => [...codes].sort((a, b) => b.length - a.length).join("|")
+
+// 단기 부호는 민·형·행·비로 시작해 현행 부호의 앞부분과 겹치지 않으므로 뒤에 붙여도 순서 문제가 없다.
 export const CASE_CODE_PATTERN =
-  `(?:${[...CASE_CODES].sort((a, b) => b.length - a.length).join("|")})`
+  `(?:${byLength(CASE_CODES)}|(?<=(?<!\\d)${DANGI_YEAR_PATTERN}\\s*)(?:${byLength(DANGI_CASE_CODES)}))`
 
 /** 사건 일련번호 문법 — 최대 8자리이며 긴 번호의 앞부분만 읽지 않는다. */
 export const CASE_SERIAL_PATTERN = "\\d{1,8}(?!\\d)"
 
 /** 법원 사건번호 전체 형태 (연도 4자리 + 부호 + 일련번호). 공백 표기를 허용한다. */
-export const COURT_CASE_PATTERN = `(?:19|20)\\d{2}\\s*${CASE_CODE_PATTERN}\\s*${CASE_SERIAL_PATTERN}`
+export const COURT_CASE_PATTERN =
+  `(?:(?:19|20)\\d{2}|${DANGI_YEAR_PATTERN})\\s*${CASE_CODE_PATTERN}\\s*${CASE_SERIAL_PATTERN}`
 
 // 부존재 단정(✗) 전용 게이트. 추출보다 한 단계 더 보수적인 자리다 —
 // 여기서 통과시키면 "지어낸 인용"이라고 사용자에게 단정하게 된다.
-const KNOWN_CASE_CODE_RE = new RegExp(`^${CASE_CODE_PATTERN}$`)
+// 단기 부호는 연도와 떼어 보므로 앞 연도 조건 없이 목록만 대조한다.
+const KNOWN_CASE_CODE_RE = new RegExp(`^(?:${byLength(CASE_CODES)}|${byLength(DANGI_CASE_CODES)})$`)
 
 /**
  * 사건번호일 수 없는 후행 음절 — 일련번호 마지막 숫자 직후 한 음절만 본다 (#150).
@@ -181,29 +198,23 @@ async function verifyConstitutional(
   // 정확 일치를 찾거나 결과가 바닥날 때까지 몇 페이지만 더 따라간다.
   const DISPLAY = 20
   const MAX_PAGES = 5
-  let hit: ReturnType<typeof parseConstitutionalXML>["items"][number] | undefined
-  let seen = 0
-  let truncated = false
-  for (let page = 1; page <= MAX_PAGES && !hit; page++) {
-    const xml = await apiClient.fetchApi({
+  const scan = await scanCasePages(
+    async page => parseConstitutionalXML(await apiClient.fetchApi({
       endpoint: "lawSearch.do",
       target: "detc",
       extraParams: { nb: caseNo, display: String(DISPLAY), page: String(page) },
       apiKey,
-    })
-    const parsed = parseConstitutionalXML(xml)
-    hit = parsed.items.find(i => fieldHasExactCase(i.사건번호 || "", caseNo))
-    seen += parsed.items.length
-    if (parsed.items.length === 0 || seen >= parsed.totalCnt) break
-    truncated = page === MAX_PAGES
-  }
+    })),
+    i => fieldHasExactCase(i.사건번호 || "", caseNo),
+    MAX_PAGES
+  )
+  const hit = scan.hits[0]
   if (hit) {
     const meta = ["헌법재판소", hit.종국일자].filter(Boolean).join(" ")
     return { mark: "ok", line: `✓ ${caseNo} 실존 — ${meta} ${hit.사건명 || ""}`.trimEnd() }
   }
-  if (truncated) {
-    return { mark: "unknown", line: `⚠ ${caseNo} 미확인 (헌재결정례 ${MAX_PAGES}페이지 조회 한도에 도달했습니다. 나머지 결과는 확인하지 못했습니다.)` }
-  }
+  const gap = incompleteScanNote(scan, "헌재결정례")
+  if (gap) return { mark: "unknown", line: `⚠ ${caseNo} 미확인 (${gap}. 부존재로 단정 불가)` }
   return {
     mark: "unknown",
     line: `⚠ ${caseNo} — 미확인 (헌재결정례에서 검색되지 않음. 부존재로 단정 불가 — search_decisions(domain="constitutional")로 교차 확인)`,
@@ -224,21 +235,18 @@ async function verifyOne(
   }
   try {
     if (CONSTITUTIONAL_CASE_RE.test(caseNo)) return await verifyConstitutional(apiClient, caseNo, apiKey)
-    const xml = await apiClient.fetchApi({
-      endpoint: "lawSearch.do",
-      target: "prec",
-      extraParams: { nb: caseNo, display: "10" },
-      apiKey,
-    })
-    const parsed = parsePrecedentXML(xml)
     // nb=는 업스트림에서 **전방 일치**다. "2013다6138"로 물으면 "2013다61381"이 돌아온다.
     // 부분 포함으로 받아주면 한 자리 틀린 환각 인용이 실존 판결의 법원·선고일을 달고
     // ✓로 통과한다 — 환각 탐지기가 환각을 인증하는 최악의 실패다. 정확 일치만 인정한다.
-    const hit = parsed.items.find(i => fieldHasExactCase(i.사건번호 || "", caseNo))
+    // 접두어 후보가 첫 쪽을 채우면 정확 일치는 다음 쪽에 있으므로 한도 안에서 쪽을 넘긴다 (#226).
+    const scan = await scanPrecedentCase(apiClient, caseNo, i => fieldHasExactCase(i.사건번호 || "", caseNo), apiKey)
+    const hit = scan.hits[0]
     if (hit) {
       const meta = [hit.법원명, hit.선고일자].filter(Boolean).join(" ")
       return { mark: "ok", line: `✓ ${caseNo} 실존 — ${meta} ${hit.판례명 || ""}`.trimEnd() }
     }
+    const gap = incompleteScanNote(scan, "판례 검색")
+    if (gap) return { mark: "unknown", line: `⚠ ${caseNo} 미확인 (${gap}. 부존재로 단정 불가)` }
     return {
       mark: "unknown",
       line: `⚠ ${caseNo} — 미확인 (법제처 수록 판례에서 검색되지 않음. 하급심·미수록 판례일 수 있어 부존재로 단정 불가)`,

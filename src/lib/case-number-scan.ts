@@ -1,0 +1,83 @@
+/**
+ * 사건번호 검색(nb=)의 쪽 넘기기 (#226)
+ *
+ * 법제처 nb= 는 전방 일치다. "80다7"로 물으면 80다7100·80다7101… 같은 후보가 먼저 차고
+ * 정확히 같은 80다7 은 다음 쪽에 있을 수 있다. 첫 쪽만 보고 "검색되지 않음"으로 끝내면
+ * 실존 판례를 미확인으로 돌려보낸다. 정확 일치가 나오거나 후보가 바닥날 때까지 한도 안에서
+ * 쪽을 넘기고, 한도에 걸리거나 응답이 중간에 비면 그 사실을 남긴다.
+ */
+import type { LawApiClient } from "./api-client.js"
+import { parsePrecedentXML, type PrecedentItem } from "./xml-parser.js"
+
+export interface CasePage<T> {
+  items: T[]
+  totalCnt: number
+}
+
+export interface CaseScan<T> {
+  /** 처음 정확 일치가 나온 쪽의 일치 항목들 (없으면 빈 배열) */
+  hits: T[]
+  /** 1쪽 원 결과. 부분 입력을 전방 일치로 받아 주는 경로가 쓴다 */
+  firstItems: T[]
+  /** 업스트림 totalCnt. 정확 일치 건수가 아니라 전방 일치 후보 수다 */
+  candidateCount: number
+  /** 실제로 받아 본 후보 수 */
+  checked: number
+  /** 조회한 쪽 수 */
+  pages: number
+  /** found: 일치 발견, exhausted: 후보를 다 봄, limit: 쪽 한도, empty: 후보가 남았는데 응답이 빔 */
+  stop: "found" | "exhausted" | "limit" | "empty"
+}
+
+export async function scanCasePages<T>(
+  fetchPage: (page: number) => Promise<CasePage<T>>,
+  isMatch: (item: T) => boolean,
+  maxPages: number
+): Promise<CaseScan<T>> {
+  let firstItems: T[] = []
+  let candidateCount = 0
+  let checked = 0
+  for (let page = 1; page <= maxPages; page++) {
+    const { items, totalCnt } = await fetchPage(page)
+    if (page === 1) firstItems = items
+    candidateCount = Math.max(candidateCount, totalCnt)
+    checked += items.length
+    const hits = items.filter(isMatch)
+    const base = { firstItems, candidateCount, checked, pages: page }
+    if (hits.length > 0) return { ...base, hits, stop: "found" }
+    if (checked >= candidateCount) return { ...base, hits, stop: "exhausted" }
+    if (items.length === 0) return { ...base, hits, stop: "empty" }
+  }
+  return { hits: [], firstItems, candidateCount, checked, pages: maxPages, stop: "limit" }
+}
+
+/** 정확 일치를 못 찾았는데 후보를 다 보지 못한 사유. 다 봤거나 찾았으면 undefined */
+export function incompleteScanNote(scan: CaseScan<unknown>, source: string): string | undefined {
+  const rest = `전방 일치 후보 ${scan.candidateCount}건 중 ${scan.checked}건만 확인했습니다`
+  if (scan.stop === "limit") return `${source} ${scan.pages}페이지 조회 한도에 도달해 ${rest}`
+  if (scan.stop === "empty") return `${source} ${scan.pages}페이지 응답이 비어 ${rest}`
+  return undefined
+}
+
+/** 판례 사건번호 조회의 쪽 크기·한도. 100건씩 3쪽이면 짧은 일련번호의 후보도 대부분 덮는다 */
+const PREC_CASE_PAGE_SIZE = 100
+const PREC_CASE_MAX_PAGES = 3
+
+/** 판례(prec) 사건번호 조회. isMatch 를 만족하는 항목이 나올 때까지 쪽을 넘긴다 */
+export function scanPrecedentCase(
+  apiClient: LawApiClient,
+  caseNo: string,
+  isMatch: (item: PrecedentItem) => boolean,
+  apiKey?: string
+): Promise<CaseScan<PrecedentItem>> {
+  return scanCasePages(
+    async page => parsePrecedentXML(await apiClient.fetchApi({
+      endpoint: "lawSearch.do",
+      target: "prec",
+      extraParams: { nb: caseNo, display: String(PREC_CASE_PAGE_SIZE), page: String(page) },
+      apiKey,
+    })),
+    isMatch,
+    PREC_CASE_MAX_PAGES
+  )
+}

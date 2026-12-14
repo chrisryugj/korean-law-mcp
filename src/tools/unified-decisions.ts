@@ -200,7 +200,7 @@ async function searchPrecedentDecisionsWithText(
 
   return {
     content: [{ type: "text", text: truncateResponse(text) }],
-    isError: searchResult.hits.length === 0 || undefined,
+    isError: (searchResult.hits.length === 0 && !searchResult.caseNumberScan?.nextPage) || undefined,
   }
 }
 

@@ -1,0 +1,78 @@
+/** #226: 사건번호 전방 일치 후보가 첫 쪽을 채우고 정확 일치가 다음 쪽에 있을 때 */
+import { describe, expect, it } from "vitest"
+import type { LawApiClient } from "./api-client.js"
+import { verifyCaseCitations } from "./case-citation.js"
+
+const precRow = (id: number, no: string) =>
+  `<prec><판례일련번호>${id}</판례일련번호><사건명>시험</사건명><사건번호>${no}</사건번호>` +
+  `<법원명>대법원</법원명><선고일자>19800909</선고일자></prec>`
+
+/** 이슈 재현과 같은 모의 응답: display·page 를 지키고, emptyFrom 쪽부터는 빈 응답 */
+function prefixApi(nums: string[], opts: { emptyFrom?: number; total?: number; detc?: boolean } = {}) {
+  const asked: Array<Record<string, string>> = []
+  const fetchApi = async ({ extraParams: q }: { extraParams: Record<string, string> }) => {
+    asked.push(q)
+    const n = Number(q.display), page = Number(q.page || 1), start = (page - 1) * n
+    const slice = opts.emptyFrom && page >= opts.emptyFrom ? [] : nums.slice(start, start + n)
+    const total = opts.total ?? nums.length
+    if (opts.detc) {
+      const rows = slice.map((s, i) => `<Detc><헌재결정례일련번호>${start + i + 1}</헌재결정례일련번호>` +
+        `<사건명>x</사건명><사건번호>${s}</사건번호><종국일자>20000101</종국일자></Detc>`)
+      return `<DetcSearch><totalCnt>${total}</totalCnt><page>${page}</page>${rows.join("")}</DetcSearch>`
+    }
+    return `<PrecSearch><totalCnt>${total}</totalCnt><page>${page}</page>` +
+      slice.map((s, i) => precRow(start + i + 1, s)).join("") + `</PrecSearch>`
+  }
+  return { api: { fetchApi } as unknown as LawApiClient, asked }
+}
+
+const issueNums = () => [...Array.from({ length: 100 }, (_, i) => `80다7${100 + i}`), "80다7"]
+
+describe("verifyCaseCitations: 전방 일치 후보 뒤쪽의 정확 일치 (#226)", () => {
+  it("첫 쪽이 접두어 후보로 차도 다음 쪽을 확인해 실존으로 본다", async () => {
+    const { api, asked } = prefixApi(issueNums())
+    const r = await verifyCaseCitations(api, "대법원 80다7")
+    expect(r.ok).toBe(1)
+    expect(r.unknown).toBe(0)
+    expect(r.lines[0]).toContain("✓ 80다7 실존")
+    expect(asked.map(q => q.page)).toEqual(["1", "2"])
+  })
+
+  it("쪽 한도에 걸리면 미확인 사유에 한도와 확인한 후보 수를 밝힌다", async () => {
+    const nums = Array.from({ length: 1000 }, (_, i) => `80다7${1000 + i}`)
+    const { api, asked } = prefixApi(nums)
+    const r = await verifyCaseCitations(api, "대법원 80다7")
+    expect(r.ok).toBe(0)
+    expect(r.fail).toBe(0)
+    expect(r.unknown).toBe(1)
+    expect(asked).toHaveLength(3)
+    expect(r.lines[0]).toContain("조회 한도")
+    expect(r.lines[0]).toContain("후보 1000건 중 300건만 확인")
+    expect(r.lines[0]).not.toContain("검색되지 않음")
+  })
+
+  it("후보가 남았는데 응답이 중간에 비면 그 사실을 미확인 사유에 남긴다", async () => {
+    const { api } = prefixApi(issueNums(), { emptyFrom: 2 })
+    const r = await verifyCaseCitations(api, "대법원 80다7")
+    expect(r.unknown).toBe(1)
+    expect(r.lines[0]).toContain("2페이지 응답이 비어")
+    expect(r.lines[0]).toContain("후보 101건 중 100건만 확인")
+  })
+
+  it("후보를 다 보고도 없으면 종전처럼 검색되지 않음으로 남긴다", async () => {
+    const { api, asked } = prefixApi(issueNums().slice(0, 100))
+    const r = await verifyCaseCitations(api, "대법원 80다7")
+    expect(r.unknown).toBe(1)
+    expect(asked).toHaveLength(1)
+    expect(r.lines[0]).toContain("법제처 수록 판례에서 검색되지 않음")
+  })
+
+  it("헌재 결정례도 후보가 남았는데 응답이 비면 검색되지 않음으로 단정하지 않는다", async () => {
+    const nums = Array.from({ length: 30 }, (_, i) => `2019헌바1${i}`)
+    const { api } = prefixApi(nums, { emptyFrom: 2, detc: true })
+    const r = await verifyCaseCitations(api, "헌재 2019헌바1 결정")
+    expect(r.unknown).toBe(1)
+    expect(r.lines[0]).toContain("헌재결정례 2페이지 응답이 비어")
+    expect(r.lines[0]).not.toContain("검색되지 않음")
+  })
+})

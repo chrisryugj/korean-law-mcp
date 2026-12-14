@@ -18,6 +18,7 @@ import { parsePrecedentXML, type PrecedentItem } from "../lib/xml-parser.js"
 import { CASE_CODE_PATTERN, CASE_SERIAL_PATTERN, extractCaseNumbers, fieldHasExactCase } from "../lib/case-citation.js"
 import { extractHolding, scanTreatment, fieldText } from "../lib/precedent-body.js"
 import { rethrowIfFatal } from "../lib/fatal-errors.js"
+import { incompleteScanNote, scanPrecedentCase } from "../lib/case-number-scan.js"
 import type { ToolResponse } from "../lib/types.js"
 import { getPrecedentRecord } from "./precedents.js"
 
@@ -78,21 +79,22 @@ export async function citeCheck(
     })
     citingP.catch(() => {})  // 대상이 없어 조기 반환하면 기다리지 않는다 — 미처리 거부로 새지 않게
 
-    // 1단계: 대상 판례 특정 (nb= 정확 검색)
-    const targetXml = await apiClient.fetchApi({
-      endpoint: "lawSearch.do",
-      target: "prec",
-      extraParams: { nb: caseNo, display: "10" },
-      apiKey: input.apiKey,
-    })
-    const targetParsed = parsePrecedentXML(targetXml)
+    // 1단계: 대상 판례 특정 (nb= 검색). nb= 는 전방 일치라 정확 일치가 뒤쪽에 있을 수 있어
+    // 한도 안에서 쪽을 넘긴다 (#226). 못 찾으면 1쪽의 전방 일치 후보로 부분 입력을 받아 준다.
+    const scan = await scanPrecedentCase(apiClient, caseNo, i => fieldHasExactCase(i.사건번호 || "", caseNo), input.apiKey)
+    const scanGap = incompleteScanNote(scan, "판례 검색")
     // 동일 사건번호 정확 매칭 우선, 대법원 우선
-    const exact = targetParsed.items.filter(i => fieldHasExactCase(i.사건번호 || "", caseNo))
-    const pool = exact.length > 0 ? exact : targetParsed.items.filter(i =>
+    const exact = scan.hits
+    const pool = exact.length > 0 ? exact : scan.firstItems.filter(i =>
       extractCaseNumbers((i.사건번호 || "").replace(/\s/g, "")).some(c => c.startsWith(caseNo)))
     const target = pool.find(i => /대법원/.test(i.법원명 || "")) || pool[0]
 
     if (!target) {
+      if (scanGap) {
+        return notFoundResponse(`사건번호 '${caseNo}' 판례를 확인하지 못했습니다. ${scanGap}.`, [
+          `부존재로 단정하지 마세요. 잠시 뒤 다시 조회하거나 search_decisions(domain="precedent", options={caseNumber:"${caseNo}"}, page=N) 로 쪽을 넘겨 확인하세요.`,
+        ])
+      }
       return notFoundResponse(`사건번호 '${caseNo}' 판례를 법제처 DB에서 찾을 수 없습니다.`, [
         "법제처 수록 판례는 대법원 중심입니다. 하급심은 search_decisions(query=키워드)로 검색하세요.",
         "사건번호 오탈자 확인 (예: 다/두/도/누 구분)",
@@ -187,6 +189,8 @@ export async function citeCheck(
     // 판례의 생사 판정이 입력 사건번호의 것으로 읽힌다 (#150).
     if (!fieldHasExactCase(target.사건번호 || "", caseNo)) {
       lines.push(`⚠ 입력 사건번호와 다른 판례가 특정됨: ${caseNo} → ${target.사건번호 || "(사건번호 없음)"} — 아래 판정은 특정된 판례 기준입니다.`)
+      // 후보를 다 보지 못해 정확 일치가 남았을 수 있으면 그 사실도 밝힌다 (#226)
+      if (scanGap) lines.push(`⚠ 정확히 같은 사건번호는 찾지 못했습니다: ${scanGap}.`)
     }
     if (target.판례명) lines.push(`사건명: ${target.판례명}`)
     // 사건명만으로는 판결의 정체성을 알 수 없다 — 생사만 답하면 오소개로 이어진다(#95).
