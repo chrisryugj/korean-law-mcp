@@ -35,9 +35,12 @@ export async function searchConstitutionalDecisions(
       display: (args.display || 20).toString(),
       page: (args.page || 1).toString(),
     };
+    const caseNo = args.caseNumber?.replace(/\s+/g, "");
     if (args.query) extraParams.query = args.query;
-    if (args.caseNumber) extraParams.nb = args.caseNumber;
-    if (args.sort) extraParams.sort = args.sort;
+    if (caseNo) extraParams.nb = caseNo;
+    // nb= 결과는 기본이 사건명순이라 정확 일치가 수백 번째로 밀린다. 사건번호순이 기본이다 (#229)
+    const sort = args.sort || (caseNo ? "nasc" : undefined);
+    if (sort) extraParams.sort = sort;
 
     const xmlText = await apiClient.fetchApi({
       endpoint: "lawSearch.do",
@@ -71,7 +74,16 @@ export async function searchConstitutionalDecisions(
       output += `\n`;
     }
 
-    // 후속 도구 안내 제거 (LLM이 이미 도구 목록을 알고 있음)
+    // 정확 일치가 이 쪽에 없으면 후보 목록만 보고 부존재로 읽지 않게 한다 (#229)
+    if (caseNo && !decisions.some(d => fieldHasExactCase(d.사건번호 || "", caseNo))) {
+      const display = Number(extraParams.display);
+      const seen = (currentPage - 1) * display + decisions.length;
+      if (seen < totalCount && decisions.length > 0) {
+        output += `⚠ 정확히 같은 사건번호 '${caseNo}'은 이 쪽에 없습니다. 후보 ${totalCount}건 중 ${seen}번째까지 봤습니다. 같은 조건에 page=${currentPage + 1} 로 이어 보세요. 부존재로 단정하지 마세요.\n`;
+      } else if (currentPage === 1) {
+        output += `⚠ 정확히 같은 사건번호 '${caseNo}'은 후보 ${totalCount}건에 없습니다.\n`;
+      }
+    }
 
     return {
       content: [{
