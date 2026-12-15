@@ -19,7 +19,7 @@ import {
   isRegionToken,
 } from "./query-extract.js"
 import { ROUTABLE_SCENARIO_RULES } from "./scenario-rules.js"
-import { CASE_CODE_PATTERN, CASE_SERIAL_PATTERN } from "./case-citation.js"
+import { CASE_CODE_PATTERN, CASE_SERIAL_PATTERN, extractCaseNumbers } from "./case-citation.js"
 
 export interface Pattern {
   /** 패턴 이름 */
@@ -648,6 +648,9 @@ const routePatterns: Pattern[] = [
     ],
     tool: "cite_check",
     extract: (query) => {
+      // cite_check 는 사건번호 하나만 받는다. 서로 다른 번호가 둘 이상이면 첫 번호만 보내지 않고
+      // 여러 인용을 한 번에 보는 verify_citations 로 문장 전체를 보낸다 (#229 리뷰)
+      if (extractCaseNumbers(query).length > 1) return { _reroute: "verify_citations", text: query }
       // 탐지와 같은 원본으로 다시 뽑는다 — 여기가 세 번째 사본이던 자리다
       const m = query.match(CASE_NO_RE)
       if (!m) return { _fallback: true, query }
