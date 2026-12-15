@@ -28,7 +28,7 @@ import {
   searchPrecedentsStructured,
   type StructuredPrecedentSearchResult,
 } from "./precedent-search-core.js"
-import { scanPrecedentCase, incompleteScanNote, unconfirmedCaseResponse } from "../lib/case-number-scan.js"
+import { scanPrecedentCase, incompleteScanNote, multipleCaseNumbersResponse, unconfirmedCaseResponse } from "../lib/case-number-scan.js"
 import { extractCaseNumbers, fieldHasExactCase, isConstitutionalCaseNumber } from "../lib/case-citation.js"
 import { getConstitutionalDecisionByCaseNumber } from "./constitutional-decisions.js"
 
@@ -561,6 +561,9 @@ export async function getPrecedentText(
       // "헌법재판소 1999. 10. 21. 97헌바26 결정"처럼 인용 문장을 주면 사건번호가 하나일 때 그것으로 찾는다
       const compact = rawArgs.caseNumber.replace(/\s+/g, "")
       const inProse = extractCaseNumbers(rawArgs.caseNumber)
+      if (inProse.length > 1) {
+        return multipleCaseNumbersResponse(inProse, cn => `execute_tool(tool_name="get_precedent_text", params={caseNumber:"${cn}"})`)
+      }
       const nb = inProse.length === 1 ? inProse[0] : compact
       // 헌재 결정은 판례(prec)에 없다. 헌재결정례에서 찾아 결정 본문을 준다 (#229)
       if (isConstitutionalCaseNumber(nb)) return await getConstitutionalDecisionByCaseNumber(apiClient, nb, rawArgs)

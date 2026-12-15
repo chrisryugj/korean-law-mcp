@@ -48,10 +48,11 @@ describe("get_precedent_text caseNumber 에 인용 문장", () => {
     expect(asked[0]).toMatchObject({ target: "prec", q: { nb: "2013다61381" } })
   })
 
-  it("사건번호가 둘 이상이면 고르지 않는다", async () => {
+  it("사건번호가 둘 이상이면 고르지 않고 조회하지도 않는다", async () => {
     const { api, asked } = client()
     const r = await getPrecedentText(api, { caseNumber: "2013다61381, 97헌바26" })
     expect(r.isError).toBe(true)
-    expect(asked[0].q.nb).toBe("2013다61381,97헌바26")
+    expect(r.content[0].text).toContain("[INVALID_PARAMETER]")
+    expect(asked).toEqual([])
   })
 })

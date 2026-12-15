@@ -81,6 +81,23 @@ export function unconfirmedCaseResponse(subject: string, gap: string, retry: str
   }
 }
 
+/**
+ * 사건번호 하나를 받는 도구에 둘 이상이 들어온 경우 (#229 리뷰). 이어 붙여 찾거나 첫 번호만 보면
+ * 부존재·엉뚱한 판정이 나온다. 뽑은 번호를 모두 밝히고 번호마다 부를 호출을 적는다.
+ * callFor 는 사건번호를 받아 그 번호 하나로 부를 호출 문자열을 만든다
+ */
+export function multipleCaseNumbersResponse(caseNumbers: string[], callFor: (caseNo: string) => string): ToolResponse {
+  return {
+    content: [{
+      type: "text",
+      text: `[${ErrorCodes.INVALID_PARAM}] 사건번호가 ${caseNumbers.length}개 들어 있습니다: ${caseNumbers.join(", ")}. ` +
+        `이 도구는 사건번호 하나씩 조회합니다. 사건번호마다 따로 부르세요:\n` +
+        caseNumbers.map(cn => `  - ${callFor(cn)}`).join("\n"),
+    }],
+    isError: true,
+  }
+}
+
 /** 판례 사건번호 조회의 쪽 크기·한도. 100건씩 3쪽이면 짧은 일련번호의 후보도 대부분 덮는다 */
 const PREC_CASE_PAGE_SIZE = 100
 const PREC_CASE_MAX_PAGES = 3

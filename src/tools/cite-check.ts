@@ -18,7 +18,7 @@ import { parsePrecedentXML, type PrecedentItem } from "../lib/xml-parser.js"
 import { CASE_CODE_PATTERN, CASE_SERIAL_PATTERN, extractCaseNumbers, fieldHasExactCase, isConstitutionalCaseNumber } from "../lib/case-citation.js"
 import { extractHolding, scanTreatment, fieldText } from "../lib/precedent-body.js"
 import { rethrowIfFatal } from "../lib/fatal-errors.js"
-import { incompleteScanNote, scanPrecedentCase, unconfirmedCaseResponse } from "../lib/case-number-scan.js"
+import { incompleteScanNote, multipleCaseNumbersResponse, scanPrecedentCase, unconfirmedCaseResponse } from "../lib/case-number-scan.js"
 import type { ToolResponse } from "../lib/types.js"
 import { getPrecedentRecord } from "./precedents.js"
 import { citeCheckConstitutional } from "./cite-check-constitutional.js"
@@ -67,6 +67,10 @@ export async function citeCheck(
       return notFoundResponse(`'${input.caseNumber}'에서 사건번호를 추출하지 못했습니다.`, [
         "사건번호 형식 예: 2013다61381, 96누4671, 2018두42559",
       ])
+    }
+    // 첫 번호만 말없이 보면 사용자가 뜻한 판례와 다른 판정을 낸다 (#229 리뷰)
+    if (candidates.length > 1) {
+      return multipleCaseNumbersResponse(candidates, cn => `legal_analysis(mode="cite_check", caseNumber="${cn}")`)
     }
     const caseNo = candidates[0]
     // 헌재 결정은 판례(prec)에 없고, 아래 역추적·변경 감지는 판례 기준이다. 이 경로로 보내면
