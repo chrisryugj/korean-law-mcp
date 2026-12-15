@@ -124,13 +124,13 @@ describe("사건번호로 찾는 다른 경로도 다음 쪽을 본다 (#226)", 
     expect(text).toContain("조회 한도")
   })
 
-  it("헌재 결정례 사건번호 검색은 전방 일치 후보 수를 정확 일치처럼 표시하지 않는다", async () => {
+  it("헌재 결정례 사건번호 검색은 후보 수를 정확 일치처럼 표시하지 않는다", async () => {
     const fetchApi = async () => `<DetcSearch><totalCnt>101</totalCnt><page>1</page>` +
       `<Detc><헌재결정례일련번호>1</헌재결정례일련번호><사건명>x</사건명><사건번호>2019헌바10</사건번호>` +
       `<종국일자>20000101</종국일자></Detc></DetcSearch>`
     const r = await searchConstitutionalDecisions({ fetchApi } as unknown as LawApiClient,
       { caseNumber: "2019헌바1", display: 20, page: 1 })
-    expect(r.content[0].text).toContain("전방 일치 후보 101건")
+    expect(r.content[0].text).toContain("사건번호 검색 후보 101건")
     expect(r.content[0].text).not.toContain("(총 101건")
   })
 })

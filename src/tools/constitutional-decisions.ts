@@ -4,7 +4,7 @@ import { detcDate, parseConstitutionalXML } from "../lib/xml-parser.js";
 import { truncateResponse } from "../lib/schemas.js";
 import { formatToolError, noResultHint } from "../lib/errors.js";
 import { fieldHasExactCase } from "../lib/case-citation.js";
-import { incompleteScanNote, scanConstitutionalCase, unconfirmedCaseResponse } from "../lib/case-number-scan.js";
+import { DETC_SOURCE, incompleteScanNote, scanConstitutionalCase, unconfirmedCaseResponse } from "../lib/case-number-scan.js";
 import { decisionFields } from "../lib/decision-fields.js";
 import {
   compactBody,
@@ -59,9 +59,10 @@ export async function searchConstitutionalDecisions(
       return noResultHint(args.query || args.caseNumber || "", "헌법재판소 결정")
     }
 
-    // 사건번호(nb=)는 전방 일치라 totalCnt 는 정확 일치 건수가 아니라 후보 수다 (#226)
-    let output = args.caseNumber
-      ? `헌재결정례 검색 결과 (사건번호 '${args.caseNumber}' 전방 일치 후보 ${totalCount}건, ${currentPage}페이지. 각 사건번호를 확인하세요):\n\n`
+    // 사건번호(nb=)는 정확 일치가 아니라 totalCnt 는 정확 일치 건수가 아니라 후보 수다 (#226).
+    // 판례와 달리 전방 일치도 아니다(97헌바26 → 2011헌바269·2019헌바26) (#229)
+    let output = caseNo
+      ? `헌재결정례 검색 결과 ('${caseNo}' 사건번호 검색 후보 ${totalCount}건, ${currentPage}페이지. 비슷한 번호가 섞여 오니 각 사건번호를 확인하세요):\n\n`
       : `헌재결정례 검색 결과 (총 ${totalCount}건, ${currentPage}페이지):\n\n`;
 
     for (const decision of decisions) {
@@ -191,7 +192,7 @@ export async function getConstitutionalDecisionByCaseNumber(
   const scan = await scanConstitutionalCase(apiClient, caseNo, i => fieldHasExactCase(i.사건번호 || "", caseNo), args.apiKey);
   const id = scan.hits[0]?.헌재결정례일련번호;
   if (!id) {
-    const gap = incompleteScanNote(scan, "헌재결정례");
+    const gap = incompleteScanNote(scan, DETC_SOURCE);
     if (gap) {
       return unconfirmedCaseResponse(`사건번호 '${caseNo}' 헌재 결정`, gap,
         `잠시 뒤 다시 조회하거나 search_decisions(domain="constitutional", options={caseNumber:"${caseNo}"}, sort="nasc", display=100, page=N) 로 쪽을 넘겨 확인하세요.`);

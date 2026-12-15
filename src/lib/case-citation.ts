@@ -10,7 +10,7 @@
  * (실재하는 사건부호 + 미래 연도)만 ✗로 단정하고, 나머지 미검색은 '미확인'으로 남긴다.
  */
 import type { LawApiClient } from "./api-client.js"
-import { incompleteScanNote, scanConstitutionalCase, scanPrecedentCase } from "./case-number-scan.js"
+import { DETC_SOURCE, incompleteScanNote, scanConstitutionalCase, scanPrecedentCase } from "./case-number-scan.js"
 import { throwIfRequestCancelled } from "./session-state.js"
 import { kstToday } from "./date-types.js"
 
@@ -213,7 +213,7 @@ async function verifyConstitutional(
     const meta = ["헌법재판소", hit.종국일자].filter(Boolean).join(" ")
     return { mark: "ok", line: `✓ ${caseNo} 실존 — ${meta} ${hit.사건명 || ""}`.trimEnd() }
   }
-  const gap = incompleteScanNote(scan, "헌재결정례")
+  const gap = incompleteScanNote(scan, DETC_SOURCE)
   if (gap) return { mark: "unknown", line: `⚠ ${caseNo} 미확인 (${gap}. 부존재로 단정 불가)` }
   return {
     mark: "unknown",

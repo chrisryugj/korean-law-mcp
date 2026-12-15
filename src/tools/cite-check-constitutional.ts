@@ -8,7 +8,7 @@
  */
 import type { LawApiClient } from "../lib/api-client.js"
 import { fieldHasExactCase } from "../lib/case-citation.js"
-import { incompleteScanNote, scanConstitutionalCase, unconfirmedCaseResponse } from "../lib/case-number-scan.js"
+import { DETC_SOURCE, incompleteScanNote, scanConstitutionalCase, unconfirmedCaseResponse } from "../lib/case-number-scan.js"
 import { notFoundResponse } from "../lib/errors.js"
 import { truncateResponse } from "../lib/schemas.js"
 import type { ToolResponse } from "../lib/types.js"
@@ -21,7 +21,7 @@ export async function citeCheckConstitutional(
   const scan = await scanConstitutionalCase(apiClient, caseNo, i => fieldHasExactCase(i.사건번호 || "", caseNo), apiKey)
   const hit = scan.hits[0]
   if (!hit) {
-    const gap = incompleteScanNote(scan, "헌재결정례")
+    const gap = incompleteScanNote(scan, DETC_SOURCE)
     // 후보를 다 보지 못한 것은 부존재가 아니다. notFoundResponse 의 "'해당 데이터 없음'을 명시하세요"를 붙이지 않는다
     if (gap) {
       return unconfirmedCaseResponse(`사건번호 '${caseNo}' 헌재 결정`, gap,

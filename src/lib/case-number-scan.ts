@@ -21,7 +21,7 @@ export interface CaseScan<T> {
   hits: T[]
   /** 1쪽 원 결과. 부분 입력을 전방 일치로 받아 주는 경로가 쓴다 */
   firstItems: T[]
-  /** 업스트림 totalCnt. 정확 일치 건수가 아니라 전방 일치 후보 수다 */
+  /** 업스트림 totalCnt. 정확 일치 건수가 아니라 후보 수다(판례는 전방 일치, 헌재결정례는 비슷한 번호까지) */
   candidateCount: number
   /** 실제로 받아 본 후보 수 */
   checked: number
@@ -53,9 +53,14 @@ export async function scanCasePages<T>(
   return { hits: [], firstItems, candidateCount, checked, pages: maxPages, stop: "limit" }
 }
 
+/** 헌재결정례 조회의 출처 이름. incompleteScanNote 가 후보 표기를 가른다 */
+export const DETC_SOURCE = "헌재결정례"
+
 /** 정확 일치를 못 찾았는데 후보를 다 보지 못한 사유. 다 봤거나 찾았으면 undefined */
 export function incompleteScanNote(scan: CaseScan<unknown>, source: string): string | undefined {
-  const rest = `전방 일치 후보 ${scan.candidateCount}건 중 ${scan.checked}건만 확인했습니다`
+  // 헌재결정례의 nb= 는 전방 일치가 아니다(97헌바26 → 2011헌바269·2019헌바26) (#229)
+  const kind = source === DETC_SOURCE ? "사건번호 검색 후보" : "전방 일치 후보"
+  const rest = `${kind} ${scan.candidateCount}건 중 ${scan.checked}건만 확인했습니다`
   if (scan.stop === "limit") return `${source} ${scan.pages}페이지 조회 한도에 도달해 ${rest}`
   if (scan.stop === "empty") return `${source} ${scan.pages}페이지 응답이 비어 ${rest}`
   return undefined
