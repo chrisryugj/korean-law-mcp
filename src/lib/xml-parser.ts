@@ -209,13 +209,18 @@ export interface ConstitutionalItem {
   헌재결정례상세링크: string
 }
 
+/** 헌재결정례는 옛 결정 일부의 종국일자를 "0" 으로 준다(90헌마1). 날짜가 아닌 0 은 빈 값으로 본다 */
+export function detcDate(value: string): string {
+  return /^\s*0*\s*$/.test(value || "") ? "" : value
+}
+
 export function parseConstitutionalXML(xml: string) {
   // DetcSearch 루트, Detc 항목 (대문자 주의)
   return parseSearchXML<ConstitutionalItem>(xml, "DetcSearch", "Detc", (content) => ({
     헌재결정례일련번호: extractTag(content, "헌재결정례일련번호"),
     사건명: extractTag(content, "사건명"),
     사건번호: extractTag(content, "사건번호"),
-    종국일자: extractTag(content, "종국일자"),
+    종국일자: detcDate(extractTag(content, "종국일자")),
     헌재결정례상세링크: extractTag(content, "헌재결정례상세링크")
   }))
 }

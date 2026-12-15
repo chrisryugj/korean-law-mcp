@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { LawApiClient } from "../lib/api-client.js";
-import { parseConstitutionalXML } from "../lib/xml-parser.js";
+import { detcDate, parseConstitutionalXML } from "../lib/xml-parser.js";
 import { truncateResponse } from "../lib/schemas.js";
 import { formatToolError, noResultHint } from "../lib/errors.js";
 import { fieldHasExactCase } from "../lib/case-citation.js";
@@ -126,7 +126,7 @@ export async function getConstitutionalDecisionText(
 
     output += `기본 정보:\n`;
     output += `  사건번호: ${decision.사건번호 || "N/A"}\n`;
-    output += `  종국일자: ${decision.종국일자 || decision.선고일자 || "N/A"}\n`;
+    output += `  종국일자: ${detcDate(decision.종국일자 || "") || detcDate(decision.선고일자 || "") || "N/A"}\n`;
     if (decision.청구인) output += `  청구인: ${decision.청구인}\n`;
     if (decision.피청구인) output += `  피청구인: ${decision.피청구인}\n`;
     output += `\n`;
