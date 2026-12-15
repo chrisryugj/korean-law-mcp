@@ -7,7 +7,7 @@
  * 쪽을 넘기고, 한도에 걸리거나 응답이 중간에 비면 그 사실을 남긴다.
  */
 import type { LawApiClient } from "./api-client.js"
-import { parsePrecedentXML, type PrecedentItem } from "./xml-parser.js"
+import { parseConstitutionalXML, parsePrecedentXML, type ConstitutionalItem, type PrecedentItem } from "./xml-parser.js"
 
 export interface CasePage<T> {
   items: T[]
@@ -79,5 +79,33 @@ export function scanPrecedentCase(
     })),
     isMatch,
     PREC_CASE_MAX_PAGES
+  )
+}
+
+/** 헌재결정례 사건번호 조회의 쪽 크기·한도. 판례 쪽과 같이 100건씩 3쪽 */
+const DETC_CASE_PAGE_SIZE = 100
+const DETC_CASE_MAX_PAGES = 3
+
+/**
+ * 헌재결정례(detc) 사건번호 조회. 헌재 결정은 판례(prec)에 없다 (#205).
+ * detc 의 nb= 는 정확 일치가 아니라서(97헌바26 → 2019헌바26 등) isMatch 를 만족하는 항목이 나올 때까지 쪽을 넘긴다.
+ * 결과는 기본이 사건명순이라 정확 일치가 수백 번째로 밀린다(2017헌마1 430건 중 181번째, 2022헌마1 788건 중 711번째).
+ * 사건번호순(nasc)으로 받으면 실존 결정 20건을 표본으로 모두 83번째 안에 왔다 (#229)
+ */
+export function scanConstitutionalCase(
+  apiClient: LawApiClient,
+  caseNo: string,
+  isMatch: (item: ConstitutionalItem) => boolean,
+  apiKey?: string
+): Promise<CaseScan<ConstitutionalItem>> {
+  return scanCasePages(
+    async page => parseConstitutionalXML(await apiClient.fetchApi({
+      endpoint: "lawSearch.do",
+      target: "detc",
+      extraParams: { nb: caseNo, display: String(DETC_CASE_PAGE_SIZE), page: String(page), sort: "nasc" },
+      apiKey,
+    })),
+    isMatch,
+    DETC_CASE_MAX_PAGES
   )
 }

@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest"
 import type { LawApiClient } from "./api-client.js"
 import { verifyCaseCitations } from "./case-citation.js"
+import { scanConstitutionalCase } from "./case-number-scan.js"
 
 const precRow = (id: number, no: string) =>
   `<prec><판례일련번호>${id}</판례일련번호><사건명>시험</사건명><사건번호>${no}</사건번호>` +
@@ -68,11 +69,30 @@ describe("verifyCaseCitations: 전방 일치 후보 뒤쪽의 정확 일치 (#22
   })
 
   it("헌재 결정례도 후보가 남았는데 응답이 비면 검색되지 않음으로 단정하지 않는다", async () => {
-    const nums = Array.from({ length: 30 }, (_, i) => `2019헌바1${i}`)
+    const nums = Array.from({ length: 130 }, (_, i) => `2019헌바1${i}`)
     const { api } = prefixApi(nums, { emptyFrom: 2, detc: true })
     const r = await verifyCaseCitations(api, "헌재 2019헌바1 결정")
     expect(r.unknown).toBe(1)
     expect(r.lines[0]).toContain("헌재결정례 2페이지 응답이 비어")
     expect(r.lines[0]).not.toContain("검색되지 않음")
+  })
+})
+
+/**
+ * detc 의 nb= 결과는 기본이 사건명순이라 정확 일치가 수백 번째로 밀린다
+ * (실측: 2017헌마1 430건 중 181번째, 2022헌마1 788건 중 711번째). 사건번호순이면 첫 쪽에 온다 (#229)
+ */
+describe("scanConstitutionalCase: 헌재결정례는 사건번호순으로 받는다", () => {
+  it("사건번호순(nasc)으로 100건씩 3쪽까지 본다", async () => {
+    const nums = Array.from({ length: 400 }, (_, i) => `2017헌마1${i}`)
+    const { api, asked } = prefixApi(nums, { detc: true })
+    const scan = await scanConstitutionalCase(api, "2017헌마1", i => i.사건번호 === "2017헌마1")
+    expect(asked.map(q => [q.nb, q.sort, q.display, q.page])).toEqual([
+      ["2017헌마1", "nasc", "100", "1"],
+      ["2017헌마1", "nasc", "100", "2"],
+      ["2017헌마1", "nasc", "100", "3"],
+    ])
+    expect(scan.stop).toBe("limit")
+    expect(scan.checked).toBe(300)
   })
 })

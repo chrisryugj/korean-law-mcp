@@ -29,7 +29,8 @@ import {
   type StructuredPrecedentSearchResult,
 } from "./precedent-search-core.js"
 import { scanPrecedentCase, incompleteScanNote } from "../lib/case-number-scan.js"
-import { fieldHasExactCase } from "../lib/case-citation.js"
+import { fieldHasExactCase, isConstitutionalCaseNumber } from "../lib/case-citation.js"
+import { getConstitutionalDecisionByCaseNumber } from "./constitutional-decisions.js"
 
 export const searchPrecedentsSchema = z.object({
   query: z.string().optional().describe("검색 키워드 (예: '자동차', '담보권')"),
@@ -181,7 +182,7 @@ export async function searchPrecedents(
 
 export const getPrecedentTextSchema = z.object({
   id: z.string().optional().describe("판례일련번호 (search_precedents 결과에서 획득)"),
-  caseNumber: z.string().optional().describe("사건번호 (id 대신, 예: '2013다61381'). 사건번호로 찾아 그 판례를 준다"),
+  caseNumber: z.string().optional().describe("사건번호 (id 대신, 예: '2013다61381'). 사건번호로 찾아 그 판례를 준다. 헌재 사건번호(예: '97헌바26')는 헌재결정례에서 찾아 결정을 준다"),
   court: z.string().optional().describe("caseNumber 와 함께: 같은 사건번호가 여러 법원에 있을 때 법원명 (예: '대법원', '서울고등법원')"),
   caseName: z.string().optional().describe("사건명 (선택, 검증용)"),
   full: z.boolean().optional().describe("true=전문 그대로. 미지정 시 '전문' 섹션을 계단식 축약 (판시/요지/참조는 항상 full)"),
@@ -551,6 +552,8 @@ export async function getPrecedentText(
       // 사건번호로 판례일련번호를 찾는다 (같은 사건번호만). nb= 는 전방 일치라 정확 일치가
       // 뒤쪽에 있을 수 있어 한도 안에서 쪽을 넘긴다 (#226)
       const nb = rawArgs.caseNumber.replace(/\s+/g, "")
+      // 헌재 결정은 판례(prec)에 없다. 헌재결정례에서 찾아 결정 본문을 준다 (#229)
+      if (isConstitutionalCaseNumber(nb)) return await getConstitutionalDecisionByCaseNumber(apiClient, nb, rawArgs)
       const court = rawArgs.court?.replace(/\s+/g, "")
       const scan = await scanPrecedentCase(apiClient, nb, item =>
         fieldHasExactCase(item.사건번호 || "", nb) && (!court || (item.법원명 || "").replace(/\s+/g, "").includes(court)),
@@ -558,7 +561,7 @@ export async function getPrecedentText(
       id = scan.hits[0]?.판례일련번호 || undefined
       if (!id) {
         const gap = incompleteScanNote(scan, "판례 검색")
-        const reason = gap ? ` ${gap}. 부존재로 단정하지 마세요.` : " 법원 표기·부호(다·도·두·헌가 등)를 확인하세요."
+        const reason = gap ? ` ${gap}. 부존재로 단정하지 마세요.` : " 법원 표기·부호(다·도·두 등)를 확인하세요."
         return { content: [{ type: "text", text: `[NOT_FOUND] 사건번호 '${rawArgs.caseNumber}' 판례를 찾지 못했습니다.${reason}` }], isError: true }
       }
     }
