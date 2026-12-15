@@ -343,7 +343,7 @@ Full tool reference: [docs/API.md](docs/API.md).
 - **Korean legal handling**: auto-resolves abbreviations (`화관법` → `화학물질관리법`), converts article numbers (`제38조` ↔ `003800`), visualizes 3-tier delegation
 - **Currency checks**: `[현행]` / `⚠️[연혁-과거버전]` labels in search results, pending amendments and renames shown alongside, repealed statutes point to the repeal reason and successor regulation
 - **Point-in-time across renames**: versions are chained by statute ID, so lookups reach the years before a law was renamed
-- **Failures are never reported as "not found"**: lookup failures, maintenance pages and exhausted budgets carry explicit markers such as `[NOT_FOUND]`
+- **Failures are never reported as "not found"**: lookup failures, maintenance pages and exhausted budgets carry explicit markers such as `[NOT_FOUND]`. A case-number lookup that could not check every candidate is marked `[UNCONFIRMED]`, never reported as absent
 - **Annex extraction**: downloads HWPX/HWP/PDF/XLSX/DOCX annexes and converts them to Markdown ([kordoc](https://github.com/chrisryugj/kordoc) engine)
 - **8 chains + 9 scenarios**: situation-specific analysis added automatically (penalty reduction, customs clearance, delegated legislation, etc.)
 - **Caching**: 1-hour search cache, 24-hour article cache
