@@ -10,8 +10,7 @@
  * (실재하는 사건부호 + 미래 연도)만 ✗로 단정하고, 나머지 미검색은 '미확인'으로 남긴다.
  */
 import type { LawApiClient } from "./api-client.js"
-import { parseConstitutionalXML } from "./xml-parser.js"
-import { incompleteScanNote, scanCasePages, scanPrecedentCase } from "./case-number-scan.js"
+import { incompleteScanNote, scanConstitutionalCase, scanPrecedentCase } from "./case-number-scan.js"
 import { throwIfRequestCancelled } from "./session-state.js"
 import { kstToday } from "./date-types.js"
 
@@ -189,6 +188,14 @@ export interface CaseCitationReport {
 const CONSTITUTIONAL_CASE_RE = /^\d{2,4}헌[가나다라마바사아]\d+$/
 
 /**
+ * 헌재 사건번호인지. 헌재 결정은 판례(prec)가 아니라 헌재결정례(detc)에 있어서
+ * 사건번호로 찾는 경로는 모두 이것으로 갈라야 한다 (#205, #229)
+ */
+export function isConstitutionalCaseNumber(caseNo: string): boolean {
+  return CONSTITUTIONAL_CASE_RE.test(caseNo)
+}
+
+/**
  * 헌재 결정은 판례(prec)가 아니라 헌재결정례(detc)에 있다. prec로 물으면 실존 결정도
  * 0건이라 항상 '미확인'이 된다 (#205). detc의 nb=도 정확 일치가 아니므로
  * 같은 규칙(fieldHasExactCase)으로 걸러 받는다.
@@ -198,20 +205,9 @@ async function verifyConstitutional(
   caseNo: string,
   apiKey?: string
 ): Promise<{ mark: "ok" | "unknown"; line: string }> {
-  // 전방 일치라 짧은 일련번호("…헌바1")는 한 페이지(20건)를 넘겨 올 수 있다.
+  // nb= 가 정확 일치가 아니라 짧은 일련번호("…헌바1")는 후보가 수백 건이다.
   // 정확 일치를 찾거나 결과가 바닥날 때까지 몇 페이지만 더 따라간다.
-  const DISPLAY = 20
-  const MAX_PAGES = 5
-  const scan = await scanCasePages(
-    async page => parseConstitutionalXML(await apiClient.fetchApi({
-      endpoint: "lawSearch.do",
-      target: "detc",
-      extraParams: { nb: caseNo, display: String(DISPLAY), page: String(page) },
-      apiKey,
-    })),
-    i => fieldHasExactCase(i.사건번호 || "", caseNo),
-    MAX_PAGES
-  )
+  const scan = await scanConstitutionalCase(apiClient, caseNo, i => fieldHasExactCase(i.사건번호 || "", caseNo), apiKey)
   const hit = scan.hits[0]
   if (hit) {
     const meta = ["헌법재판소", hit.종국일자].filter(Boolean).join(" ")
@@ -238,7 +234,7 @@ async function verifyOne(
     }
   }
   try {
-    if (CONSTITUTIONAL_CASE_RE.test(caseNo)) return await verifyConstitutional(apiClient, caseNo, apiKey)
+    if (isConstitutionalCaseNumber(caseNo)) return await verifyConstitutional(apiClient, caseNo, apiKey)
     // nb=는 업스트림에서 **전방 일치**다. "2013다6138"로 물으면 "2013다61381"이 돌아온다.
     // 부분 포함으로 받아주면 한 자리 틀린 환각 인용이 실존 판결의 법원·선고일을 달고
     // ✓로 통과한다 — 환각 탐지기가 환각을 인증하는 최악의 실패다. 정확 일치만 인정한다.

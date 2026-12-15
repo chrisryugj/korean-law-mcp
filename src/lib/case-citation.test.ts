@@ -274,7 +274,7 @@ describe("verifyCaseCitations — 헌재 사건번호는 헌재결정례에서 �
       },
     } as unknown as LawApiClient
     const r = await verifyCaseCitations(fake, "2019헌바1")
-    expect(calls).toBe(5)
+    expect(calls).toBe(3)
     expect(r.unknown).toBe(1)
     expect(r.lines[0]).toContain("조회 한도")
   })

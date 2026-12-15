@@ -15,12 +15,13 @@ import type { LawApiClient } from "../lib/api-client.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError, notFoundResponse } from "../lib/errors.js"
 import { parsePrecedentXML, type PrecedentItem } from "../lib/xml-parser.js"
-import { CASE_CODE_PATTERN, CASE_SERIAL_PATTERN, extractCaseNumbers, fieldHasExactCase } from "../lib/case-citation.js"
+import { CASE_CODE_PATTERN, CASE_SERIAL_PATTERN, extractCaseNumbers, fieldHasExactCase, isConstitutionalCaseNumber } from "../lib/case-citation.js"
 import { extractHolding, scanTreatment, fieldText } from "../lib/precedent-body.js"
 import { rethrowIfFatal } from "../lib/fatal-errors.js"
 import { incompleteScanNote, scanPrecedentCase } from "../lib/case-number-scan.js"
 import type { ToolResponse } from "../lib/types.js"
 import { getPrecedentRecord } from "./precedents.js"
+import { citeCheckConstitutional } from "./cite-check-constitutional.js"
 
 export const CiteCheckSchema = z.object({
   caseNumber: z.string().describe("사건번호 (예: '2013다61381', '대법원 2018.10.30. 선고 2013다61381'처럼 문장 포함 가능)"),
@@ -68,6 +69,9 @@ export async function citeCheck(
       ])
     }
     const caseNo = candidates[0]
+    // 헌재 결정은 판례(prec)에 없고, 아래 역추적·변경 감지는 판례 기준이다. 이 경로로 보내면
+    // 실존 결정에 "해당 데이터 없음"을 단정한다 (#229)
+    if (isConstitutionalCaseNumber(caseNo)) return await citeCheckConstitutional(apiClient, caseNo, input.apiKey)
 
     // 후속 인용 역추적(본문검색)은 사건번호만 있으면 된다 — 대상 특정을 기다리지 않고 바로 출발시킨다
     // (종전: nb 검색 → 상세와 함께 출발, 왕복 1회 직렬. 2026-09-28 성능 감사)

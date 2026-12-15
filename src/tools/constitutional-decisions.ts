@@ -3,6 +3,8 @@ import type { LawApiClient } from "../lib/api-client.js";
 import { parseConstitutionalXML } from "../lib/xml-parser.js";
 import { truncateResponse } from "../lib/schemas.js";
 import { formatToolError, noResultHint } from "../lib/errors.js";
+import { fieldHasExactCase } from "../lib/case-citation.js";
+import { incompleteScanNote, scanConstitutionalCase } from "../lib/case-number-scan.js";
 import { decisionFields } from "../lib/decision-fields.js";
 import {
   compactBody,
@@ -163,4 +165,27 @@ export async function getConstitutionalDecisionText(
   } catch (error) {
     return formatToolError(error, "get_constitutional_decision_text");
   }
+}
+
+/**
+ * 사건번호로 헌재 결정 본문 (#229). get_precedent_text(caseNumber)가 헌재 사건번호를 받으면 여기로 온다.
+ * 헌재 결정은 판례(prec)에 없어 그쪽에서는 실존 결정도 늘 [NOT_FOUND]였다.
+ */
+export async function getConstitutionalDecisionByCaseNumber(
+  apiClient: LawApiClient,
+  caseNo: string,
+  args: { full?: boolean; apiKey?: string }
+): Promise<{ content: Array<{ type: string, text: string }>, isError?: boolean }> {
+  const scan = await scanConstitutionalCase(apiClient, caseNo, i => fieldHasExactCase(i.사건번호 || "", caseNo), args.apiKey);
+  const id = scan.hits[0]?.헌재결정례일련번호;
+  if (!id) {
+    const gap = incompleteScanNote(scan, "헌재결정례");
+    const reason = gap ? ` ${gap}. 부존재로 단정하지 마세요.` : " 부호(헌가·헌바·헌마 등)와 번호를 확인하세요.";
+    return { content: [{ type: "text", text: `[NOT_FOUND] 사건번호 '${caseNo}' 헌재 결정을 헌재결정례에서 찾지 못했습니다.${reason}` }], isError: true };
+  }
+  const result = await getConstitutionalDecisionText(apiClient, { id, full: args.full, apiKey: args.apiKey });
+  if (result.isError) return result;
+  // 판례일련번호가 아니라 헌재결정례일련번호다. get_precedent_text(id=…)로는 조회되지 않는다
+  const note = `ℹ️ 헌재 사건번호라 판례가 아닌 헌재결정례에서 찾았습니다. 다시 볼 때: get_decision_text(domain="constitutional", id="${id}")\n\n`;
+  return { content: result.content.map((c, i) => i === 0 ? { ...c, text: truncateResponse(note + c.text) } : c) };
 }
