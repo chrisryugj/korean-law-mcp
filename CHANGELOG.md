@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- 사건번호로 판례·헌재 결정을 찾는 `get_precedent_text(caseNumber)`·`cite_check` 가 쪽 한도에 걸리거나 응답이 중간에 비어 후보를 다 보지 못했을 때도 `[NOT_FOUND]` 를 달던 것을 고쳤다. `cite_check` 판례 갈래는 "'해당 데이터 없음'을 사용자에게 명시하세요"와 "부존재로 단정하지 마세요"를 한 응답에 같이 냈다. 이제 `[UNCONFIRMED]` 로 확인한 범위와 이어 볼 방법만 알린다. 후보를 다 보고도 없을 때만 `[NOT_FOUND]` 다
+
 ## [4.15.50] - 2026-12-15
 
 ### Fixed

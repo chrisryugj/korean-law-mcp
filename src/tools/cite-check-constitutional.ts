@@ -8,7 +8,7 @@
  */
 import type { LawApiClient } from "../lib/api-client.js"
 import { fieldHasExactCase } from "../lib/case-citation.js"
-import { incompleteScanNote, scanConstitutionalCase } from "../lib/case-number-scan.js"
+import { incompleteScanNote, scanConstitutionalCase, unconfirmedCaseResponse } from "../lib/case-number-scan.js"
 import { notFoundResponse } from "../lib/errors.js"
 import { truncateResponse } from "../lib/schemas.js"
 import type { ToolResponse } from "../lib/types.js"
@@ -24,14 +24,8 @@ export async function citeCheckConstitutional(
     const gap = incompleteScanNote(scan, "헌재결정례")
     // 후보를 다 보지 못한 것은 부존재가 아니다. notFoundResponse 의 "'해당 데이터 없음'을 명시하세요"를 붙이지 않는다
     if (gap) {
-      return {
-        content: [{
-          type: "text",
-          text: `[NOT_FOUND] 사건번호 '${caseNo}' 헌재 결정을 확인하지 못했습니다. ${gap}. 부존재로 단정하지 마세요. ` +
-            `잠시 뒤 다시 조회하거나 search_decisions(domain="constitutional", options={caseNumber:"${caseNo}"}, sort="nasc", display=100, page=N) 로 쪽을 넘겨 확인하세요.`,
-        }],
-        isError: true,
-      }
+      return unconfirmedCaseResponse(`사건번호 '${caseNo}' 헌재 결정`, gap,
+        `잠시 뒤 다시 조회하거나 search_decisions(domain="constitutional", options={caseNumber:"${caseNo}"}, sort="nasc", display=100, page=N) 로 쪽을 넘겨 확인하세요.`)
     }
     return notFoundResponse(`사건번호 '${caseNo}' 헌재 결정을 헌재결정례에서 찾을 수 없습니다.`, [
       "사건번호 오탈자 확인 (예: 헌바/헌마/헌가 구분)",

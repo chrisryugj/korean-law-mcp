@@ -28,7 +28,7 @@ import {
   searchPrecedentsStructured,
   type StructuredPrecedentSearchResult,
 } from "./precedent-search-core.js"
-import { scanPrecedentCase, incompleteScanNote } from "../lib/case-number-scan.js"
+import { scanPrecedentCase, incompleteScanNote, unconfirmedCaseResponse } from "../lib/case-number-scan.js"
 import { fieldHasExactCase, isConstitutionalCaseNumber } from "../lib/case-citation.js"
 import { getConstitutionalDecisionByCaseNumber } from "./constitutional-decisions.js"
 
@@ -561,8 +561,11 @@ export async function getPrecedentText(
       id = scan.hits[0]?.판례일련번호 || undefined
       if (!id) {
         const gap = incompleteScanNote(scan, "판례 검색")
-        const reason = gap ? ` ${gap}. 부존재로 단정하지 마세요.` : " 법원 표기·부호(다·도·두 등)를 확인하세요."
-        return { content: [{ type: "text", text: `[NOT_FOUND] 사건번호 '${rawArgs.caseNumber}' 판례를 찾지 못했습니다.${reason}` }], isError: true }
+        if (gap) {
+          return unconfirmedCaseResponse(`사건번호 '${rawArgs.caseNumber}' 판례`, gap,
+            `잠시 뒤 다시 조회하거나 search_decisions(domain="precedent", options={caseNumber:"${nb}"}, display=100, page=N) 로 쪽을 넘겨 확인하세요.`)
+        }
+        return { content: [{ type: "text", text: `[NOT_FOUND] 사건번호 '${rawArgs.caseNumber}' 판례를 찾지 못했습니다. 법원 표기·부호(다·도·두 등)를 확인하세요.` }], isError: true }
       }
     }
     if (!id) return { content: [{ type: "text", text: "[INVALID_INPUT] id(판례일련번호) 또는 caseNumber(사건번호) 가 필요합니다." }], isError: true }

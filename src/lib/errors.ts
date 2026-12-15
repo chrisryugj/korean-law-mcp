@@ -24,6 +24,11 @@ export const ErrorCodes = {
    * 상수 밖에서 만든 라벨은 어느 집합에 속하는지 소비자가 알 수 없다(#138).
    */
   ANNEX_BODY_UNAVAILABLE: "ANNEX_BODY_UNAVAILABLE",
+  /**
+   * 사건번호 검색이 후보를 다 보지 못하고 끝났다(쪽 한도·중간 빈 응답). 정확 일치를 찾지 못했지만
+   * 부존재가 아니다. NOT_FOUND 로 달면 산문의 "부존재로 단정하지 마세요"보다 라벨이 이긴다 (#229)
+   */
+  UNCONFIRMED: "UNCONFIRMED",
   INVALID_PARAM: "INVALID_PARAMETER",
   API_ERROR: "EXTERNAL_API_ERROR",
   RATE_LIMITED: "RATE_LIMITED",

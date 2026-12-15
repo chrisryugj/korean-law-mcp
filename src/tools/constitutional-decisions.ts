@@ -4,7 +4,7 @@ import { parseConstitutionalXML } from "../lib/xml-parser.js";
 import { truncateResponse } from "../lib/schemas.js";
 import { formatToolError, noResultHint } from "../lib/errors.js";
 import { fieldHasExactCase } from "../lib/case-citation.js";
-import { incompleteScanNote, scanConstitutionalCase } from "../lib/case-number-scan.js";
+import { incompleteScanNote, scanConstitutionalCase, unconfirmedCaseResponse } from "../lib/case-number-scan.js";
 import { decisionFields } from "../lib/decision-fields.js";
 import {
   compactBody,
@@ -180,8 +180,11 @@ export async function getConstitutionalDecisionByCaseNumber(
   const id = scan.hits[0]?.헌재결정례일련번호;
   if (!id) {
     const gap = incompleteScanNote(scan, "헌재결정례");
-    const reason = gap ? ` ${gap}. 부존재로 단정하지 마세요.` : " 부호(헌가·헌바·헌마 등)와 번호를 확인하세요.";
-    return { content: [{ type: "text", text: `[NOT_FOUND] 사건번호 '${caseNo}' 헌재 결정을 헌재결정례에서 찾지 못했습니다.${reason}` }], isError: true };
+    if (gap) {
+      return unconfirmedCaseResponse(`사건번호 '${caseNo}' 헌재 결정`, gap,
+        `잠시 뒤 다시 조회하거나 search_decisions(domain="constitutional", options={caseNumber:"${caseNo}"}, sort="nasc", display=100, page=N) 로 쪽을 넘겨 확인하세요.`);
+    }
+    return { content: [{ type: "text", text: `[NOT_FOUND] 사건번호 '${caseNo}' 헌재 결정을 헌재결정례에서 찾지 못했습니다. 부호(헌가·헌바·헌마 등)와 번호를 확인하세요.` }], isError: true };
   }
   const result = await getConstitutionalDecisionText(apiClient, { id, full: args.full, apiKey: args.apiKey });
   if (result.isError) return result;

@@ -18,7 +18,7 @@ import { parsePrecedentXML, type PrecedentItem } from "../lib/xml-parser.js"
 import { CASE_CODE_PATTERN, CASE_SERIAL_PATTERN, extractCaseNumbers, fieldHasExactCase, isConstitutionalCaseNumber } from "../lib/case-citation.js"
 import { extractHolding, scanTreatment, fieldText } from "../lib/precedent-body.js"
 import { rethrowIfFatal } from "../lib/fatal-errors.js"
-import { incompleteScanNote, scanPrecedentCase } from "../lib/case-number-scan.js"
+import { incompleteScanNote, scanPrecedentCase, unconfirmedCaseResponse } from "../lib/case-number-scan.js"
 import type { ToolResponse } from "../lib/types.js"
 import { getPrecedentRecord } from "./precedents.js"
 import { citeCheckConstitutional } from "./cite-check-constitutional.js"
@@ -95,9 +95,8 @@ export async function citeCheck(
 
     if (!target) {
       if (scanGap) {
-        return notFoundResponse(`사건번호 '${caseNo}' 판례를 확인하지 못했습니다. ${scanGap}.`, [
-          `부존재로 단정하지 마세요. 잠시 뒤 다시 조회하거나 search_decisions(domain="precedent", options={caseNumber:"${caseNo}"}, page=N) 로 쪽을 넘겨 확인하세요.`,
-        ])
+        return unconfirmedCaseResponse(`사건번호 '${caseNo}' 판례`, scanGap,
+          `잠시 뒤 다시 조회하거나 search_decisions(domain="precedent", options={caseNumber:"${caseNo}"}, display=100, page=N) 로 쪽을 넘겨 확인하세요.`)
       }
       return notFoundResponse(`사건번호 '${caseNo}' 판례를 법제처 DB에서 찾을 수 없습니다.`, [
         "법제처 수록 판례는 대법원 중심입니다. 하급심은 search_decisions(query=키워드)로 검색하세요.",

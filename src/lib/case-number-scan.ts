@@ -7,6 +7,8 @@
  * 쪽을 넘기고, 한도에 걸리거나 응답이 중간에 비면 그 사실을 남긴다.
  */
 import type { LawApiClient } from "./api-client.js"
+import { ErrorCodes } from "./errors.js"
+import type { ToolResponse } from "./types.js"
 import { parseConstitutionalXML, parsePrecedentXML, type ConstitutionalItem, type PrecedentItem } from "./xml-parser.js"
 
 export interface CasePage<T> {
@@ -57,6 +59,21 @@ export function incompleteScanNote(scan: CaseScan<unknown>, source: string): str
   if (scan.stop === "limit") return `${source} ${scan.pages}페이지 조회 한도에 도달해 ${rest}`
   if (scan.stop === "empty") return `${source} ${scan.pages}페이지 응답이 비어 ${rest}`
   return undefined
+}
+
+/**
+ * 정확 일치를 못 찾았는데 후보를 다 보지 못한 경우의 도구 응답 (#229 리뷰).
+ * [NOT_FOUND]·"'해당 데이터 없음'을 명시하세요"를 붙이지 않는다. 부존재가 아니라 미확인이다
+ */
+export function unconfirmedCaseResponse(subject: string, gap: string, retry: string): ToolResponse {
+  return {
+    content: [{
+      type: "text",
+      text: `[${ErrorCodes.UNCONFIRMED}] ${subject}을 확인하지 못했습니다(검색 미완료). ${gap}.\n\n` +
+        `⚠️ 부존재로 단정하지 마세요. 내용을 추측해 만들지도 마세요. ${retry}`,
+    }],
+    isError: true,
+  }
 }
 
 /** 판례 사건번호 조회의 쪽 크기·한도. 100건씩 3쪽이면 짧은 일련번호의 후보도 대부분 덮는다 */
