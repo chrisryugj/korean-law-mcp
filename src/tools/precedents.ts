@@ -558,7 +558,10 @@ export async function getPrecedentText(
     if (!id && rawArgs.caseNumber) {
       // 사건번호로 판례일련번호를 찾는다 (같은 사건번호만). nb= 는 전방 일치라 정확 일치가
       // 뒤쪽에 있을 수 있어 한도 안에서 쪽을 넘긴다 (#226)
-      const nb = rawArgs.caseNumber.replace(/\s+/g, "")
+      // "헌법재판소 1999. 10. 21. 97헌바26 결정"처럼 인용 문장을 주면 사건번호가 하나일 때 그것으로 찾는다
+      const compact = rawArgs.caseNumber.replace(/\s+/g, "")
+      const inProse = extractCaseNumbers(rawArgs.caseNumber)
+      const nb = inProse.length === 1 ? inProse[0] : compact
       // 헌재 결정은 판례(prec)에 없다. 헌재결정례에서 찾아 결정 본문을 준다 (#229)
       if (isConstitutionalCaseNumber(nb)) return await getConstitutionalDecisionByCaseNumber(apiClient, nb, rawArgs)
       const court = rawArgs.court?.replace(/\s+/g, "")
