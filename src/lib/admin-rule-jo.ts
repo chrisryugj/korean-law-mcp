@@ -28,9 +28,10 @@ export function structLabel(key: string, unit: "편" | "장"): string {
 export function normalizeAdminJo(input: string): string[] {
   const clean = String(input)
     .replace(/[‐‑‒–—―﹘﹣－]/gu, "-")
+    .replace(/(?:제\s*|\s+)\d+\s*[항호목].*$/u, "") // "제9-5조제3항"·"제10조의2 1항" 꼬리 허용
     .replace(/\s+/gu, "")
     .replace(/^제/u, "")
-    .replace(/제?\d+[항호목].*$/u, "") // "제9-5조제3항" 꼬리 허용
+    .replace(/제?\d+[항호목].*$/u, "") // 공백 없는 "제10조1항" 꼬리 허용
   const m = /^(\d+)(?:-(\d+))?조?(?:의(\d+)|-(\d+))?$/u.exec(clean)
   if (!m) return []
   const main = Number(m[1])
