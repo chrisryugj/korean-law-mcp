@@ -288,7 +288,8 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
       antecedentEnd = m.index
     } else {
       lawName = lawNameFromCitationContext(lookback)
-      if (lawName) {
+      // "같은 법" 은 법률만 가리킨다(ordinance-cite-check 와 같이): 조례·규칙·규정 인용은 선행 법령명을 바꾸지 않는다
+      if (lawName && /(법|법률)$/.test(lawName.replace(SUBORDINATE_SUFFIX_REGEX, "").trim())) {
         antecedent = lawName
         antecedentEnd = m.index
       }

@@ -124,6 +124,18 @@ describe("parseCitations — 조응 인용의 법령명 승계 (#70)", () => {
     const cites = parseCitations("같은 법 시행규칙 제30조에 따라 청구한다.", 15)
     expect(cites[0].lawName).toBeUndefined()
   })
+
+  it("'같은 법' 은 앞의 법률을 가리킨다. 조례 시행규칙 인용은 선행 법령명을 바꾸지 않는다", () => {
+    const cites = parseCitations(
+      "주차장법 제19조에 따른 부설주차장은 서울특별시 주차장 설치 및 관리 조례 시행규칙 제3조와 같은 법 시행령 제8조에 따른다.",
+      15
+    )
+    expect(cites[0].lawName).toBe("주차장법")
+    expect(cites[1].lawName).toMatch(/조례 시행규칙$/)
+    expect(cites[2].lawName).toBe("주차장법 시행령")
+    const alone = parseCitations("서울특별시 주차장 설치 및 관리 조례 시행규칙 제3조와 같은 법 시행령 제8조에 따른다.", 15)
+    expect(alone[1].lawName).toBeUndefined()
+  })
 })
 
 describe("법령명 추출 — 가운뎃점 변형 (#75 후속)", () => {
