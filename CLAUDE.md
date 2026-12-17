@@ -197,7 +197,7 @@ get_law_text(mst, jo="006300") → 제63조(휴직) 조회
 | `lib/xml-parser.ts` | 6개 도메인별 XML 파서 |
 | `lib/tool-profiles.ts` | 도구 카테고리 매핑 (discover_tools용) |
 | `tools/meta-tools.ts` | discover_tools + execute_tool (전문 도구 접근) |
-| `tools/chains.ts` | 8개 체인 도구 + scenario 분기 (자동감지/수동지정) |
+| `tools/chains.ts` · `tools/chains/` | 8개 체인 도구 + scenario 분기 (자동감지/수동지정). `chains.ts` 는 다시 내보내기만 하고 체인마다 `chains/<체인>.ts`, 공용은 `chains/shared.ts`·`format.ts`·`deadline.ts`·`precedent.ts` |
 | `tools/scenarios/index.ts` | 시나리오 통합 실행기 + detectScenario() |
 | `tools/scenarios/*.ts` | 9개 시나리오 모듈 (penalty/customs/manual/delegation/impact/timeline/compliance + v4.0 time-travel/action-plan) |
 | `lib/article-parser.ts` | 조문 파서 (cleanHtml, extractHangContent, CIRCLED_DIGITS ①~㊿) |
