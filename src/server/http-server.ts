@@ -202,6 +202,16 @@ export async function startHTTPServer(
 
     if (rateLimitRpm === 0) return next()
 
+    // 한도보다 큰 배치는 창이 새로 열려도 통과하지 못한다: 창을 쓰지 않고 Retry-After 없이 나눠 보내라고 거부한다
+    if (callCount > rateLimitRpm) {
+      res.status(429).json({
+        jsonrpc: "2.0",
+        error: { code: -32000, message: `This request has ${callCount} tool calls, more than this server accepts from one client per minute (at most ${rateLimitRpm}). Waiting will not help: split the batch into requests of at most ${rateLimitRpm} calls.` },
+        id: null,
+      })
+      return
+    }
+
     const ip = req.ip || req.socket.remoteAddress || "unknown"
     const now = Date.now()
     let bucket = rateBuckets.get(ip)
