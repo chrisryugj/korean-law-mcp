@@ -65,7 +65,7 @@ export function extractOrdinanceCites(
         law = m[2].trim()
         lastLaw = law.replace(/\s*(시행령|시행규칙)$/, "")
       } else if (/^같은/.test(m[1])) {
-        law = m[3] ? `${lastLaw} ${m[3]}` : lastLaw
+        law = !lastLaw ? undefined : m[3] ? `${lastLaw} ${m[3]}` : lastLaw
       } else if (m[4] === "법") law = baseLaw
       else if (m[4] === "영" || m[4] === "시행령") law = baseLaw ? `${baseLaw} 시행령` : undefined
       // 조례 본문의 맨 "시행규칙" 은 근거법 시행규칙이다(조례 자신의 규칙은 「…조례 시행규칙」 으로 적는다)
