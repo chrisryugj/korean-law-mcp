@@ -70,7 +70,20 @@ describe("keyless fallback share per client", () => {
     expect((await call("198.51.100.2")).status).toBe(200)
     const shared = await call("198.51.100.3")
     expect(shared.status).toBe(429)
+    expect(shared.headers.get("retry-after")).toMatch(/^\d+$/)
     expect((await shared.json()).error.message).toMatch(/^Shared API quota exceeded/)
+  })
+
+  it("rejects a batch larger than the client share without Retry-After and asks to split it", async () => {
+    const one = { jsonrpc: "2.0", method: "tools/call", params: { name: "any", arguments: {} } }
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "x-forwarded-for": "192.0.2.7" },
+      body: JSON.stringify([1, 2, 3].map(id => ({ ...one, id }))),
+    })
+    expect(res.status).toBe(429)
+    expect(res.headers.get("retry-after")).toBeNull()
+    expect((await res.json()).error.message).toMatch(/3 tool calls.*at most 2.*[Ss]plit/)
   })
 
   it("does not apply the share to callers with their own key", async () => {

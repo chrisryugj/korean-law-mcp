@@ -333,7 +333,8 @@ export async function startHTTPServer(
     if (!apiKey && fallbackCallCount > 0) {
       const verdict = fallbackGate.take(req.ip || req.socket.remoteAddress || "unknown", fallbackCallCount)
       if (!verdict.ok) {
-        res.setHeader("Retry-After", String(verdict.retryAfterSec))
+        // 한도 용량보다 큰 배치(batch)는 기다려도 통과하지 못하므로 Retry-After 를 붙이지 않는다
+        if (verdict.scope !== "batch") res.setHeader("Retry-After", String(verdict.retryAfterSec))
         res.status(429).json({
           jsonrpc: "2.0",
           error: { code: -32000, message: fallbackDeniedMessage(verdict, config.fallbackPerIpRpm, config.fallbackPerIpDaily) },

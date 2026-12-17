@@ -72,24 +72,17 @@ describe("클라이언트별 24시간 몫", () => {
 
   it("rejects a fresh or post-reset batch exceeding perClientDaily without draining shared quotas", () => {
     const g = gate({ perClientRpm: 0, rpm: 100, burst: 100, dailyCap: 100, perClientDaily: 5 })
-    expect(g.take("burst-client", 10, T0)).toEqual({
-      ok: false,
-      scope: "client-daily",
-      retryAfterSec: 86_400,
-    })
+    // 하루 몫보다 큰 배치는 기다려도 통과하지 못한다: 재시도 시각 대신 나눠 보내라는 사유로 거부
+    expect(g.take("burst-client", 10, T0)).toEqual({ ok: false, scope: "batch", calls: 10, maxBatch: 5 })
     expect(g.top(5, T0)).toEqual([])
     expect(g.take("burst-client", 5, T0).ok).toBe(true)
     // After the 24h window expires, another oversized batch must still be rejected.
-    expect(g.take("burst-client", 6, T0 + 86_400_000)).toEqual({
-      ok: false,
-      scope: "client-daily",
-      retryAfterSec: 86_400,
-    })
+    expect(g.take("burst-client", 6, T0 + 86_400_000)).toEqual({ ok: false, scope: "batch", calls: 6, maxBatch: 5 })
   })
 
   it("첫 배치가 하루 몫을 넘어 거부돼도 공유 분당 토큰은 그대로다", () => {
     const g = gate({ perClientRpm: 0, rpm: 5, burst: 5, perClientDaily: 3 })
-    expect(g.take("big", 5, T0)).toMatchObject({ ok: false, scope: "client-daily" })
+    expect(g.take("big", 5, T0)).toMatchObject({ ok: false, scope: "batch" })
     for (let i = 0; i < 5; i++) expect(g.take(`u${i}`, 1, T0).ok).toBe(true)
     expect(g.take("u9", 1, T0)).toMatchObject({ ok: false, scope: "minute" })
   })
@@ -102,7 +95,54 @@ describe("클라이언트별 24시간 몫", () => {
   })
 })
 
+describe("기다려도 통과할 수 없는 배치", () => {
+  it("클라이언트 분당 몫의 용량보다 크면 batch 로 거부하고 몫을 쓰지 않는다", () => {
+    const g = gate()
+    expect(g.take("a", 5, T0)).toEqual({ ok: false, scope: "batch", calls: 5, maxBatch: 4 })
+    expect(g.take("a", 4, T0).ok).toBe(true)
+    // 용량 안의 요청이 몫을 다 써서 막히면 종전대로 재시도 초를 준다 (분당 4 = 15초에 1개)
+    expect(g.take("a", 1, T0)).toEqual({ ok: false, scope: "client", retryAfterSec: 15 })
+  })
+
+  it("공유 분당 용량보다 크면 batch, 용량 안이면 종전 minute 거부", () => {
+    const g = gate({ perClientRpm: 0, rpm: 10, burst: 10 })
+    expect(g.take("a", 11, T0)).toEqual({ ok: false, scope: "batch", calls: 11, maxBatch: 10 })
+    expect(g.take("a", 10, T0).ok).toBe(true)
+    expect(g.take("b", 1, T0)).toEqual({ ok: false, scope: "minute", retryAfterSec: 6 })
+  })
+
+  it("일일 총량보다 크면 batch, 켜진 한도 중 가장 작은 용량을 알린다", () => {
+    const g = gate({ dailyCap: 3 })
+    expect(g.take("a", 4, T0)).toEqual({ ok: false, scope: "batch", calls: 4, maxBatch: 3 })
+    for (let i = 0; i < 3; i++) expect(g.take(`u${i}`, 1, T0).ok).toBe(true)
+    expect(g.take("u9", 1, T0)).toEqual({ ok: false, scope: "daily", retryAfterSec: 86_400 })
+  })
+
+  it("하루 몫 안의 배치가 남은 몫을 넘으면 종전 client-daily 와 재시도 초", () => {
+    const g = gate({ perClientRpm: 0, rpm: 1000, burst: 1000, perClientDaily: 3 })
+    expect(g.take("a", 2, T0).ok).toBe(true)
+    expect(g.take("a", 2, T0 + 1000)).toEqual({ ok: false, scope: "client-daily", retryAfterSec: 86_399 })
+  })
+
+  it("공용 출구는 하루 몫과 무관하지만 분당 용량보다 크면 batch", () => {
+    const g = gate({ perClientRpm: 0, rpm: 10, burst: 10, perClientDaily: 3, isShared: c => c === "egress" })
+    expect(g.take("egress", 11, T0)).toEqual({ ok: false, scope: "batch", calls: 11, maxBatch: 10 })
+    expect(g.take("egress", 10, T0).ok).toBe(true)
+  })
+
+  it("폴백이 꺼진 공유 버킷(rpm 0)은 종전대로 minute 60초", () => {
+    const g = gate({ rpm: 0, perClientRpm: 0 })
+    expect(g.take("a", 5, T0)).toEqual({ ok: false, scope: "minute", retryAfterSec: 60 })
+  })
+})
+
 describe("fallbackDeniedMessage", () => {
+  it("나눠 보낼 배치는 재시도 초 없이 최대 개수와 할 일을 적는다", () => {
+    const m = fallbackDeniedMessage({ ok: false, scope: "batch", calls: 25, maxBatch: 20 }, 60)
+    expect(m).toMatch(/25 tool calls.*at most 20.*[Ss]plit.*own key/)
+    expect(m).not.toMatch(/retry in/i)
+  })
+
   it("거부 원인과 할 일을 적는다", () => {
     expect(fallbackDeniedMessage({ ok: false, scope: "client", retryAfterSec: 15 }, 60))
       .toMatch(/60 tool calls\/min per client.*retry in 15s.*own key/)

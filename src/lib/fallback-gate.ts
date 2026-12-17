@@ -39,6 +39,8 @@ export type FallbackScope = "client" | "client-daily" | "minute" | "daily"
 export type FallbackVerdict =
   | { ok: true }
   | { ok: false; scope: FallbackScope; retryAfterSec: number }
+  /** 켜진 한도의 용량(maxBatch)보다 큰 배치. 기다려도 통과하지 못하므로 재시도 초가 없다 */
+  | { ok: false; scope: "batch"; calls: number; maxBatch: number }
 
 export interface FallbackGate {
   /** n = 이 요청이 소모하는 tools/call 개수 (배치는 개수만큼 서버 키를 쓴다) */
@@ -60,9 +62,17 @@ export function createFallbackGate(opts: FallbackGateOptions): FallbackGate {
     const u = used.get(client)
     return u && now < u.resetAt ? u : undefined
   }
+  // 켜진 버킷·총량의 용량. 이보다 큰 배치는 몫이 다 차 있어도 통과하지 못한다 (rpm 0 은 폴백 꺼짐이라 뺀다)
+  const capacity = Math.min(
+    opts.perClientRpm > 0 ? opts.perClientBurst : Infinity,
+    opts.rpm > 0 ? opts.burst : Infinity,
+    opts.dailyCap > 0 ? opts.dailyCap : Infinity,
+  )
 
   return {
     take(client, n, now = Date.now()) {
+      const maxBatch = Math.min(capacity, perDay > 0 && !isShared(client) ? perDay : Infinity)
+      if (n > maxBatch) return { ok: false, scope: "batch", calls: n, maxBatch }
       const today = usage(client, now)
       if (perDay > 0 && (today?.count ?? 0) + n > perDay && !isShared(client)) {
         const resetAt = today?.resetAt ?? now + 86_400_000
@@ -104,6 +114,9 @@ const OWN_KEY = "provide your own key via 'apiKey' header (free: https://open.la
 
 /** 429 본문 메시지. 에이전트가 읽고 사용자에게 옮길 수 있게 원인과 할 일을 같이 적는다 */
 export function fallbackDeniedMessage(verdict: Extract<FallbackVerdict, { ok: false }>, perClientRpm: number, perClientDaily = 0): string {
+  if (verdict.scope === "batch") {
+    return `This request has ${verdict.calls} tool calls, more than the shared API key accepts in one request (at most ${verdict.maxBatch}). Waiting will not help: split the batch into requests of at most ${verdict.maxBatch} calls, or ${OWN_KEY}.`
+  }
   if (verdict.scope === "client-daily") {
     return `This client used its daily share of the shared API key (${perClientDaily} tool calls per 24h per client). Retry in ${verdict.retryAfterSec}s, or ${OWN_KEY}.`
   }
