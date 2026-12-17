@@ -1,5 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "project": ["src/**/*.ts"],
-  "ignoreDependencies": ["pdfjs-dist"]
+  "ignoreDependencies": ["pdfjs-dist"],
+  "ignoreBinaries": ["jq"]
 }

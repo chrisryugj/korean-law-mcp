@@ -19,7 +19,7 @@ function client(search: string) {
   const calls: Array<{ endpoint: string; target: string; extraParams: Record<string, string> }> = []
   const fetchApi = async (opts: { endpoint: string; target: string; extraParams: Record<string, string> }) => {
     calls.push(opts)
-    // 응답 쪽 번호는 요청한 쪽을 되돌려준다 — 고정하면 쪽 번호 불일치로 읽힌다
+    // 응답 쪽 번호는 요청한 쪽을 되돌려준다. 고정하면 쪽 번호 불일치로 읽힌다
     return opts.target === "detc"
       ? search.replace("<page>1</page>", `<page>${opts.extraParams.page || 1}</page>`)
       : `<PrecSearch><totalCnt>0</totalCnt><page>1</page></PrecSearch>`

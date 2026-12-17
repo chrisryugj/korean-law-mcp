@@ -89,7 +89,7 @@ export async function citeCheck(
 
     // 1단계: 대상 판례 특정 (nb= 검색). nb= 는 전방 일치라 정확 일치가 뒤쪽에 있을 수 있어
     // 한도 안에서 쪽을 넘긴다 (#226). 정확 일치가 없으면 전방 일치 후보로 대신 특정하지
-    // 않는다 — 끝자리 하나 빠진 입력("2013다6138")에 이웃 판례("2013다61381")의 생사
+    // 않는다. 끝자리 하나 빠진 입력("2013다6138")에 이웃 판례("2013다61381")의 생사
     // 판정을 내면, 경고 한 줄이 붙어도 판정 자체는 다른 판례의 것이 된다.
     const scan = await scanPrecedentCase(apiClient, caseNo, i => fieldHasExactCase(i.사건번호 || "", caseNo), input.apiKey)
     const scanGap = incompleteScanNote(scan, "판례 검색")

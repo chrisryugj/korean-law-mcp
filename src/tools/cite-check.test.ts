@@ -56,7 +56,7 @@ describe("citeCheck — 판시사항 노출 (#95)", () => {
 // nb=는 전방 일치라 "2013다6138" 입력에 "2013다61381"이 돌아온다. 종전에는 경고 한 줄을
 // 붙이고 그 이웃 판례를 추적했지만(#150), 판정 자체가 다른 판례의 것이 되는 문제는
 // 경고로 해소되지 않는다. 정확 일치가 없으면 NOT_FOUND로 멈추고 후보만 안내한다.
-describe("citeCheck — 정확 일치가 없으면 이웃 판례를 추적하지 않는다", () => {
+describe("citeCheck: 정확 일치가 없으면 이웃 판례를 추적하지 않는다", () => {
   it("끝자리 빠진 입력은 NOT_FOUND로 멈추고 전방 일치 후보를 안내만 한다", async () => {
     const r = await citeCheck(stubClient(), { caseNumber: "2013다6138", display: 20, deepScan: false })
     const text = r.content[0].text
