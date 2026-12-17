@@ -45,4 +45,12 @@ describe("조례 조별 근거법 대조", () => {
     expect(r.findings.map(f => [f.cite.jo, f.kind, f.when])).toEqual([[12, "deleted", "20260227"]])
     expect(r.same).toBe(1)
   })
+  it("baseLaw 와 선행 법률 인용이 없으면 '같은 법 시행령·시행규칙' 을 무시한다", () => {
+    const cites = extractOrdinanceCites(
+      [{ 조내용: "제5조(기준) 같은 법 시행령 제8조 및 같은 법 시행규칙 제3조에 따른다." }],
+      undefined,
+      "20240101",
+    )
+    expect(cites).toEqual([])
+  })
 })
