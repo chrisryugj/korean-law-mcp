@@ -63,7 +63,9 @@ export function extractOrdinanceCites(
       if (m[2]) {
         if (!/(법|법률|시행령|시행규칙)$/.test(m[2].trim())) continue
         law = m[2].trim()
-        lastLaw = law.replace(/\s*(시행령|시행규칙)$/, "")
+        // "같은 법" 은 법률만 가리킨다(extractBasisLaws 와 같이): 조례 시행규칙 인용은 이 자리를 바꾸지 않는다
+        const base = law.replace(/\s*(시행령|시행규칙)$/, "")
+        if (/(법|법률)$/.test(base)) lastLaw = base
       } else if (/^같은/.test(m[1])) {
         law = !lastLaw ? undefined : m[3] ? `${lastLaw} ${m[3]}` : lastLaw
       } else if (m[4] === "법") law = baseLaw

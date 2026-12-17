@@ -53,4 +53,16 @@ describe("조례 조별 근거법 대조", () => {
     )
     expect(cites).toEqual([])
   })
+  it("'같은 법' 은 앞의 법률을 가리킨다. 조례 시행규칙 인용은 그 자리를 바꾸지 않는다", () => {
+    const [open, close] = [String.fromCharCode(0x300c), String.fromCharCode(0x300d)]
+    const cites = extractOrdinanceCites(
+      [{ 조내용: `제5조(기준) ${open}서울특별시 주차장 설치 및 관리 조례 시행규칙${close} 제3조와 같은 법 시행령 제8조에 따른다.` }],
+      "주차장법",
+      "20240101",
+    )
+    expect(cites.map(c => [c.lawName, c.jo])).toEqual([
+      ["서울특별시 주차장 설치 및 관리 조례 시행규칙", 3],
+      ["주차장법 시행령", 8],
+    ])
+  })
 })
