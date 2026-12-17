@@ -39,7 +39,10 @@ describe("get_precedent_text caseNumber: 헌재 사건번호", () => {
     const fetchApi = vi.fn(async (opts: { endpoint: string; target: string; extraParams: Record<string, string> }) => {
       calls.push(opts)
       if (opts.target !== "detc") return `<PrecSearch><totalCnt>0</totalCnt></PrecSearch>`
-      return opts.endpoint === "lawSearch.do" ? search : detcService
+      // 응답 쪽 번호는 요청한 쪽을 되돌려준다 — 고정하면 쪽 번호 불일치로 읽힌다
+      return opts.endpoint === "lawSearch.do"
+        ? search.replace("<page>1</page>", `<page>${opts.extraParams.page || 1}</page>`)
+        : detcService
     })
     return { api: { fetchApi } as unknown as LawApiClient, calls }
   }

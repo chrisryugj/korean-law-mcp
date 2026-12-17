@@ -116,12 +116,13 @@ describe("사건번호로 찾는 다른 경로도 다음 쪽을 본다 (#226)", 
     expect(text).toContain("선고 80다7 ")
   })
 
-  it("cite_check 가 정확 일치를 다 찾지 못한 채 이웃 판례를 특정하면 그 사유를 함께 밝힌다", async () => {
+  it("cite_check 가 정확 일치를 다 찾지 못하면 이웃 판례를 특정하지 않고 미확인으로 남긴다", async () => {
     const { api } = issueApi(Array.from({ length: 1000 }, (_, i) => `80다7${1000 + i}`))
     const r = await citeCheck(api, { caseNumber: "80다7", display: 20, deepScan: false })
     const text = r.content[0].text
-    expect(text).toContain("입력 사건번호와 다른 판례")
+    expect(text).toContain("[UNCONFIRMED]")
     expect(text).toContain("조회 한도")
+    expect(text).not.toContain("판정:")
   })
 
   it("헌재 결정례 사건번호 검색은 후보 수를 정확 일치처럼 표시하지 않는다", async () => {

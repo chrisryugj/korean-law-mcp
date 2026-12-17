@@ -37,14 +37,15 @@ describe("cite_check 대상과 인용 범위", () => {
     expect(fetchApi.mock.calls.some(([r]) => r.extraParams.ID === "right")).toBe(true)
   })
 
-  it("부분 사건번호로 다른 판례가 특정되면 실제 판례 번호로 인용을 조회한다", async () => {
+  it("부분 사건번호로는 다른 판례를 특정해 인용을 조회하지 않는다", async () => {
     const fetchApi = vi.fn(async (request: { endpoint: string; extraParams: Record<string, string> }) => {
       if (request.endpoint === "lawService.do") return JSON.stringify({ PrecService: { 판례내용: "본문" } })
       if (request.extraParams.nb) return xml(row("target", "2013다61381"))
       return xml()
     })
-    await citeCheck({ fetchApi } as unknown as LawApiClient, { caseNumber: "2013다6138", display: 20, deepScan: true })
-    expect(fetchApi.mock.calls.some(([r]) => r.extraParams.query === "2013다61381")).toBe(true)
+    const result = await citeCheck({ fetchApi } as unknown as LawApiClient, { caseNumber: "2013다6138", display: 20, deepScan: true })
+    expect(result.content[0].text).toContain("[NOT_FOUND]")
+    expect(fetchApi.mock.calls.some(([r]) => r.extraParams.query === "2013다61381")).toBe(false)
   })
 
   it("deepScan=false는 변경 신호를 검사한 것처럼 인증하지 않는다", async () => {
