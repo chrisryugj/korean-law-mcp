@@ -206,7 +206,7 @@ export async function fetchWithRetry(
         // 200인데 빈 본문/HTML이면 그대로 흘려보내지 않는다 — 파서가 "missing root element"로
         // 터지기 때문이다. 검색 계열에선 점검·과부하로 보고 재시도하고, 단건 조회에선
         // 아래 `singleRecordLookup` 분기가 확인 1회 뒤 미스로 확정한다.
-        if (response.ok && attempt < retries) {
+        if (response.ok && (attempt < retries || (singleRecordLookup && sawBadBody))) {
           const bad = await runWithRequestContext({ signal }, () => classifyOkBody(response, externalSignal))
           if (bad === "empty" || (bad === "html" && !allowHtmlBody)) {
             // 단건 조회에서 이 본문은 대개 "그 레코드 없음"이다. 본문만으로는 미스와
