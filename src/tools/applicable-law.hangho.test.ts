@@ -14,6 +14,12 @@ describe("applicable_law 항·호 자르기", () => {
     expect(pickHangHo(unit)).toBeUndefined()
   })
 
+  it("띄어 쓴 항·호(\"1항\")도 공백을 지우기 전에 갈라 가지번호와 항을 지킨다", () => {
+    expect(splitJo("제10조의2 1항")).toEqual({ article: "제10조의2", hang: 1, ho: undefined })
+    expect(splitJo("제44조 1항 2호")).toEqual({ article: "제44조", hang: 1, ho: 2 })
+    expect(splitJo("제44조제1항제2호")).toEqual({ article: "제44조", hang: 1, ho: 2 })
+  })
+
   it("20 을 넘는 항(㉑)도 고른다", () => {
     const unit = { 조문내용: "제116조(과태료)", 항: [
       { 항번호: "①", 항내용: "① 첫째 항." },

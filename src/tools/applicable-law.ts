@@ -63,7 +63,9 @@ const CIRCLED = CIRCLED_DIGITS
 
 /** "제44조제1항제2호" → 조 부분과 항·호 번호 */
 export function splitJo(jo: string): { article: string; hang?: number; ho?: number } {
-  const m = jo.replace(/\s+/g, "").match(/^(제?\d+조(?:의\d+)?)(?:제(\d+)항)?(?:제(\d+)호)?$/)
+  // 띄어 쓴 "1항"·"2호"는 공백을 지우기 전에 "제"를 붙인다. 그냥 지우면 "제10조의2 1항"이 "제10조의21항"이 되어 항을 못 읽는다
+  const m = jo.replace(/\s+/g, " ").replace(/ (\d+) ?([항호])/g, "제$1$2").replace(/ /g, "")
+    .match(/^(제?\d+조(?:의\d+)?)(?:제(\d+)항)?(?:제(\d+)호)?$/)
   return m ? { article: m[1], hang: m[2] ? Number(m[2]) : undefined, ho: m[3] ? Number(m[3]) : undefined } : { article: jo }
 }
 
