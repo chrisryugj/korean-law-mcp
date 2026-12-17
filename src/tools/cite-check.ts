@@ -101,14 +101,20 @@ export async function citeCheck(
         return unconfirmedCaseResponse(`사건번호 '${caseNo}' 판례`, scanGap,
           `잠시 뒤 다시 조회하거나 search_decisions(domain="precedent", options={caseNumber:"${caseNo}"}, display=100, page=N) 로 쪽을 넘겨 확인하세요.`)
       }
-      const near = scan.firstItems
+      const near = [...new Set(scan.firstItems
         .flatMap(i => extractCaseNumbers((i.사건번호 || "").replace(/\s/g, "")))
-        .filter(c => c !== caseNo && c.startsWith(caseNo))
+        .filter(c => c !== caseNo && c.startsWith(caseNo)))]
+      const shown = near.slice(0, 5)
+      const total = Math.max(scan.candidateCount, near.length)
       return notFoundResponse(`사건번호 '${caseNo}' 판례를 법제처 DB에서 찾을 수 없습니다.`, [
         "법제처 수록 판례는 대법원 중심입니다. 하급심은 search_decisions(query=키워드)로 검색하세요.",
         "사건번호 오탈자 확인 (예: 다/두/도/누 구분)",
-        ...(near.length > 0
-          ? [`전방 일치 후보가 있으나 입력과 다른 사건번호라 추적하지 않았습니다: ${[...new Set(near)].slice(0, 5).join(", ")} — 이 판례를 뜻했다면 그 번호로 다시 조회하세요.`]
+        // 후보를 다시 부를 호출을 그대로 적는다. LLM 이 번호를 고쳐 쓰다 또 틀리지 않게 한다
+        ...(shown.length > 0
+          ? [`전방 일치 후보가 있으나 입력과 다른 사건번호라 추적하지 않았습니다: ${shown.join(", ")}` +
+              `${total > shown.length ? ` (후보 ${total}건 중 ${shown.length}건만 적었습니다)` : ""}. ` +
+              `후보 판례의 생사를 입력 번호의 것으로 답하지 마세요. 사용자가 그 번호를 뜻했다면 아래 호출로 다시 조회하세요.`,
+            ...shown.map(c => `${c}: legal_analysis(mode="cite_check", caseNumber="${c}")`)]
           : []),
       ])
     }

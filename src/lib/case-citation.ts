@@ -166,7 +166,7 @@ export function isImpossibleCaseNumber(caseNo: string, currentYear: number): boo
 }
 
 /** 업스트림 사건번호 필드는 "2017다360, 2017다377"처럼 여러 건이 붙어 온다.
- *  cite_check도 "입력과 다른 판례가 특정됐는지" 판정에 같은 규칙을 쓴다 (#150). */
+ *  cite_check도 대상 판례 특정에 같은 규칙을 써서, 정확 일치가 없으면 이웃 판례를 추적하지 않는다 (#231). */
 export function fieldHasExactCase(field: string, caseNo: string): boolean {
   return field
     .replace(/\s/g, "")

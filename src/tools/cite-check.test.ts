@@ -65,6 +65,63 @@ describe("citeCheck — 정확 일치가 없으면 이웃 판례를 추적하지
     expect(text).not.toContain("판정:")
   })
 
+  it("후보마다 그대로 다시 부를 수 있는 호출을 적는다", async () => {
+    const r = await citeCheck(stubClient(), { caseNumber: "2013다6138", display: 20, deepScan: false })
+    const text = r.content[0].text
+    expect(text).toContain(`legal_analysis(mode="cite_check", caseNumber="2013다61381")`)
+    expect(text).toContain("입력 번호의 것으로 답하지 마세요")
+  })
+
+  it("후보가 많으면 앞 5건만 호출을 적고 나머지 수를 밝힌다", async () => {
+    const nums = Array.from({ length: 7 }, (_, i) => `2013다6138${i}`)
+    const rows = nums.map((n, i) => `<prec><판례일련번호>${i + 1}</판례일련번호><사건번호>${n}</사건번호><법원명>대법원</법원명></prec>`)
+    const fetchApi = async (params: { endpoint: string; extraParams?: Record<string, string> }) => {
+      if (params.endpoint === "lawService.do") return TARGET_DETAIL_JSON
+      if (params.extraParams?.nb) return `<PrecSearch><totalCnt>7</totalCnt><page>1</page>${rows.join("")}</PrecSearch>`
+      return CITING_SEARCH_XML
+    }
+    const r = await citeCheck({ fetchApi } as unknown as LawApiClient, { caseNumber: "2013다6138", display: 20, deepScan: false })
+    const text = r.content[0].text
+    expect(text).toContain("[NOT_FOUND]")
+    expect(text).toContain(`caseNumber="2013다61384"`)
+    expect(text).not.toContain(`caseNumber="2013다61385"`)
+    expect(text).toContain("후보 7건 중 5건만 적었습니다")
+  })
+})
+
+// 정확 일치만 추적하게 바뀐 뒤에도 표기가 섞인 정상 입력은 같은 판례를 찾아야 한다
+describe("citeCheck: 표기가 섞인 정확 번호는 그대로 추적한다", () => {
+  const inputs = [
+    "대법원 2018. 10. 30. 선고 2013다61381 전원합의체 판결",
+    "2013 다 61381",
+    "대법원2013다61381",
+  ]
+  for (const caseNumber of inputs) {
+    it(`'${caseNumber}'`, async () => {
+      const asked: string[] = []
+      const fetchApi = async (params: { endpoint: string; extraParams?: Record<string, string> }) => {
+        if (params.extraParams?.nb) asked.push(params.extraParams.nb)
+        if (params.endpoint === "lawService.do") return TARGET_DETAIL_JSON
+        if (params.extraParams?.nb) return TARGET_SEARCH_XML
+        return CITING_SEARCH_XML
+      }
+      const r = await citeCheck({ fetchApi } as unknown as LawApiClient, { caseNumber, display: 20, deepScan: false })
+      expect(asked).toEqual(["2013다61381"])
+      expect(r.content[0].text).toContain("판정:")
+      expect(r.content[0].text).not.toContain("[NOT_FOUND]")
+    })
+  }
+
+  it("업스트림 사건번호 필드에 여러 건이 붙어 와도 그중 하나와 같으면 추적한다", async () => {
+    const fetchApi = async (params: { endpoint: string; extraParams?: Record<string, string> }) => {
+      if (params.endpoint === "lawService.do") return TARGET_DETAIL_JSON
+      if (params.extraParams?.nb) return TARGET_SEARCH_XML.replace("<사건번호>2013다61381<", "<사건번호>2013다61374, 2013다61381<")
+      return CITING_SEARCH_XML
+    }
+    const r = await citeCheck({ fetchApi } as unknown as LawApiClient, { caseNumber: "2013다61381", display: 20, deepScan: false })
+    expect(r.content[0].text).toContain("판정:")
+  })
+
   it("정확 일치 특정은 종전대로 추적한다", async () => {
     const r = await citeCheck(stubClient(), { caseNumber: "2013다61381", display: 20, deepScan: false })
     expect(r.content[0].text).toContain("판정:")

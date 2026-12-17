@@ -14,14 +14,16 @@ import { parseConstitutionalXML, parsePrecedentXML, type ConstitutionalItem, typ
 export interface CasePage<T> {
   items: T[]
   totalCnt: number
-  /** 응답이 스스로 밝힌 쪽 번호. 요청한 쪽과 다르면 그 응답은 어느 쪽인지 믿을 수 없다 */
+  /** 응답이 스스로 밝힌 쪽 번호. 요청한 쪽과 다르면 그 응답은 어느 쪽인지 믿을 수 없다.
+   *  법제처 검색 응답은 루트의 <page> 로 요청한 쪽을 돌려준다(2026-12-17 실측, prec·detc 1·2쪽).
+   *  parseSearchXML 은 <page> 가 없으면 1 로 읽으므로, 2쪽 이후 응답에 태그가 빠지면 불일치(미확인)로 본다 */
   page?: number
 }
 
 export interface CaseScan<T> {
   /** 처음 정확 일치가 나온 쪽의 일치 항목들 (없으면 빈 배열) */
   hits: T[]
-  /** 1쪽 원 결과. 부분 입력을 전방 일치로 받아 주는 경로가 쓴다 */
+  /** 1쪽 원 결과. 정확 일치가 없을 때 cite_check 가 전방 일치 후보를 재조회 안내로만 적는 데 쓴다 */
   firstItems: T[]
   /** 업스트림 totalCnt. 정확 일치 건수가 아니라 후보 수다(판례는 전방 일치, 헌재결정례는 비슷한 번호까지) */
   candidateCount: number

@@ -218,7 +218,7 @@ get_law_text(mst, jo="006300") → 제63조(휴직) 조회
 | 파일 | 역할 |
 |------|------|
 | `lib/case-citation.ts` | 사건부호 **단일 원본**: 추출·실존 확인 (`CASE_CODE_PATTERN`). 단기 연도(42xx) 시절 부호는 `DANGI_CASE_CODES`, 단기 연도 뒤에서만 부호로 읽음 (#227) |
-| `lib/case-number-scan.ts` | 사건번호(nb=) 전방 일치 검색의 쪽 넘기기. 정확 일치가 나올 때까지 한도 안에서 다음 쪽을 보고, 한도·빈 응답을 사유로 남김 (#226) |
+| `lib/case-number-scan.ts` | 사건번호(nb=) 전방 일치 검색의 쪽 넘기기. 정확 일치가 나올 때까지 한도 안에서 다음 쪽을 보고, 한도·빈 응답·응답 쪽 번호 불일치를 사유로 남김 (#226, #231) |
 | `lib/article-anchor.ts` | 조문 인용 앵커 파싱 + 법령명 동일성 판정 |
 | `lib/citation-content-matcher.ts` | 인용 내용 일치 검증 (LexDiff 이식) |
 | `lib/impact-buckets.ts` | impact_map 버킷 분류 |
