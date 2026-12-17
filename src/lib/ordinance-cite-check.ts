@@ -7,7 +7,7 @@
  */
 import type { LawApiClient } from "./api-client.js"
 import { toArray } from "./xml-parser.js"
-import { cleanHtml } from "./article-parser.js"
+import { CIRCLED_DIGITS, cleanHtml } from "./article-parser.js"
 import { rethrowIfFatal } from "./fatal-errors.js"
 
 export interface OrdinanceCite {
@@ -49,7 +49,7 @@ export function extractOrdinanceCites(
     if (!label) continue
     const articleDate = lastAmendDate(text) ?? ordEff
     // 항마다 개정 표시가 있으면 그 항의 날짜(③ <신설 2014. 5. 14.> 는 다른 항이 2023 에 고쳐져도 2014 기준)
-    const hangStarts = [...text.matchAll(/[①-⑳]/g)].map(x => x.index!)
+    const hangStarts = [...text.matchAll(/[①-⑳㉑-㉟㊱-㊿]/g)].map(x => x.index!)
     const refDateAt = (pos: number): string => {
       const start = [...hangStarts].reverse().find(i => i <= pos)
       if (start === undefined) return articleDate
@@ -81,7 +81,7 @@ export function extractOrdinanceCites(
   return out
 }
 
-const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
+const CIRCLED = CIRCLED_DIGITS
 
 /** 개정 표시의 날짜들 — "<개정 2011.5.24, 2015.8.11>", "삭제 <2026.2.27>", "[본조신설 2014.1.1]" */
 function markDates(text: string): string[] {
@@ -103,7 +103,7 @@ function citedText(lawJson: any, jo: number, branch: number, hang?: number): str
   }
   return [cleanHtml(String(unit.조문내용 ?? "")), ...toArray<any>(unit.항).map(hangText)].join("\n")
 }
-const isDeleted = (t: string) => /^\s*(?:제\s*\d+\s*조(?:의\s*\d+)?\s*)?(?:\([^)]*\)\s*)?(?:[①-⑳]\s*)?삭제/.test(t)
+const isDeleted = (t: string) => /^\s*(?:제\s*\d+\s*조(?:의\s*\d+)?\s*)?(?:\([^)]*\)\s*)?(?:[①-⑳㉑-㉟㊱-㊿]\s*)?삭제/.test(t)
 
 export interface CiteFinding { cite: OrdinanceCite; kind: "deleted" | "changed" | "missing"; when: string }
 

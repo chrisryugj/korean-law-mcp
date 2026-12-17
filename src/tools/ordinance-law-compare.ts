@@ -5,7 +5,7 @@
  */
 import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
-import { cleanHtml } from "../lib/article-parser.js"
+import { CIRCLED_DIGITS, cleanHtml } from "../lib/article-parser.js"
 import { toArray, parseSearchXML, extractTag } from "../lib/xml-parser.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
@@ -21,7 +21,7 @@ export const CompareOrdinanceWithLawSchema = z.object({
 }).refine(v => Boolean(v.query || v.ordinSeq), { message: "query 또는 ordinSeq 가 필요합니다" })
 export type CompareOrdinanceWithLawInput = z.infer<typeof CompareOrdinanceWithLawSchema>
 
-const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
+const CIRCLED = CIRCLED_DIGITS
 
 function lawArticle(lawJson: any, jo: number, branch: number, hang?: number): string | undefined {
   const u = toArray<any>(lawJson?.법령?.조문?.조문단위).find(x => x?.조문여부 === "조문" && Number(x.조문번호) === jo && (Number(x.조문가지번호 || 0) || 0) === branch)

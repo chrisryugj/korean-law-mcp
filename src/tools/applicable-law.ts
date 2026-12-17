@@ -24,7 +24,7 @@ import { fetchEffectiveSlices, type HistoricalVersion } from "../lib/historical-
 import { fetchLawVersions, lawStateAt, resolveLawId, sameLawName, todayKst, wholeRevisionLabel, wholeRevisionsBetween } from "../lib/law-lineage.js"
 import { applicableAdminRule } from "./applicable-admin-rule.js"
 import { buildJO, formatJO } from "../lib/law-parser.js"
-import { cleanHtml, formatArticleUnit } from "../lib/article-parser.js"
+import { CIRCLED_DIGITS, cleanHtml, formatArticleUnit } from "../lib/article-parser.js"
 import { toArray } from "../lib/xml-parser.js"
 import { rethrowIfFatal } from "../lib/fatal-errors.js"
 import type { ToolResponse } from "../lib/types.js"
@@ -59,7 +59,7 @@ export function normalizeDate(input: string): string | null {
 const fmtYmd = formatDateDot
 
 /** eflaw JSON에서 조문 본문 추출 (항·호 평탄화). joCode 지정 시 조문번호·가지번호 일치 검증 */
-const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
+const CIRCLED = CIRCLED_DIGITS
 
 /** "제44조제1항제2호" → 조 부분과 항·호 번호 */
 export function splitJo(jo: string): { article: string; hang?: number; ho?: number } {

@@ -34,4 +34,15 @@ describe("조례 조별 근거법 대조", () => {
     expect(r.same).toBe(1)
     expect(getLawText).toHaveBeenCalledTimes(1)
 })
+  it("20 을 넘는 항(㉑)도 항 경계·인용 항·삭제 표시로 읽는다", async () => {
+    const cites = extractOrdinanceCites([{ 조내용: "제15조(사용료) ⑳ 법 제19조에 따른다. <개정 2023.3.2.> ㉑ 법 제12조제21항에 따라 감면한다. <신설 2014. 5. 14.>" }], "주차장법", "20260227")
+    expect(cites.map(c => [c.jo, c.hang ?? 0, c.refDate])).toEqual([[19, 0, "20230302"], [12, 21, "20140514"]])
+    const lawText = JSON.stringify({ 법령: { 조문: { 조문단위: [
+      { 조문여부: "조문", 조문번호: "12", 조문내용: "제12조(노외주차장의 설치 등)", 항: [{ 항번호: "①", 항내용: "① 설치한다. <개정 2024.1.1>" }, { 항번호: "㉑", 항내용: "㉑ 삭제 <2026.2.27>" }] },
+      { 조문여부: "조문", 조문번호: "19", 조문내용: "제19조(부설주차장의 설치) 설치하여야 한다." },
+    ] } } })
+    const r = await compareOrdinanceCites({ getLawText: async () => lawText } as unknown as LawApiClient, cites, new Map([["주차장법", { lawId: "001234", mst: "300" }]]))
+    expect(r.findings.map(f => [f.cite.jo, f.kind, f.when])).toEqual([[12, "deleted", "20260227"]])
+    expect(r.same).toBe(1)
+  })
 })

@@ -13,4 +13,12 @@ describe("applicable_law 항·호 자르기", () => {
     expect(pickHangHo(unit, 2)).toContain("② 경찰공무원은")
     expect(pickHangHo(unit)).toBeUndefined()
   })
+
+  it("20 을 넘는 항(㉑)도 고른다", () => {
+    const unit = { 조문내용: "제116조(과태료)", 항: [
+      { 항번호: "①", 항내용: "① 첫째 항." },
+      { 항번호: "㉑", 항내용: "㉑ 스물한째 항." },
+    ] }
+    expect(pickHangHo(unit, 21)).toBe("제116조(과태료)\n㉑ 스물한째 항.")
+  })
 })
