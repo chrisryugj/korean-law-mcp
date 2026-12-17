@@ -86,6 +86,20 @@ describe("클라이언트별 24시간 몫", () => {
       retryAfterSec: 86_400,
     })
   })
+
+  it("첫 배치가 하루 몫을 넘어 거부돼도 공유 분당 토큰은 그대로다", () => {
+    const g = gate({ perClientRpm: 0, rpm: 5, burst: 5, perClientDaily: 3 })
+    expect(g.take("big", 5, T0)).toMatchObject({ ok: false, scope: "client-daily" })
+    for (let i = 0; i < 5; i++) expect(g.take(`u${i}`, 1, T0).ok).toBe(true)
+    expect(g.take("u9", 1, T0)).toMatchObject({ ok: false, scope: "minute" })
+  })
+
+  it("공용 출구는 첫 배치가 하루 몫보다 커도 막지 않고 센다", () => {
+    const g = gate({ perClientRpm: 0, rpm: 100, burst: 100, perClientDaily: 3, isShared: c => c === "egress" })
+    expect(g.take("egress", 10, T0).ok).toBe(true)
+    expect(g.take("egress", 10, T0 + 86_400_000).ok).toBe(true)
+    expect(g.top(5, T0 + 86_400_000)).toEqual([{ client: "egress", count: 10, shared: true }])
+  })
 })
 
 describe("fallbackDeniedMessage", () => {

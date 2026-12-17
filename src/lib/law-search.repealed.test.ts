@@ -75,6 +75,16 @@ describe("pickRepealed — 완전일치 우선, 하위법령 꼬리 제외 (2026
     expect(pickRepealed(rows, "소방시설 설치·유지 및 안전관리에 관한 법률")?.lawId).toBe("009503")
     expect(pickRepealed([rows[0]], "소방시설 설치·유지 및 안전관리에 관한 법률")).toBeUndefined()
   })
+  // 2026-12-17 eflaw 실응답: 같은 법령ID 009503 의 연혁이 가운뎃점 없음(~2011), 라틴 중점(2012), 한글 가운뎃점(2013~2015) 이름으로 섞여 온다.
+  // 공백만 지우면 라틴 중점 질의가 2012 판에서 멈췄다
+  it("가운뎃점 표기만 다른 연혁 이름을 묶어 가장 늦은 시행본을 고른다", () => {
+    const history: LawInfo[] = [
+      { lawName: "소방시설설치유지 및 안전관리에 관한 법률", lawId: "009503", mst: "a", lawType: "법률", status: "연혁", effectiveDate: "20110101" },
+      { lawName: "소방시설 설치·유지 및 안전관리에 관한 법률", lawId: "009503", mst: "b", lawType: "법률", status: "연혁", effectiveDate: "20120205" },
+      { lawName: "소방시설 설치ㆍ유지 및 안전관리에 관한 법률", lawId: "009503", mst: "c", lawType: "법률", status: "연혁", effectiveDate: "20150701" },
+    ]
+    expect(pickRepealed(history, "소방시설 설치·유지 및 안전관리에 관한 법률")?.effectiveDate).toBe("20150701")
+  })
 })
 
 describe("findRepealedLaw — 예산 소진은 '폐지 법령 없음'이 아니다 (2026-10-01 감사)", () => {
