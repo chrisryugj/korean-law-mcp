@@ -71,6 +71,10 @@ describe("pickRepealed — 완전일치 우선, 하위법령 꼬리 제외 (2026
   it("완전일치가 없을 때도 하위법령 꼬리는 접두 일치로 받지 않는다", () => {
     expect(pickRepealed([rows[0]], "소방시설 설치ㆍ유지 및 안전관리에 관한 법률")).toBeUndefined()
   })
+  it("matches repealed law names across interpunct variants (· vs ㆍ)", () => {
+    expect(pickRepealed(rows, "소방시설 설치·유지 및 안전관리에 관한 법률")?.lawId).toBe("009503")
+    expect(pickRepealed([rows[0]], "소방시설 설치·유지 및 안전관리에 관한 법률")).toBeUndefined()
+  })
 })
 
 describe("findRepealedLaw — 예산 소진은 '폐지 법령 없음'이 아니다 (2026-10-01 감사)", () => {

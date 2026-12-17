@@ -279,7 +279,7 @@ async function searchAndRankLaws(
  * 매칭은 공백무시 완전일치 또는 접두(약칭)만 허용해 엉뚱한 법령 흡수를 막는다.
  */
 export function pickRepealed(rows: LawInfo[], query: string): LawInfo | undefined {
-  const norm = (s: string) => s.replace(/\s+/g, "")
+  const norm = (s: string) => s.replace(/\s+/g, "").replace(INTERPUNCT_RE, "")
   const q = norm(query)
   const latest = (list: LawInfo[]) => list.sort((a, b) => (b.effectiveDate || "").localeCompare(a.effectiveDate || ""))[0]
   const history = rows.filter((r) => r.status === "연혁")
