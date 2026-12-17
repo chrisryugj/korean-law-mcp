@@ -80,20 +80,21 @@ const JOSA = ["으로써", "로써", "으로서", "로서", "에서는", "에서
   "로", "을", "를", "이", "가", "은", "는", "의", "에", "와", "과", "도", "만"]
 
 /** 양쪽 덩어리 끝의 같은 문장부호(, .)·조사는 떼어 밑줄 밖으로 */
-function splitJosa(a: string, b: string): { a: string; b: string; suf: string } {
+function splitJosa(a: string, b: string): { a: string; b: string; sufA: string; sufB: string } {
   let ta = a.trimEnd(), tb = b.trimEnd()
-  let tail = a.slice(ta.length)
+  let sufA = a.slice(ta.length), sufB = b.slice(tb.length)
   const p = ta.match(/[,.]+$/)?.[0]
   if (p && tb.endsWith(p) && ta.length > p.length && tb.length > p.length) {
-    ta = ta.slice(0, -p.length); tb = tb.slice(0, -p.length); tail = p + tail
+    ta = ta.slice(0, -p.length); tb = tb.slice(0, -p.length)
+    sufA = p + sufA; sufB = p + sufB
   }
   for (const j of JOSA) {
     if (ta.length <= j.length || tb.length <= j.length || !ta.endsWith(j) || !tb.endsWith(j)) continue
     const ca = ta[ta.length - j.length - 1], cb = tb[tb.length - j.length - 1]
     if (/[\d\s]/.test(ca) || /[\d\s]/.test(cb)) continue
-    return { a: ta.slice(0, -j.length), b: tb.slice(0, -j.length), suf: j + tail }
+    return { a: ta.slice(0, -j.length), b: tb.slice(0, -j.length), sufA: j + sufA, sufB: j + sufB }
   }
-  return { a: ta, b: tb, suf: tail }
+  return { a: ta, b: tb, sufA, sufB }
 }
 
 function pushSeg(segs: Seg[], text: string, u: boolean) {
@@ -158,7 +159,7 @@ export function diffInline(oldText: string, newText: string): InlineDiff {
     if (op.kind === "eq") { pushSeg(oldSegs, a, false); pushSeg(newSegs, b, false); continue }
     const t = splitJosa(a, b)
     pushSeg(oldSegs, t.a, true); pushSeg(newSegs, t.b, true)
-    pushSeg(oldSegs, t.suf, false); pushSeg(newSegs, t.suf, false)
+    pushSeg(oldSegs, t.sufA, false); pushSeg(newSegs, t.sufB, false)
   }
   return { old: liftSpaces(oldSegs), new: liftSpaces(newSegs) }
 }

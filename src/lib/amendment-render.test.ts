@@ -74,6 +74,16 @@ describe("diffInline — 법제처 밑줄 단위", () => {
     expect(u("수면이 보장되도록 노력하여야 한다.", "수면이 보장되도록 한다."))
       .toEqual(["수면이 ‹보장되도록 노력하여야› 한다.", "수면이 ‹보장되도록› 한다."])
   })
+  it("양쪽 끝 공백이 달라도 원문과 개정안 문자열을 그대로 보존한다", () => {
+    const a = "시장은 특별자치도지사 (이하 같다)에게 보고한다."
+    const b = "시장은 특별자치도지사 또는 군수(이하 같다)에게 보고한다."
+    const fwd = diffInline(a, b)
+    expect(fwd.old.map(s => s.text).join("")).toBe(a)
+    expect(fwd.new.map(s => s.text).join("")).toBe(b)
+    const rev = diffInline(b, a)
+    expect(rev.old.map(s => s.text).join("")).toBe(b)
+    expect(rev.new.map(s => s.text).join("")).toBe(a)
+  })
 })
 
 describe("renderArticle", () => {
