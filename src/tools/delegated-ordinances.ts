@@ -11,6 +11,7 @@ import { toArray } from "../lib/xml-parser.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
 import { rethrowIfFatal } from "../lib/fatal-errors.js"
+import { invalidJoResponse, parseJoFilter } from "../lib/jo-filter.js"
 import { formatItems, parseLinkageXML } from "./law-linkage.js"
 import type { ToolResponse } from "../lib/types.js"
 
@@ -27,6 +28,8 @@ const DELEGATION_RE = /조례로\s*(?:정|定)/
 
 export async function getDelegatedOrdinances(apiClient: LawApiClient, input: GetDelegatedOrdinancesInput): Promise<ToolResponse> {
   try {
+    const want = input.jo ? parseJoFilter(input.jo) : undefined
+    if (input.jo && !want) return invalidJoResponse(input.jo)
     let lawId = input.lawId
     let name = input.lawName ?? ""
     if (!lawId) {
@@ -38,12 +41,11 @@ export async function getDelegatedOrdinances(apiClient: LawApiClient, input: Get
     }
     const json = JSON.parse(await apiClient.getLawText({ lawId, apiKey: input.apiKey }))
     name = String(json?.법령?.기본정보?.법령명_한글 ?? name)
-    const want = input.jo?.replace(/\s+/g, "").match(/^(?:제)?(\d+)(?:조)?(?:의(\d+))?$/)
     const delegations: string[] = []
     for (const u of toArray<any>(json?.법령?.조문?.조문단위)) {
       if (u?.조문여부 !== "조문") continue
       const no = Number(u.조문번호), br = Number(u.조문가지번호 || 0) || 0
-      if (want && (no !== Number(want[1]) || br !== (want[2] ? Number(want[2]) : 0))) continue
+      if (want && (no !== want.no || br !== want.branch)) continue
       const parts = [String(u.조문내용 ?? ""), ...toArray<any>(u.항).flatMap(h => [String(h?.항내용 ?? ""), ...toArray<any>(h?.호).map(ho => String(ho?.호내용 ?? ""))])]
       const hits = parts.map(p => cleanHtml(p).replace(/\s+/g, " ").trim()).filter(p => DELEGATION_RE.test(p))
       if (!hits.length) continue
@@ -59,7 +61,7 @@ export async function getDelegatedOrdinances(apiClient: LawApiClient, input: Get
       const total = rows.length
       const key = (s: string) => s.replace(/\s+/g, "")
       if (input.region) rows = rows.filter(r => Object.values(r).some(v => key(v).includes(key(input.region!))))
-      if (want) rows = rows.filter(r => Object.values(r).some(v => new RegExp(`제\\s*${Number(want[1])}\\s*조${want[2] ? `의\\s*${Number(want[2])}` : "(?!의)"}`).test(v)))
+      if (want) rows = rows.filter(r => Object.values(r).some(v => new RegExp(`제\\s*${want.no}\\s*조${want.branch ? `의\\s*${want.branch}` : "(?!의)"}`).test(v)))
       out.push("", `▶ 연결된 조례 조문 ${rows.length}건${input.region ? ` (${input.region})` : ""}${total >= 100 ? " · 연계 목록 첫 100건 안에서" : ""}`)
       out.push(rows.length ? formatItems(rows.slice(0, 50)) : "연결된 조례 조문을 찾지 못했습니다 (연계 정보가 없는 지자체일 수 있다).")
     } catch (error) {

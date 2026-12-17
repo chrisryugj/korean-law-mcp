@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { pickHangHo, splitJo } from "./applicable-law.js"
+import { pickHangHo } from "./applicable-law.js"
+import { splitJo } from "../lib/jo-filter.js"
 
 describe("applicable_law 항·호 자르기", () => {
   it("jo 의 항·호를 가르고, 그 항(호)만 조 머리와 함께 낸다", () => {

@@ -29,4 +29,15 @@ describe("compare_old_new 조 라벨", () => {
     const none = (await compareOldNew(client, { mst: "1", jo: "제5조" })).content[0].text
     expect(none).toContain("바뀐 조: 제2조, 제137조의2")
   })
+  it("jo 에 항 꼬리가 붙어도 그 조만 거르고, 조로 못 읽는 jo 는 조회 전에 오류로 낸다", async () => {
+    const t = (await compareOldNew(client, { mst: "1", jo: "제137조의2 제1항" })).content[0].text
+    expect(t).toContain("제137조의2")
+    expect(t).not.toMatch(/---\n제2조\n---/)
+    let calls = 0
+    const counting = { compareOldNew: async () => { calls++; return xml } } as unknown as LawApiClient
+    const bad = await compareOldNew(counting, { mst: "1", jo: "정의" })
+    expect(bad.isError).toBe(true)
+    expect(bad.content[0].text).toContain("[INVALID_INPUT] jo '정의'")
+    expect(calls).toBe(0)
+  })
 })

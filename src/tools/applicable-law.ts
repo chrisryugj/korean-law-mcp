@@ -27,6 +27,7 @@ import { buildJO, formatJO } from "../lib/law-parser.js"
 import { CIRCLED_DIGITS, cleanHtml, formatArticleUnit } from "../lib/article-parser.js"
 import { toArray } from "../lib/xml-parser.js"
 import { rethrowIfFatal } from "../lib/fatal-errors.js"
+import { splitJo } from "../lib/jo-filter.js"
 import type { ToolResponse } from "../lib/types.js"
 
 export const ApplicableLawSchema = z.object({
@@ -60,14 +61,6 @@ const fmtYmd = formatDateDot
 
 /** eflaw JSON에서 조문 본문 추출 (항·호 평탄화). joCode 지정 시 조문번호·가지번호 일치 검증 */
 const CIRCLED = CIRCLED_DIGITS
-
-/** "제44조제1항제2호" → 조 부분과 항·호 번호 */
-export function splitJo(jo: string): { article: string; hang?: number; ho?: number } {
-  // 띄어 쓴 "1항"·"2호"는 공백을 지우기 전에 "제"를 붙인다. 그냥 지우면 "제10조의2 1항"이 "제10조의21항"이 되어 항을 못 읽는다
-  const m = jo.replace(/\s+/g, " ").replace(/ (\d+) ?([항호])/g, "제$1$2").replace(/ /g, "")
-    .match(/^(제?\d+조(?:의\d+)?)(?:제(\d+)항)?(?:제(\d+)호)?$/)
-  return m ? { article: m[1], hang: m[2] ? Number(m[2]) : undefined, ho: m[3] ? Number(m[3]) : undefined } : { article: jo }
-}
 
 /** 조 본문에서 항·호만. 조 머리 줄과 고른 항(그 항 안에서 고른 호) */
 export function pickHangHo(unit: any, hang?: number, ho?: number): string | undefined {

@@ -59,4 +59,11 @@ describe("get_three_tier: 조 고르기 (jo)", () => {
     const none = (await getThreeTier(client, { mst: "seven", knd: "1", jo: "제99조" })).content[0].text
     expect(none).toContain("3단비교가 있는 조: 제1조")
   })
+  it("jo 에 항 꼬리가 붙어도 그 조만 준다", async () => {
+    const client = { getThreeTier: async () => seven } as unknown as LawApiClient
+    const r = await getThreeTier(client, { mst: "seven-tail", knd: "1", jo: "제7조 제1항" })
+    expect(r.isError).toBeFalsy()
+    expect(r.content[0].text).toContain("본문7")
+    expect(r.content[0].text).not.toContain("본문1\n")
+  })
 })

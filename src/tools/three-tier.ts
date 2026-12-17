@@ -11,6 +11,7 @@ import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
 import { lawCache } from "../lib/cache.js"
 import { findLaws, resolvedLawMatches } from "../lib/law-search.js"
+import { parseJoFilter } from "../lib/jo-filter.js"
 
 export const GetThreeTierSchema = z.object({
   mst: z.string().optional().describe("법령일련번호"),
@@ -25,8 +26,8 @@ export const GetThreeTierSchema = z.object({
 
 /** "제9조의2"·"9의2"·"9" → [9, 2] */
 function joKey(jo: string): [number, number] | undefined {
-  const m = jo.replace(/\s+/g, "").match(/^(?:제)?(\d+)(?:조)?(?:의(\d+))?$/)
-  return m ? [parseInt(m[1], 10), m[2] ? parseInt(m[2], 10) : 0] : undefined
+  const k = parseJoFilter(jo)   // "제9조의2 제1항"처럼 항 꼬리가 붙어도 조로 읽는다
+  return k ? [k.no, k.branch] : undefined
 }
 
 export type GetThreeTierInput = z.infer<typeof GetThreeTierSchema>

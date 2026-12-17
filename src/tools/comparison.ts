@@ -10,6 +10,7 @@ import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
 import { cleanHtml } from "../lib/article-parser.js"
 import { findLaws, resolvedLawMatches } from "../lib/law-search.js"
+import { invalidJoResponse, parseJoFilter } from "../lib/jo-filter.js"
 
 /** 조문 머리 "제43조(…)"·"제43조의2". 본문 속 "제43조에 따라" 같은 인용이 아니라 줄 맨 앞만 */
 const ARTICLE_HEAD = /^제\s*(\d+)\s*조(?:\s*의\s*(\d+))?/
@@ -33,6 +34,8 @@ export async function compareOldNew(
   input: CompareOldNewInput
 ): Promise<{ content: Array<{ type: string, text: string }>, isError?: boolean }> {
   try {
+    const wantJo = input.jo ? parseJoFilter(input.jo) : undefined
+    if (input.jo && !wantJo) return invalidJoResponse(input.jo)
     let { mst, lawId } = input
     if (!mst && !lawId) {
       const hits = await findLaws(apiClient, input.lawName!, input.apiKey, 3)
@@ -41,7 +44,6 @@ export async function compareOldNew(
       lawId = hit.lawId
       mst = lawId ? undefined : hit.mst
     }
-    const wantJo = input.jo?.replace(/\s+/g, "").match(/^(?:제)?(\d+)(?:조)?(?:의(\d+))?$/)
     const xmlText = await apiClient.compareOldNew({
       mst,
       lawId,
@@ -111,7 +113,7 @@ export async function compareOldNew(
       }
       groups[groups.length - 1].rows.push([oldContent, newContent])
     }
-    const picked = wantJo ? groups.filter(g => g.key === `${parseInt(wantJo[1], 10)}-${wantJo[2] ? parseInt(wantJo[2], 10) : 0}`) : groups
+    const picked = wantJo ? groups.filter(g => g.key === `${wantJo.no}-${wantJo.branch}`) : groups
     if (wantJo && !picked.length) {
       return { content: [{ type: "text", text: resultText + `[NOT_FOUND] 이 개정에서 ${input.jo} 는 바뀌지 않았습니다. 바뀐 조: ${groups.map(g => g.label).join(", ")}` }] }
     }

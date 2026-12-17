@@ -12,6 +12,7 @@ import { cleanHtml } from "../lib/article-parser.js"
 import { toArray } from "../lib/xml-parser.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
+import { invalidJoResponse, parseJoFilter } from "../lib/jo-filter.js"
 import type { ToolResponse } from "../lib/types.js"
 
 export const GetUpcomingChangesSchema = z.object({
@@ -48,6 +49,8 @@ function articleLines(lawJson: any): Map<string, { label: string; lines: string[
 
 export async function getUpcomingChanges(apiClient: LawApiClient, input: GetUpcomingChangesInput): Promise<ToolResponse> {
   try {
+    const want = input.jo ? parseJoFilter(input.jo) : undefined
+    if (input.jo && !want) return invalidJoResponse(input.jo)
     let { lawId } = input
     let name = input.lawName ?? ""
     if (!lawId) {
@@ -71,8 +74,7 @@ export async function getUpcomingChanges(apiClient: LawApiClient, input: GetUpco
     for (const u of upcoming) out.push(`- 시행 ${u.effDates.map(fmt).join(", ")} · ${u.revisionType || "개정"} (공포 ${fmt(u.promDate)}${u.promNo ? ` 제${u.promNo}호` : ""}, MST ${u.mst})`)
     const next = JSON.parse(await apiClient.getLawText({ mst: owner.mst, efYd: target, apiKey: input.apiKey }))
     const before = articleLines(current), after = articleLines(next)
-    const want = input.jo?.replace(/\s+/g, "").match(/^(?:제)?(\d+)(?:조)?(?:의(\d+))?$/)
-    const wantKey = want ? `${Number(want[1])}${want[2] ? `의${Number(want[2])}` : ""}` : undefined
+    const wantKey = want ? `${want.no}${want.branch ? `의${want.branch}` : ""}` : undefined
     const keys = [...new Set([...before.keys(), ...after.keys()])].filter(k => !wantKey || k === wantKey)
       .sort((a, b) => parseFloat(a.replace("의", ".")) - parseFloat(b.replace("의", ".")))
     const changes: string[] = []

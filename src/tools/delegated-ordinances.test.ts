@@ -21,4 +21,20 @@ describe("get_delegated_ordinances", () => {
     expect(t).toContain("광진구 주차장")
     expect(t).not.toContain("부산광역시")
   })
+
+  it("jo 에 항 꼬리가 붙어도 그 조만 거르고, 조로 못 읽는 jo 는 조회 전에 오류로 낸다", async () => {
+    const client = {
+      getLawText: vi.fn(async () => law),
+      fetchApi: vi.fn(async () => lnk),
+    } as unknown as LawApiClient & { getLawText: ReturnType<typeof vi.fn> }
+    const t = (await getDelegatedOrdinances(client, { lawId: "001234", jo: "제19조 제1항" })).content[0].text
+    expect(t).toContain("조례로 정하도록 위임한 조 0개 (제19조 제1항)")
+    expect(t).not.toContain("⑥ 사용료")
+    expect(t).toContain("연결된 조례 조문 0건")
+
+    const bad = await getDelegatedOrdinances(client, { lawId: "001234", jo: "부설주차장" })
+    expect(bad.isError).toBe(true)
+    expect(bad.content[0].text).toContain("[INVALID_INPUT] jo '부설주차장'")
+    expect(client.getLawText).toHaveBeenCalledTimes(1)
+  })
 })

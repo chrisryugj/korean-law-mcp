@@ -26,4 +26,26 @@ describe("get_upcoming_changes", () => {
     expect(t).toContain("제137조의2(새 조) 신설")
     expect(t).not.toContain("제5조(신호)")
   })
+
+  it("jo 에 항 꼬리가 붙어도 그 조만 거르고, 조로 못 읽는 jo 는 조회 전에 오류로 낸다", async () => {
+    lawCache.clear()
+    const client = {
+      searchLaw: vi.fn(async (_q: string, _k: unknown, _d: unknown, target?: string) => target === "eflaw"
+        ? `<LawSearch><law><법령명한글>도로교통법</법령명한글><법령ID>001638</법령ID><법령일련번호>999</법령일련번호><시행일자>20261203</시행일자><공포일자>20260601</공포일자><현행연혁코드>시행예정</현행연혁코드><제개정구분명>일부개정</제개정구분명></law></LawSearch>`
+        : `<LawSearch><totalCnt>1</totalCnt><law><법령명한글>도로교통법</법령명한글><법령ID>001638</법령ID><법령일련번호>900</법령일련번호></law></LawSearch>`),
+      getLawText: vi.fn(async (p: { mst?: string }) => p.mst === "999"
+        ? law("20261203", ["1. 도로", "23. 운전 (개정 문구)"], true)
+        : law("20260101", ["1. 도로", "23. 운전"])),
+    } as unknown as LawApiClient & { getLawText: ReturnType<typeof vi.fn> }
+    const t = (await getUpcomingChanges(client, { lawName: "도로교통법", jo: "제2조 제1항" })).content[0].text
+    expect(t).toContain("(제2조만)")
+    expect(t).toContain("+ 23. 운전 (개정 문구)")
+    expect(t).not.toContain("제137조의2")
+
+    client.getLawText.mockClear()
+    const bad = await getUpcomingChanges(client, { lawName: "도로교통법", jo: "정의" })
+    expect(bad.isError).toBe(true)
+    expect(bad.content[0].text).toContain("[INVALID_INPUT] jo '정의'")
+    expect(client.getLawText).not.toHaveBeenCalled()
+  })
 })

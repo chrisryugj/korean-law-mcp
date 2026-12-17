@@ -9,6 +9,7 @@ import { CIRCLED_DIGITS, cleanHtml } from "../lib/article-parser.js"
 import { toArray, parseSearchXML, extractTag } from "../lib/xml-parser.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
+import { invalidJoResponse, parseJoFilter } from "../lib/jo-filter.js"
 import { extractOrdinanceCites } from "../lib/ordinance-cite-check.js"
 import { extractBasisLaws, fetchLawStatus, findPurposeArticle } from "./ordinance-radar.js"
 import type { ToolResponse } from "../lib/types.js"
@@ -34,6 +35,8 @@ function lawArticle(lawJson: any, jo: number, branch: number, hang?: number): st
 
 export async function compareOrdinanceWithLaw(apiClient: LawApiClient, input: CompareOrdinanceWithLawInput): Promise<ToolResponse> {
   try {
+    const want = input.jo ? parseJoFilter(input.jo) : undefined
+    if (input.jo && !want) return invalidJoResponse(input.jo)
     let seq = input.ordinSeq
     if (!seq) {
       const xml = await apiClient.searchOrdinance({ query: input.query!.replace(/\s+/g, " ").trim(), display: 10, apiKey: input.apiKey })
@@ -48,8 +51,7 @@ export async function compareOrdinanceWithLaw(apiClient: LawApiClient, input: Co
     const articles = toArray<any>(svc.조문?.조) as Array<Record<string, unknown>>
     const parents = extractBasisLaws(findPurposeArticle(articles), ordName)
     const baseLaw = parents.find(n => /(법|법률)$/.test(n))
-    const want = input.jo?.replace(/\s+/g, "").match(/^(?:제)?(\d+)(?:조)?(?:의(\d+))?$/)
-    const wantLabel = want ? `제${Number(want[1])}조${want[2] ? `의${Number(want[2])}` : ""}` : undefined
+    const wantLabel = want ? `제${want.no}조${want.branch ? `의${want.branch}` : ""}` : undefined
     const cites = extractOrdinanceCites(articles, baseLaw, "").filter(c => parents.includes(c.lawName) && (!wantLabel || c.ordArticle === wantLabel))
     if (!cites.length) {
       return { content: [{ type: "text", text: `${ordName}: ${wantLabel ?? "조례 조문"}에서 근거법(${parents.join(", ") || "제1조에 없음"}) 조 인용을 찾지 못했습니다. 조례 본문은 get_ordinance 로 보세요.` }] }
