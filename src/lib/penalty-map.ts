@@ -4,7 +4,7 @@
  * 벌칙 조문은 "제14조, 제39조, …, 제48조, … 를 위반한 자"처럼 의무 조문을 나열하고, 금액은 시행령 별표가
  * "사. 법 제48조제2항에 따른 임금명세서 교부의무를 위반한 경우" 행과 그 아래 하위 행에 적는다.
  */
-import { cleanHtml } from "./article-parser.js"
+import { CIRCLED_DIGITS, cleanHtml } from "./article-parser.js"
 
 /** "48" · "제48조" · "48의2" · "제48조의2" · "004802" → "48" / "48의2". 못 읽으면 undefined */
 export function parseArticleNo(raw: string | undefined): string | undefined {
@@ -38,7 +38,7 @@ export function articleRefs(text: string): Set<string> {
   return out
 }
 
-const HANG_RE = /^[①-⑳㉑-㉟]/
+const HANG_RE = new RegExp(`^[${CIRCLED_DIGITS}]`)
 const HO_RE = /^\d+\.\s/
 
 /**
@@ -68,7 +68,7 @@ export function dutyIndex(articleLabel: string, body: string): Map<string, strin
     const t = raw.trim()
     if (!t) continue
     const hm = t.match(HANG_RE)
-    if (hm) hang = `제${"①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳".indexOf(hm[0]) + 1}항`
+    if (hm) hang = `제${CIRCLED_DIGITS.indexOf(hm[0]) + 1}항`
     if (!/위반/.test(t)) continue
     const ho = t.match(/^(\d+)\.\s/)
     const where = `${articleLabel}${hang}${ho ? `제${ho[1]}호` : ""}`
