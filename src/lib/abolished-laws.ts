@@ -201,7 +201,8 @@ export async function detectAbolishedAdminRule(
         break
       }
     }
-  } catch {
+  } catch (error) {
+    rethrowIfFatal(error)
     return null
   }
   lawCache.set(cacheKey, result || "", 60 * 60 * 1000)
@@ -235,7 +236,10 @@ async function buildAbolishedAdminRuleNote(
       lines.push("", "폐지사유(제개정이유):", ...reason.split("\n").map((l) => `   ${l}`))
       successors = extractSuccessorNames(reason, history.map((h) => h.name))
     }
-  } catch { /* 보조 정보 — 무시 */ }
+  } catch (error) {
+    rethrowIfFatal(error)
+    /* 보조 정보 — 무시 */
+  }
 
   lines.push("")
   if (successors.length > 0) {
