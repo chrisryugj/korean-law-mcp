@@ -184,25 +184,28 @@ export async function fetchWithRetry(
         signal,
       })
 
+      // law.go.kr JS 안티봇 페이지(클라우드 IP에서 location.assign 리다이렉트) 우회.
+      // 로컬/등록 IP에서는 no-op. Fly 등 클라우드 배포에서 UA/Referer로 안 뚫릴 때의 방어층.
+      // 아래 재시도 판정보다 먼저 한다: 원본(200 챌린지 페이지)으로 판정하면 우회 홉이 받은 503·404 를
+      // 재시도 없이 그대로 돌려준다.
+      if (response.ok && isLawGoKrHost(url)) {
+        try {
+          const bypassed = await runWithRequestContext({ signal }, () => followLawAntibot(response, url, headers, attemptTimeout))
+          if (bypassed) response = bypassed
+        } catch (error) {
+          // Cancellation and budget exhaustion must stop the request rather
+          // than silently falling through to more work.
+          // 본문 정지도 원본으로 진행하지 않는다: 같은 본문이라 판정 프로브에서 다시 20초를 멈춘다
+          if (error instanceof ExecutionLimitError || error instanceof UpstreamBodyStallError || signal?.aborted) {
+            void response.body?.cancel().catch(() => {})
+            throw error
+          }
+          // 우회 실패 시 원본 응답으로 진행
+        }
+      }
+
       // Success or non-retryable error
       if (response.ok || !retryOn.includes(response.status)) {
-        // law.go.kr JS 안티봇 페이지(클라우드 IP에서 location.assign 리다이렉트) 우회.
-        // 로컬/등록 IP에서는 no-op. Fly 등 클라우드 배포에서 UA/Referer로 안 뚫릴 때의 방어층.
-        if (response.ok && isLawGoKrHost(url)) {
-          try {
-            const bypassed = await runWithRequestContext({ signal }, () => followLawAntibot(response, url, headers, attemptTimeout))
-            if (bypassed) response = bypassed
-          } catch (error) {
-            // Cancellation and budget exhaustion must stop the request rather
-            // than silently falling through to more work.
-            // 본문 정지도 원본으로 진행하지 않는다: 같은 본문이라 판정 프로브에서 다시 20초를 멈춘다
-            if (error instanceof ExecutionLimitError || error instanceof UpstreamBodyStallError || signal?.aborted) {
-              void response.body?.cancel().catch(() => {})
-              throw error
-            }
-            // 우회 실패 시 원본 응답으로 진행
-          }
-        }
         // 200인데 빈 본문/HTML이면 그대로 흘려보내지 않는다 — 파서가 "missing root element"로
         // 터지기 때문이다. 검색 계열에선 점검·과부하로 보고 재시도하고, 단건 조회에선
         // 아래 `singleRecordLookup` 분기가 확인 1회 뒤 미스로 확정한다.
