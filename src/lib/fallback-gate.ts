@@ -64,8 +64,9 @@ export function createFallbackGate(opts: FallbackGateOptions): FallbackGate {
   return {
     take(client, n, now = Date.now()) {
       const today = usage(client, now)
-      if (perDay > 0 && today && today.count + n > perDay && !isShared(client)) {
-        return { ok: false, scope: "client-daily", retryAfterSec: Math.max(1, Math.ceil((today.resetAt - now) / 1000)) }
+      if (perDay > 0 && (today?.count ?? 0) + n > perDay && !isShared(client)) {
+        const resetAt = today?.resetAt ?? now + 86_400_000
+        return { ok: false, scope: "client-daily", retryAfterSec: Math.max(1, Math.ceil((resetAt - now) / 1000)) }
       }
       const mine = perClient.take(client, n, now)
       if (!mine.ok) return { ok: false, scope: "client", retryAfterSec: mine.retryAfterSec }

@@ -69,6 +69,23 @@ describe("클라이언트별 24시간 몫", () => {
     expect(g.take("a", 1, T0 + 60_000).ok).toBe(true)
     expect(g.take("a", 1, T0 + 120_000)).toMatchObject({ ok: false, scope: "client-daily" })
   })
+
+  it("rejects a fresh or post-reset batch exceeding perClientDaily without draining shared quotas", () => {
+    const g = gate({ perClientRpm: 0, rpm: 100, burst: 100, dailyCap: 100, perClientDaily: 5 })
+    expect(g.take("burst-client", 10, T0)).toEqual({
+      ok: false,
+      scope: "client-daily",
+      retryAfterSec: 86_400,
+    })
+    expect(g.top(5, T0)).toEqual([])
+    expect(g.take("burst-client", 5, T0).ok).toBe(true)
+    // After the 24h window expires, another oversized batch must still be rejected.
+    expect(g.take("burst-client", 6, T0 + 86_400_000)).toEqual({
+      ok: false,
+      scope: "client-daily",
+      retryAfterSec: 86_400,
+    })
+  })
 })
 
 describe("fallbackDeniedMessage", () => {
