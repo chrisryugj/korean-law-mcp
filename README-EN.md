@@ -363,10 +363,11 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.51**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.52**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.52 | Precedent status checks (`cite_check`) no longer follow a neighboring precedent when the case number is missing its last digit. They stop at `[NOT_FOUND]` and list each prefix candidate only as a call to run again. Citation checks leave a lookup unconfirmed when the response page number differs from the requested page | "2013다6138": followed neighbor 2013다61381 → **`[NOT_FOUND]` plus re-query calls** |
 | 4.15.51 | Constitutional Court case numbers such as 97헌바26 are now looked up in the Constitutional Court decision database by precedent text lookup and precedent status checks. Those lookups ask in case-number order, and when not every candidate could be checked they answer `[UNCONFIRMED]` instead of saying the decision does not exist | 8 real Constitutional Court decisions: precedent text lookup 0 → **8** |
 | 4.15.50 | Citations with Dangun-calendar years and old case codes ("대법원 4287민상77 판결") and two-digit-year case numbers ("96누4671") are now read by citation checks and search correction. Case number searches check later pages when prefix-only matches fill the first page | Exact match on page 2: 0 hits → **1 hit** |
 | 4.15.49 | An article with a branch number followed by a clause ("제3조의2제1항") now resolves to 제3조의2. Case years are judged in Korean time, and long responses are no longer cut at a decimal point | "제3조의2제1항": looked up 제3조 → **looks up 제3조의2** |
