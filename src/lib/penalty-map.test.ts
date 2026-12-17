@@ -44,6 +44,22 @@ describe("의무 조문 → 벌칙 조문", () => {
     expect(idx.get("76의2")).toEqual(["제116조제1항제1호"])
     expect(idx.has("13")).toBe(false)
   })
+
+  it("maps circled paragraph numbers above 20 (㉑-㊿) accurately instead of emitting 제0항", () => {
+    const body = [
+      "㉑ 다음 각 호를 위반한 자에게는 과태료를 부과한다.",
+      "1. 제48조를 위반한 자",
+      "㊿ 다음 각 호를 위반한 자에게는 과태료를 부과한다.",
+      "2. 제49조를 위반한 자",
+    ].join("\n")
+    const idx = dutyIndex("제116조", body)
+    expect(idx.get("48")).toEqual(["제116조제21항제1호"])
+    expect(idx.get("49")).toEqual(["제116조제50항제2호"])
+    expect(filterPenaltyBody(body, "49")).toBe([
+      "㊿ 다음 각 호를 위반한 자에게는 과태료를 부과한다.",
+      "2. 제49조를 위반한 자",
+    ].join("\n"))
+  })
 })
 
 // 근로기준법 시행령 별표 7(HTML 표, 둘째 머리 행이 td)과 도로교통법 시행령 별표 6(GFM 표) 발췌
