@@ -9,7 +9,7 @@ const precRow = (id: number, no: string) =>
   `<법원명>대법원</법원명><선고일자>19800909</선고일자></prec>`
 
 /** 이슈 재현과 같은 모의 응답: display·page 를 지키고, emptyFrom 쪽부터는 빈 응답 */
-function prefixApi(nums: string[], opts: { emptyFrom?: number; total?: number; detc?: boolean } = {}) {
+function prefixApi(nums: string[], opts: { emptyFrom?: number; total?: number; detc?: boolean; reportedPage?: (page: number) => number } = {}) {
   const asked: Array<Record<string, string>> = []
   const fetchApi = async ({ extraParams: q }: { extraParams: Record<string, string> }) => {
     asked.push(q)
@@ -19,9 +19,9 @@ function prefixApi(nums: string[], opts: { emptyFrom?: number; total?: number; d
     if (opts.detc) {
       const rows = slice.map((s, i) => `<Detc><헌재결정례일련번호>${start + i + 1}</헌재결정례일련번호>` +
         `<사건명>x</사건명><사건번호>${s}</사건번호><종국일자>20000101</종국일자></Detc>`)
-      return `<DetcSearch><totalCnt>${total}</totalCnt><page>${page}</page>${rows.join("")}</DetcSearch>`
+      return `<DetcSearch><totalCnt>${total}</totalCnt><page>${opts.reportedPage?.(page) ?? page}</page>${rows.join("")}</DetcSearch>`
     }
-    return `<PrecSearch><totalCnt>${total}</totalCnt><page>${page}</page>` +
+    return `<PrecSearch><totalCnt>${total}</totalCnt><page>${opts.reportedPage?.(page) ?? page}</page>` +
       slice.map((s, i) => precRow(start + i + 1, s)).join("") + `</PrecSearch>`
   }
   return { api: { fetchApi } as unknown as LawApiClient, asked }
@@ -94,5 +94,26 @@ describe("scanConstitutionalCase: 헌재결정례는 사건번호순으로 받�
     ])
     expect(scan.stop).toBe("limit")
     expect(scan.checked).toBe(300)
+  })
+})
+
+describe("verifyCaseCitations: 응답 쪽 번호가 요청과 다르면 확정하지 않는다", () => {
+  // 1쪽에 2019헌바11, 2쪽에 2019헌바1이 오되 응답 쪽 번호가 둘 다 1인 합성 응답.
+  // 2쪽 응답이 실제로 어느 쪽인지 알 수 없어, 그 안의 정확 일치로 실존을 확정하면 안 된다.
+  const nums = [...Array.from({ length: 100 }, () => "2019헌바11"), "2019헌바1"]
+
+  it("쪽 번호가 깨진 응답에서는 unknown으로 남긴다", async () => {
+    const { api } = prefixApi(nums, { detc: true, reportedPage: () => 1 })
+    const r = await verifyCaseCitations(api, "헌재 2019헌바1 결정")
+    expect(r.ok).toBe(0)
+    expect(r.unknown).toBe(1)
+    expect(r.lines[0]).toContain("쪽 번호가 요청과 달라")
+  })
+
+  it("쪽 번호가 정상이면 종전대로 실존으로 본다", async () => {
+    const { api } = prefixApi(nums, { detc: true })
+    const r = await verifyCaseCitations(api, "헌재 2019헌바1 결정")
+    expect(r.ok).toBe(1)
+    expect(r.unknown).toBe(0)
   })
 })

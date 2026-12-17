@@ -53,20 +53,22 @@ describe("citeCheck — 판시사항 노출 (#95)", () => {
   })
 })
 
-// #150: nb=는 전방 일치라 "2013다6138" 입력에 "2013다61381"이 특정되고, includes 판정이
-// 그 차이를 삼켜 다른 판례의 생사가 입력 사건번호의 것으로 읽혔다. 부분 입력 관용(특정
-// 로직)은 기능으로 유지하되, 입력과 다른 판례가 특정된 사실을 경고로 병기한다.
-describe("citeCheck — 대상 특정이 입력과 다르면 경고 (#150)", () => {
-  it("전방 일치로 이웃 판례가 특정되면 경고 한 줄을 병기한다", async () => {
+// nb=는 전방 일치라 "2013다6138" 입력에 "2013다61381"이 돌아온다. 종전에는 경고 한 줄을
+// 붙이고 그 이웃 판례를 추적했지만(#150), 판정 자체가 다른 판례의 것이 되는 문제는
+// 경고로 해소되지 않는다. 정확 일치가 없으면 NOT_FOUND로 멈추고 후보만 안내한다.
+describe("citeCheck — 정확 일치가 없으면 이웃 판례를 추적하지 않는다", () => {
+  it("끝자리 빠진 입력은 NOT_FOUND로 멈추고 전방 일치 후보를 안내만 한다", async () => {
     const r = await citeCheck(stubClient(), { caseNumber: "2013다6138", display: 20, deepScan: false })
     const text = r.content[0].text
-    expect(text).toContain("입력 사건번호와 다른 판례가 특정됨")
-    expect(text).toContain("2013다6138 → 2013다61381")
+    expect(text).toContain("[NOT_FOUND]")
+    expect(text).toContain("전방 일치 후보가 있으나 입력과 다른 사건번호라 추적하지 않았습니다: 2013다61381")
+    expect(text).not.toContain("판정:")
   })
 
-  it("정확 일치 특정에는 경고를 붙이지 않는다", async () => {
+  it("정확 일치 특정은 종전대로 추적한다", async () => {
     const r = await citeCheck(stubClient(), { caseNumber: "2013다61381", display: 20, deepScan: false })
-    expect(r.content[0].text).not.toContain("다른 판례가 특정됨")
+    expect(r.content[0].text).toContain("판정:")
+    expect(r.content[0].text).not.toContain("[NOT_FOUND]")
   })
 })
 

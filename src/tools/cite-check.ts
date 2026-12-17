@@ -88,35 +88,33 @@ export async function citeCheck(
     citingP.catch(() => {})  // 대상이 없어 조기 반환하면 기다리지 않는다 — 미처리 거부로 새지 않게
 
     // 1단계: 대상 판례 특정 (nb= 검색). nb= 는 전방 일치라 정확 일치가 뒤쪽에 있을 수 있어
-    // 한도 안에서 쪽을 넘긴다 (#226). 못 찾으면 1쪽의 전방 일치 후보로 부분 입력을 받아 준다.
+    // 한도 안에서 쪽을 넘긴다 (#226). 정확 일치가 없으면 전방 일치 후보로 대신 특정하지
+    // 않는다 — 끝자리 하나 빠진 입력("2013다6138")에 이웃 판례("2013다61381")의 생사
+    // 판정을 내면, 경고 한 줄이 붙어도 판정 자체는 다른 판례의 것이 된다.
     const scan = await scanPrecedentCase(apiClient, caseNo, i => fieldHasExactCase(i.사건번호 || "", caseNo), input.apiKey)
     const scanGap = incompleteScanNote(scan, "판례 검색")
-    // 동일 사건번호 정확 매칭 우선, 대법원 우선
-    const exact = scan.hits
-    const pool = exact.length > 0 ? exact : scan.firstItems.filter(i =>
-      extractCaseNumbers((i.사건번호 || "").replace(/\s/g, "")).some(c => c.startsWith(caseNo)))
-    const target = pool.find(i => /대법원/.test(i.법원명 || "")) || pool[0]
+    // 동일 사건번호 정확 매칭만, 그중 대법원 우선
+    const target = scan.hits.find(i => /대법원/.test(i.법원명 || "")) || scan.hits[0]
 
     if (!target) {
       if (scanGap) {
         return unconfirmedCaseResponse(`사건번호 '${caseNo}' 판례`, scanGap,
           `잠시 뒤 다시 조회하거나 search_decisions(domain="precedent", options={caseNumber:"${caseNo}"}, display=100, page=N) 로 쪽을 넘겨 확인하세요.`)
       }
+      const near = scan.firstItems
+        .flatMap(i => extractCaseNumbers((i.사건번호 || "").replace(/\s/g, "")))
+        .filter(c => c !== caseNo && c.startsWith(caseNo))
       return notFoundResponse(`사건번호 '${caseNo}' 판례를 법제처 DB에서 찾을 수 없습니다.`, [
         "법제처 수록 판례는 대법원 중심입니다. 하급심은 search_decisions(query=키워드)로 검색하세요.",
         "사건번호 오탈자 확인 (예: 다/두/도/누 구분)",
+        ...(near.length > 0
+          ? [`전방 일치 후보가 있으나 입력과 다른 사건번호라 추적하지 않았습니다: ${[...new Set(near)].slice(0, 5).join(", ")} — 이 판례를 뜻했다면 그 번호로 다시 조회하세요.`]
+          : []),
       ])
     }
 
-    const resolvedCaseNo = fieldHasExactCase(target.사건번호 || "", caseNo)
-      ? caseNo
-      : extractCaseNumbers((target.사건번호 || "").replace(/\s/g, "")).find(c => c.startsWith(caseNo)) || caseNo
-    const resolvedCitingP = resolvedCaseNo === caseNo ? citingP : apiClient.fetchApi({
-      endpoint: "lawSearch.do",
-      target: "prec",
-      extraParams: { search: "2", query: resolvedCaseNo, display: "50" },
-      apiKey: input.apiKey,
-    })
+    const resolvedCaseNo = caseNo
+    const resolvedCitingP = citingP
 
     // 2~3단계 병렬: 대상 상세(참조판례) + 후속 인용 역추적(위에서 출발)
     const [targetDetail, citingXml] = await Promise.all([
@@ -191,14 +189,6 @@ export async function citeCheck(
     const lines: string[] = []
     lines.push(`═══ 판례 인용 추적 (Citator): ${caseNo} ═══`)
     lines.push(`대상: ${target.법원명 || ""} ${target.선고일자 || ""} 선고 ${target.사건번호 || caseNo} ${isEnBancItem(target) ? "전원합의체 " : ""}판결`)
-    // nb=는 전방 일치라 잘린 입력("2013다6138")에도 이웃 판례가 특정된다. 부분 입력 관용은
-    // 기능으로 유지하되, 입력과 다른 판례가 특정되면 그 사실을 병기한다 — 무경고면 다른
-    // 판례의 생사 판정이 입력 사건번호의 것으로 읽힌다 (#150).
-    if (!fieldHasExactCase(target.사건번호 || "", caseNo)) {
-      lines.push(`⚠ 입력 사건번호와 다른 판례가 특정됨: ${caseNo} → ${target.사건번호 || "(사건번호 없음)"} — 아래 판정은 특정된 판례 기준입니다.`)
-      // 후보를 다 보지 못해 정확 일치가 남았을 수 있으면 그 사실도 밝힌다 (#226)
-      if (scanGap) lines.push(`⚠ 정확히 같은 사건번호는 찾지 못했습니다: ${scanGap}.`)
-    }
     if (target.판례명) lines.push(`사건명: ${target.판례명}`)
     // 사건명만으로는 판결의 정체성을 알 수 없다 — 생사만 답하면 오소개로 이어진다(#95).
     const holding = extractHolding(targetDetail)

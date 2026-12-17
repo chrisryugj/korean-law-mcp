@@ -268,9 +268,11 @@ describe("verifyCaseCitations — 헌재 사건번호는 헌재결정례에서 �
   it("조회 상한까지 정확히 일치하지 않으면 미확인으로 남기고 한도를 밝힌다", async () => {
     let calls = 0
     const fake = {
-      fetchApi: async () => {
+      fetchApi: async (opts: { extraParams: { page: string } }) => {
         calls++
-        return detcXml("2019헌바11").replace("<totalCnt>1", "<totalCnt>200")
+        return detcXml("2019헌바11")
+          .replace("<totalCnt>1", "<totalCnt>200")
+          .replace("<page>1</page>", `<page>${opts.extraParams.page}</page>`)
       },
     } as unknown as LawApiClient
     const r = await verifyCaseCitations(fake, "2019헌바1")

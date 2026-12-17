@@ -14,6 +14,8 @@ import { parseConstitutionalXML, parsePrecedentXML, type ConstitutionalItem, typ
 export interface CasePage<T> {
   items: T[]
   totalCnt: number
+  /** 응답이 스스로 밝힌 쪽 번호. 요청한 쪽과 다르면 그 응답은 어느 쪽인지 믿을 수 없다 */
+  page?: number
 }
 
 export interface CaseScan<T> {
@@ -27,8 +29,9 @@ export interface CaseScan<T> {
   checked: number
   /** 조회한 쪽 수 */
   pages: number
-  /** found: 일치 발견, exhausted: 후보를 다 봄, limit: 쪽 한도, empty: 후보가 남았는데 응답이 빔 */
-  stop: "found" | "exhausted" | "limit" | "empty"
+  /** found: 일치 발견, exhausted: 후보를 다 봄, limit: 쪽 한도, empty: 후보가 남았는데 응답이 빔,
+   *  page-mismatch: 응답 쪽 번호가 요청과 달라 조회 완전성을 확인할 수 없음 */
+  stop: "found" | "exhausted" | "limit" | "empty" | "page-mismatch"
 }
 
 export async function scanCasePages<T>(
@@ -40,9 +43,15 @@ export async function scanCasePages<T>(
   let candidateCount = 0
   let checked = 0
   for (let page = 1; page <= maxPages; page++) {
-    const { items, totalCnt } = await fetchPage(page)
+    const { items, totalCnt, page: reportedPage } = await fetchPage(page)
     if (page === 1) firstItems = items
     candidateCount = Math.max(candidateCount, totalCnt)
+    // 응답 쪽 번호가 요청과 다르면(예: 2쪽을 물었는데 page=1) 그 응답이 실제로 어느
+    // 쪽인지, 빠진 쪽이 있는지 알 수 없다. 그 안에서 정확 일치를 찾았어도 조회가
+    // 완전했다는 근거가 되지 않으므로 확정하지 않고 미확인으로 남긴다.
+    if (reportedPage !== undefined && reportedPage !== page) {
+      return { firstItems, candidateCount, checked, hits: [], pages: page, stop: "page-mismatch" }
+    }
     checked += items.length
     const hits = items.filter(isMatch)
     const base = { firstItems, candidateCount, checked, pages: page }
@@ -63,6 +72,7 @@ export function incompleteScanNote(scan: CaseScan<unknown>, source: string): str
   const rest = `${kind} ${scan.candidateCount}건 중 ${scan.checked}건만 확인했습니다`
   if (scan.stop === "limit") return `${source} ${scan.pages}페이지 조회 한도에 도달해 ${rest}`
   if (scan.stop === "empty") return `${source} ${scan.pages}페이지 응답이 비어 ${rest}`
+  if (scan.stop === "page-mismatch") return `${source} ${scan.pages}페이지 응답의 쪽 번호가 요청과 달라 조회 완전성을 확인할 수 없어 ${rest}`
   return undefined
 }
 
