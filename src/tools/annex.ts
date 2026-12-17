@@ -230,6 +230,9 @@ export async function getAnnexes(
     }
     return formatAnnexList(scoped.list, lawType, input, normalizedLawName, scoped, mergeIssue, listTruncated, listReason, byArticle)
   } catch (error) {
+    // noteRungFailure 가 올린 예산 소진·취소를 여기서 isError 로 바꾸면, 이 도구를 부르는
+    // get_penalties 가 "부과기준 별표를 찾지 못했습니다"로 읽는다
+    rethrowIfFatal(error)
     return formatToolError(error, "get_annexes")
   }
 }

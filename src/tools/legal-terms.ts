@@ -3,6 +3,7 @@ import type { LawApiClient } from "../lib/api-client.js";
 import { truncateResponse } from "../lib/schemas.js";
 import { parseSearchXML, extractTag } from "../lib/xml-parser.js";
 import { formatToolError, noResultHint } from "../lib/errors.js";
+import { rethrowIfFatal } from "../lib/fatal-errors.js";
 
 // Legal terms search tool - Search for legal terminology definitions
 export const searchLegalTermsSchema = z.object({
@@ -78,6 +79,8 @@ export async function searchLegalTerms(
       }]
     };
   } catch (error) {
+    // explain_legal_term 이 이 도구를 부른다. 예산 소진·취소를 isError 로 바꾸면 "찾지 못했습니다"가 된다
+    rethrowIfFatal(error);
     return formatToolError(error, "search_legal_terms");
   }
 }

@@ -65,10 +65,8 @@ describe("별표 정본 조회: 중단 명령", () => {
   it("목록 병합의 예산 소진을 부분 성공으로 삼키지 않는다", async () => {
     const client = clientWithFailingCanonical()
     client.fetchApi = vi.fn(async () => { throw new ExecutionLimitError("budget depleted") })
-    const r = await getAnnexes(client, { lawName: "도로교통법 시행규칙" })
-    expect(r.isError).toBe(true)
-    expect(r.content[0].text).toContain("budget depleted")
-    expect(r.content[0].text).not.toContain("신설 별표 병합 확인 불가")
+    // 부분 성공("신설 별표 병합 확인 불가")으로 내지 않고 도구 밖까지 던진다
+    await expect(getAnnexes(client, { lawName: "도로교통법 시행규칙" })).rejects.toThrow("budget depleted")
   })
 
   it("추출 경로의 예산 소진도 인덱스 링크 다운로드로 이어지지 않는다", async () => {
@@ -77,9 +75,7 @@ describe("별표 정본 조회: 중단 명령", () => {
     const fetch = vi.fn(async () => new Response("fallback"))
     vi.stubGlobal("fetch", fetch)
     try {
-      const r = await getAnnexes(client, { lawName: "도로교통법 시행규칙", bylSeq: "000100" })
-      expect(r.isError).toBe(true)
-      expect(r.content[0].text).toContain("budget depleted")
+      await expect(getAnnexes(client, { lawName: "도로교통법 시행규칙", bylSeq: "000100" })).rejects.toThrow("budget depleted")
       expect(fetch).not.toHaveBeenCalled()
     } finally {
       vi.unstubAllGlobals()
@@ -96,10 +92,8 @@ describe("별표 정본 조회: 중단 명령", () => {
     const fetch = vi.fn(async () => new Response("fallback"))
     vi.stubGlobal("fetch", fetch)
     try {
-      const r = await runWithRequestContext({ signal: controller.signal }, () =>
-        getAnnexes(client, { lawName: "도로교통법 시행규칙", bylSeq: "000100" }))
-      expect(r.isError).toBe(true)
-      expect(r.content[0].text).toContain("caller stopped")
+      await expect(runWithRequestContext({ signal: controller.signal }, () =>
+        getAnnexes(client, { lawName: "도로교통법 시행규칙", bylSeq: "000100" }))).rejects.toThrow("caller stopped")
       expect(fetch).not.toHaveBeenCalled()
     } finally {
       vi.unstubAllGlobals()

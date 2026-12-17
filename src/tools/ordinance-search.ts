@@ -15,6 +15,7 @@ function lawNameOf(query: string): string {
 import { parseSearchXML, extractTag } from "../lib/xml-parser.js"
 import { dateSchema, truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
+import { rethrowIfFatal } from "../lib/fatal-errors.js"
 
 export const SearchOrdinanceSchema = z.object({
   query: z.string().describe("검색할 자치법규명 (예: '서울', '환경')"),
@@ -221,6 +222,8 @@ export async function searchOrdinance(
       }]
     }
   } catch (error) {
+    // search_law 0건 폴백이 이 도구를 부른다. 예산 소진·취소를 isError 로 바꾸면 폴백이 "0건"으로 읽는다
+    rethrowIfFatal(error)
     return formatToolError(error, "search_ordinance")
   }
 }

@@ -89,6 +89,8 @@ export async function searchAdminRule(
       }]
     }
   } catch (error) {
+    // search_law 0건 폴백이 이 도구를 부른다. 예산 소진·취소를 isError 로 바꾸면 폴백이 "0건"으로 읽는다
+    rethrowIfFatal(error)
     return formatToolError(error, "search_admin_rule")
   }
 }

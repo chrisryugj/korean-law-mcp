@@ -50,12 +50,9 @@ describe("get_annexes 사다리 — 장애와 부존재의 구분 (#150)", () =>
       fetchApi: async () => { throw new ExecutionLimitError("upstream budget exhausted") },
     } as unknown as LawApiClient
 
-    const r = await getAnnexes(client, { lawName: "도로교통법" } as never)
-    expect(r.isError).toBe(true)
-    const text = r.content[0].text
-    expect(text).toContain("upstream budget exhausted")
-    expect(text).not.toContain("법제처 DB에 없습니다")
-    expect(text).not.toContain("존재 여부를 확인할 수 없습니다")   // 장애 요약이 아니라 즉시 전파
+    // 장애 요약("존재 여부를 확인할 수 없습니다")·부존재 단정이 아니라 즉시 전파. 도구 밖까지 던진다:
+    // get_penalties 처럼 이 도구를 부르는 쪽이 isError 를 "별표 없음"으로 읽는다. MCP 표면 문구는 tool-registry 가 만든다
+    await expect(getAnnexes(client, { lawName: "도로교통법" } as never)).rejects.toThrow("upstream budget exhausted")
   })
 
   it("취소 신호가 선 뒤의 rung 실패는 삼키지 않고 전파한다 (rung 4 catch 포함)", async () => {
@@ -66,11 +63,7 @@ describe("get_annexes 사다리 — 장애와 부존재의 구분 (#150)", () =>
       fetchApi: async () => { throw new Error("cancelled upstream") },
     } as unknown as LawApiClient
 
-    const r = await requestContext.run({ signal: controller.signal }, () =>
-      getAnnexes(client, { lawName: "도로교통법" } as never))
-
-    expect(r.isError).toBe(true)
-    expect(r.content[0].text).toContain("cancelled upstream")
-    expect(r.content[0].text).not.toContain("법제처 DB에 없습니다")
+    await expect(requestContext.run({ signal: controller.signal }, () =>
+      getAnnexes(client, { lawName: "도로교통법" } as never))).rejects.toThrow("cancelled upstream")
   })
 })

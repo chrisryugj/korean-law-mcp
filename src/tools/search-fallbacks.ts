@@ -15,6 +15,7 @@ import { buildUpcomingNotes, fetchUpcomingLaws, UPCOMING_CHECK_FAILED_NOTE, type
 import { buildAbolishedLawNotes, findAbolishedLaws } from "../lib/abolished-laws.js"
 import { searchAdminRule } from "./admin-rule.js"
 import { searchOrdinance } from "./ordinance-search.js"
+import { rethrowIfFatal } from "../lib/fatal-errors.js"
 
 type ToolResult = { content: Array<{ type: string, text: string }>, isError?: boolean }
 
@@ -67,7 +68,11 @@ export async function searchLawFallbacks(
     query: input.query,
     display: input.display,
     apiKey: input.apiKey,
-  }).catch(() => null)
+  }).catch((error: unknown) => {
+    // 예산 소진·취소를 "행정규칙도 0건"으로 읽고 아래 "검색 결과 없음"으로 내려가지 않는다
+    rethrowIfFatal(error)
+    return null
+  })
 
   if (adminFallback && !adminFallback.isError) {
     return asText(
@@ -83,7 +88,10 @@ export async function searchLawFallbacks(
       query: input.query,
       display: Math.min(input.display, 100),
       apiKey: input.apiKey,
-    }).catch(() => null)
+    }).catch((error: unknown) => {
+      rethrowIfFatal(error)
+      return null
+    })
 
     if (ordinFallback && !ordinFallback.isError) {
       return asText(
