@@ -363,10 +363,11 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.53**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.54**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.54 | In ordinance checks and citation checks, "같은 법" after a cited ordinance enforcement rule now refers to the preceding statute, and no "undefined 시행령" is built when there is none. Amendment tables keep trailing whitespace on each side separately | "같은 법 시행령 제8조": "…조례 시행령" → **"주차장법 시행령"** |
 | 4.15.53 | The per-client daily share of the shared key fallback now applies to a client's first batch and to batches after its 24-hour window resets. A batch too large to ever pass is rejected with a request to split it instead of a retry time. Paragraphs ㉑ to ㊿ are read as paragraph numbers by penalty lookup, applicable-law and ordinance checks, and repealed laws are found when only the interpunct differs | Duty paragraph ㉑: 제0항 → **제21항** |
 | 4.15.52 | Precedent status checks (`cite_check`) no longer follow a neighboring precedent when the case number is missing its last digit. They stop at `[NOT_FOUND]` and list each prefix candidate only as a call to run again. Citation checks leave a lookup unconfirmed when the response page number differs from the requested page | "2013다6138": followed neighbor 2013다61381 → **`[NOT_FOUND]` plus re-query calls** |
 | 4.15.51 | Constitutional Court case numbers such as 97헌바26 are now looked up in the Constitutional Court decision database by precedent text lookup and precedent status checks. Those lookups ask in case-number order, and when not every candidate could be checked they answer `[UNCONFIRMED]` instead of saying the decision does not exist | 8 real Constitutional Court decisions: precedent text lookup 0 → **8** |
