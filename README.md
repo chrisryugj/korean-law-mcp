@@ -37,6 +37,8 @@
 |:---:|:---:|
 | [![Claude에 법령MCP 연결하기](./docs/video-claude.jpg)](https://youtu.be/KaUKLOH7290) | [![GPT에 법령MCP 연결하기](./docs/video-gpt.jpg)](https://youtu.be/-qMk-ajW-GQ) |
 
+다른 분들이 만든 연결 영상과 활용 영상은 [영상](#영상) 목록에 있습니다.
+
 **목차**: [설치 및 사용법](#설치-및-사용법) · [사용 예시](#사용-예시) · [도구 구조](#도구-구조-10개) · [공개 서버](#공개-서버) · [최근 업데이트](#최근-업데이트) · [자주 묻는 질문](#자주-묻는-질문) · [문서](#문서)
 
 ---
@@ -424,6 +426,35 @@ MIT 라이선스 오픈소스입니다. 필요한 법제처 Open API 인증키�
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): 시스템 설계
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): 개발 가이드
 - [CHANGELOG.md](CHANGELOG.md): 버전별 변경 내역
+
+## 영상
+
+만든 사람 채널 [딴짓하는 류주임](https://www.youtube.com/@chris_gomdori)
+
+- [AI가 법령 원문으로 답하게: 국가법령정보 MCP](https://youtu.be/gmkuOqIV3dc)
+- [Claude에 국가법령정보 MCP 연결하기](https://youtu.be/KaUKLOH7290)
+- [ChatGPT에 국가법령정보 MCP 연결하기](https://youtu.be/-qMk-ajW-GQ)
+- [클로드(Claude)에 국가법령정보 MCP 연결하기, 주소 하나](https://youtu.be/wJXQFv9w20U)
+- [Codex에 법령·통계·한글 문서 MCP 연결하기](https://youtu.be/12V5HomyZf8)
+- [조례에서 꼭 해야 하는 일 6개, 법제처 원문으로 1분 11초](https://youtu.be/Dg_25wDoUVU)
+- [법령 개정안 신구조문대비표, 한글 파일로 만들기](https://youtu.be/7OOmmcaJTJA)
+
+다른 분들이 만든 영상(2026. 12. 18. 유튜브 검색 기준, 설명란에 이 저장소 주소가 있는 영상)
+
+- 코드깎는노인: [나만의 인공지능 AI 변호사를 가져보세요](https://youtu.be/GX0qaErlZuY)
+- 사짜들의 AI: [회계·공시·법령 MCP 3종 연결하기 | 회계위키·OpenDart·KoreanLaw](https://youtu.be/y8TPy7E1YjU)
+- AI싱크클럽: [내용증명 작성, 클로드로 더 이상 고민하지 마세요 | Claude x Korean Law MCP 실전](https://youtu.be/z-cxE0yus4g)
+- 최건TV: [국가법령정보 MCP 완벽 정리: 클로드·챗GPT 연결법](https://youtu.be/-8mCaV99hB8)
+- 고상철TV: [클로드에 한국 법령 MCP 연결하기 (법제처 인증키부터)](https://youtu.be/H7AdwBYwxzw)
+- 고상철TV: [챗GPT에 한국 법령 MCP 연결하기 (플러그인·인증 없음 설정)](https://youtu.be/7uKEb6teDlQ)
+- 고상철TV: [바뀐 법, AI에게 30초 만에 확인하세요 | 법령 MCP 개정 비교편](https://youtu.be/JNbCL0Z1lhE)
+- Janmin: [클로드에 법령 MCP 연결하기 | Korean-Law MCP 설치 튜토리얼 (웹·앱·Claude Code)](https://youtu.be/aJdma3_COqU)
+- 강성희: [법제처 MCP 클로드 연결법 | 조례 별표 감면 기준, AI로 찾고 원문 대조까지](https://youtu.be/8u79eTGKg7g)
+- 영리치 TV: [AI가 법 조문을 지어낸다면? 한국법령 MCP 클로드·챗GPT 한 번에 연결하기](https://youtu.be/NGiJTsIDsEs)
+- 코중사: [공인중개사 분쟁 상황에 쓰는 법령 MCP 세팅](https://youtu.be/VQLb2deNa_I)
+- LOADING_: [[Product Review] korean-law-mcp](https://youtu.be/IuRiks_ETX4)
+
+빠진 영상이 있으면 이슈로 알려 주세요.
 
 ## Star History
 
