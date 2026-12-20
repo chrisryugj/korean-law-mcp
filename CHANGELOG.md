@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [4.15.58] - 2026-12-20
+
+### Added
+
+- `search_decisions` 의 확인된 0건 신호(#243, #245). 법제처 XML 의 루트가 맞고 `totalCnt=0`·`page=1`·항목 없음을 분명히 답한 첫 쪽 검색에만 MCP 결과 메타데이터 `_meta.emptyConfirmed: true` 를 붙인다. 대상은 `precedent`(기본 목록)·`interpretation`·`tax_tribunal`·`constitutional`·`admin_appeal`·`appeal_review`·`acr_special`, 판례 보정 검색은 모든 시도가 이 조건일 때만. 뒤쪽 페이지, 로컬 필터 뒤 0건, 불완전한 사건번호 후보 스캔, 응답·파싱 실패에는 붙이지 않는다. 신호가 없으면 미확인이고, 있어도 그 호출 범위만 뜻한다. 본문 텍스트·`isError`·입력 스키마는 그대로. 실제 법제처 응답으로 확인: 없는 말 검색 5갈래 모두 신호, 결과가 있는 검색은 신호 없음
+- 기여: @simdorei (#243 제안, #245)
+
 ## [4.15.57] - 2026-12-20
 
 ### Fixed
