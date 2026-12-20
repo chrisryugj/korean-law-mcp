@@ -25,6 +25,7 @@ import { formatToolError } from "../lib/errors.js"
 import { toArray } from "../lib/xml-parser.js"
 import { matchCitationContent } from "../lib/citation-content-matcher.js"
 import { checkHo, hoLabel, type HoCheck } from "../lib/citation-ho.js"
+import { enumerationTail, isEnumerationGap } from "../lib/citation-enum.js"
 import { verifyCaseCitations } from "../lib/case-citation.js"
 import { fetchLineageVersions, sameLawName, todayKst, versionInForce } from "../lib/law-lineage.js"
 import { rethrowIfFatal } from "../lib/fatal-errors.js"
@@ -266,6 +267,14 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
   // 직전 인용의 끝. 역추적 창이 그 앞으로 넘어가면 앞 인용의 꼬리를 법령명으로 삼킨다
   // ("민법 제751조와 민법 제756조" → "조와 민법", 2026-09-28 성능 감사: 무의미한 검색 1회 + 캐시 우회)
   let prevCitationEnd = 0
+  // 직전 인용의 법령명. "민법 제393조 및 제394조" 처럼 접속어만 사이에 두고 나열하면 잇는다(#244)
+  let prevLawName: string | undefined
+  const add = (c: ParsedCitation) => {
+    const key = `${(c.lawName || "_").toLowerCase()}::${c.joCode}::${c.hang ?? ""}::${c.ho ?? ""}::${c.hoBranch ?? ""}`
+    if (seen.has(key) || citations.length >= maxCitations) return
+    seen.add(key)
+    citations.push(c)
+  }
 
   ARTICLE_REGEX.lastIndex = 0
   let m: RegExpExecArray | null
@@ -274,6 +283,7 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
     if (!joStr) continue
 
     // 직전 30자에서 법령명 역추적 (직전 인용 뒤로만)
+    const prevEnd = prevCitationEnd
     const lookbackStart = Math.max(0, m.index - 30, prevCitationEnd)
     const lookback = text.slice(lookbackStart, m.index)
     prevCitationEnd = m.index + raw.length
@@ -289,6 +299,8 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
       if (paragraphBroke) antecedent = undefined
       lawName = resolveLawAnaphora(anaphora[1].trim(), antecedent)
       antecedentEnd = m.index
+    } else if (prevEnd > 0 && lookbackStart === prevEnd && isEnumerationGap(lookback)) {
+      lawName = prevLawName
     } else {
       lawName = lawNameFromCitationContext(lookback)
       // "같은 법" 은 법률만 가리킨다(ordinance-cite-check 와 같이): 조례·규칙·규정 인용은 선행 법령명을 바꾸지 않는다
@@ -297,6 +309,8 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
         antecedentEnd = m.index
       }
     }
+
+    prevLawName = lawName
 
     const jo = parseInt(joStr, 10)
     const joBranch = branchStr ? parseInt(branchStr, 10) : undefined
@@ -309,10 +323,6 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
       continue
     }
 
-    const key = `${(lawName || "_").toLowerCase()}::${joCode}::${hangStr || ""}::${hoStr || ""}::${hoBranchStr || ""}`
-    if (seen.has(key)) continue
-    seen.add(key)
-
     // 조문 번호 바로 뒤 "(제목)" 캡처 — 내용검증(matchCitationContent)용
     const afterIdx = m.index + raw.length
     const claimTitle = extractClaimTitle(text.slice(afterIdx, afterIdx + 45))
@@ -321,19 +331,26 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
     const stop = tail.replace(DOTTED_DATE_REGEX, d => " ".repeat(d.length)).search(SENTENCE_END_REGEX)
     const claimText = stop >= 0 ? tail.slice(0, stop) : tail
 
-    citations.push({
+    const hang = hangStr ? parseInt(hangStr, 10) : undefined
+    const ho = hoStr ? parseInt(hoStr, 10) : undefined
+    add({
       raw: raw.trim(),
       lawName,
       jo,
       joBranch,
-      hang: hangStr ? parseInt(hangStr, 10) : undefined,
-      ho: hoStr ? parseInt(hoStr, 10) : undefined,
+      hang,
+      ho,
       hoBranch: hoStr && hoBranchStr ? parseInt(hoBranchStr, 10) : undefined,
       joCode,
       displayArticle,
       claimTitle,
       claimText,
     })
+    // 같은 조의 항·호 나열("제1항 및 제2항", "제1호, 제2호"). 다음 인용의 역추적은 나열 끝 뒤부터
+    for (const t of enumerationTail(text, afterIdx, { hang, ho })) {
+      add({ raw: text.slice(afterIdx, t.end).trim(), lawName, jo, joBranch, hang: t.hang, ho: t.ho, hoBranch: t.hoBranch, joCode, displayArticle })
+      prevCitationEnd = t.end
+    }
   }
   return citations
 }
