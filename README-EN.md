@@ -363,10 +363,11 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.56**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.57**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.57 | `verify_citations` now checks the cited item (호), including branch items such as 15-2. Enumerated articles ("Art. 393 and 394") take the law name of the preceding citation, and paragraph lists within one article ("para. 1 and 2") are checked too. An API-key authentication failure is no longer reported as a missing article. | Non-existent items, 6 cases: **VERIFIED → ✗ for all 6** · second article in a list: ⚠ law name not found → **verified** |
 | 4.15.56 | Case-number searches for precedents and Constitutional Court decisions no longer count a response whose page differs from the requested page, and report the search as incomplete with a hint to retry the same page. | Page 1 returned for page 2: `complete: true`, `[NOT_FOUND]` → **`complete: false`, `pageMismatch`** |
 | 4.15.55 | Search, term and annex lookups called by other tools now report an exhausted execution budget or a cancellation instead of saying nothing was found. A `jo` article selector with a paragraph tail such as "제10조의2 제1항" now filters to that article, and a selector that cannot be read as an article is rejected instead of showing everything. 503 and 404 responses received after the anti-bot hop are retried | "제10조의2 제1항": filter ignored (all articles) → **제10조의2 only** |
 | 4.15.54 | In ordinance checks and citation checks, "같은 법" after a cited ordinance enforcement rule now refers to the preceding statute, and no "undefined 시행령" is built when there is none. Amendment tables keep trailing whitespace on each side separately | "같은 법 시행령 제8조": "…조례 시행령" → **"주차장법 시행령"** |
