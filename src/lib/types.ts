@@ -11,6 +11,7 @@ import type { LawApiClient } from "./api-client.js"
 export interface ToolResponse {
   content: Array<{ type: "text"; text: string }>
   isError?: boolean
+  _meta?: { emptyConfirmed?: true }
 }
 
 /**
@@ -20,6 +21,7 @@ export interface ToolResponse {
 export interface LooseToolResponse {
   content: Array<{ type: string; text: string }>
   isError?: boolean
+  _meta?: ToolResponse["_meta"]
 }
 
 export interface McpTool {

@@ -51,7 +51,7 @@ export async function searchTaxTribunalDecisions(
     const deccs = result.items;
 
     if (totalCount === 0) {
-      return noResultHint(args.query || "", "조세심판원 재결례")
+      return noResultHint(args.query || "", "조세심판원 재결례", result.emptyConfirmed && (args.page || 1) === 1)
     }
 
     let output = `조세심판원 재결례 검색 결과 (총 ${totalCount}건, ${currentPage}페이지):\n\n`;

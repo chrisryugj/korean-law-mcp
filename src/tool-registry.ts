@@ -998,6 +998,7 @@ export function registerTools(
         return {
           content: [{ type: "text" as const, text }],
           isError: result.isError,
+          ...(result._meta ? { _meta: result._meta } : {}),
         }
       } catch (error) {
         // Do not turn MCP or connection cancellation into a normal tool

@@ -58,7 +58,7 @@ export async function searchInterpretations(
     const totalCount = result.totalCnt;
 
     if (totalCount === 0) {
-      return noResultHint(args.query || "", "해석례")
+      return noResultHint(args.query || "", "해석례", result.emptyConfirmed && (args.page || 1) === 1)
     }
 
     let output = `해석례 검색 결과 (총 ${totalCount}건, ${currentPage}페이지)`;
