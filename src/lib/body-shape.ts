@@ -29,6 +29,16 @@ export function isHtmlPage(text: string): boolean {
 }
 
 /**
+ * 키 인증 실패 봉투인가. 키에 등록하지 않은 서버 IP·도메인에서 부르면 법제처는 200 으로
+ * `{"Response": {"result": "사용자 정보 검증에 실패하였습니다.", ...}}` 를 준다(2026-12-20 실측, lawService.do).
+ * 뿌리가 Response 인 봉투만 본다. 법령 본문 안에 같은 문구가 있어도 오류가 아니다.
+ */
+export function isAuthFailureBody(text: string): boolean {
+  const head = text.trimStart().slice(0, 400)
+  return /^(?:\{\s*"Response"|(?:<\?xml[^>]*\?>\s*)?<Response>)/.test(head) && head.includes("사용자 정보 검증에 실패")
+}
+
+/**
  * 이 문자열이 HTML 마크업을 담고 있는가.
  *
  * 위 둘과 달리 **오류 판정이 아니라 내용 판정**이다 — 국세법령정보 에디터 blob이

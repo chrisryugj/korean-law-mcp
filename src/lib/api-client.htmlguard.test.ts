@@ -93,3 +93,14 @@ describe("readBody HTML 가드: 모든 메서드", () => {
     expect(text).toContain("점검 중")
   })
 })
+
+describe("readBody 키 인증 실패 봉투 (2026-12-20)", () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const AUTH_FAIL = `{"Response": { "result": "사용자 정보 검증에 실패하였습니다.", "msg": "OPEN API 호출 시 사용자 검증을 위하여 정확한 서버장비의 IP주소 및 도메인주소를 등록해 주세요." }}`
+
+  it("조문 조회가 인증 실패 봉투를 결과로 넘기지 않고 던진다", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(AUTH_FAIL, { status: 200 })))
+    await expect(new LawApiClient({ apiKey: "test" }).getLawText({ mst: "1", jo: "077700" }))
+      .rejects.toThrow(/키 인증 실패.*IP·도메인/)
+  })
+})
