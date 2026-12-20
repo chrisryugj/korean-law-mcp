@@ -49,6 +49,8 @@ export interface CaseNumberScan {
   complete: boolean
   /** 남은 후보가 있으면 이어서 볼 쪽 번호 */
   nextPage?: number
+  /** 응답의 쪽 번호가 요청과 달랐다 (#241). 그 응답은 어느 쪽인지 알 수 없어 확인 건수에 넣지 않았다 */
+  pageMismatch?: { requested: number; received: number }
 }
 
 export interface PrecedentHit {
@@ -180,7 +182,14 @@ function markDateRelaxed(hits: PrecedentHit[], args: SearchPrecedentsInput): Pre
   }))
 }
 
-function caseNumberScan(candidateCount: number, page: number, display: number, itemsOnPage: number): CaseNumberScan {
+function caseNumberScan(
+  candidateCount: number, page: number, display: number, itemsOnPage: number,
+  pageMismatch?: CaseNumberScan["pageMismatch"]
+): CaseNumberScan {
+  // 쪽 번호가 어긋난 응답은 세지 않는다. 같은 쪽을 다시 부르라고 nextPage 로 돌리지도 않는다 (#241)
+  if (pageMismatch) {
+    return { candidateCount, checked: Math.min(candidateCount, (page - 1) * display), complete: false, pageMismatch }
+  }
   const checked = Math.min(candidateCount, (page - 1) * display + itemsOnPage)
   const complete = checked >= candidateCount
   // 후보가 남았는데 이 쪽이 비었으면 다음 쪽 번호를 주지 않는다. 렌더가 "응답이 비었다"로 밝힌다
@@ -220,16 +229,23 @@ async function runPrecedentSearchOnce(
   const firstPage = Number(extraParams.page)
   let lastPage = firstPage
   let parsed = await fetchPage(firstPage)
+  // 사건번호 검색에서 응답의 쪽 번호가 요청과 다르면(2쪽을 물었는데 1쪽이 다시 옴) 그 응답이
+  // 어느 쪽 후보인지 알 수 없다. 확인 건수에도 결과에도 넣지 않고 미완료 사유로 남긴다 (#241, #231 과 같은 규칙)
+  const mismatchAt = (page: number) =>
+    input.caseNumber && parsed.page !== page ? { requested: page, received: parsed.page } : undefined
+  let pageMismatch = mismatchAt(firstPage)
   const isExact = (item: PrecedentItem) => fieldHasExactCase(item.사건번호 || "", input.caseNumber!)
-  while (input.followCasePages && lastPage - firstPage + 1 < FOLLOW_CASE_MAX_PAGES && !parsed.items.some(isExact) &&
+  while (!pageMismatch && input.followCasePages && lastPage - firstPage + 1 < FOLLOW_CASE_MAX_PAGES && !parsed.items.some(isExact) &&
     parsed.items.length > 0 && lastPage * Number(extraParams.display) < parsed.totalCnt) {
     parsed = await fetchPage(++lastPage)
+    pageMismatch = mismatchAt(lastPage)
   }
+  const pageItems = pageMismatch ? [] : parsed.items
   const items = input.caseNumber
-    ? parsed.items.filter(isExact)
+    ? pageItems.filter(isExact)
     : refFilter
-      ? parsed.items.filter(item => refFilter.every(w => (item.판례명 || "").includes(w))).slice(0, args.display || 20)
-      : parsed.items
+      ? pageItems.filter(item => refFilter.every(w => (item.판례명 || "").includes(w))).slice(0, args.display || 20)
+      : pageItems
   const rawHits = items.map(item => toHit(item, input.query, input.search, input.semanticAnchor))
   const hits = input.relaxDateRange || !hasDateRange(args)
     ? markDateRelaxed(rawHits, args)
@@ -250,7 +266,7 @@ async function runPrecedentSearchOnce(
     validationTermGroups: input.validationTermGroups,
     requiresResultValidation: input.requiresResultValidation,
     caseNumberScan: input.caseNumber
-      ? caseNumberScan(parsed.totalCnt, lastPage, Number(extraParams.display), parsed.items.length)
+      ? caseNumberScan(parsed.totalCnt, lastPage, Number(extraParams.display), parsed.items.length, pageMismatch)
       : undefined,
   }
 

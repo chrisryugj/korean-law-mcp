@@ -75,8 +75,13 @@ export async function searchConstitutionalDecisions(
       output += `\n`;
     }
 
-    // 정확 일치가 이 쪽에 없으면 후보 목록만 보고 부존재로 읽지 않게 한다 (#229)
-    if (caseNo && !decisions.some(d => fieldHasExactCase(d.사건번호 || "", caseNo))) {
+    // 응답 쪽 번호가 요청과 다르면(2쪽을 물었는데 1쪽이 다시 옴) 이 목록이 어느 쪽 후보인지 몰라
+    // 본 건수도, 다음 쪽도, 후보에 없다는 판단도 낼 수 없다 (#241)
+    const requestedPage = Number(extraParams.page);
+    if (caseNo && currentPage !== requestedPage) {
+      output += `⚠ ${requestedPage}페이지를 요청했는데 법제처 응답은 ${currentPage}페이지입니다. 어느 쪽 후보인지 알 수 없어 정확히 같은 사건번호 '${caseNo}'이 있는지 판단하지 않았습니다. 잠시 뒤 같은 조건에 page=${requestedPage} 로 다시 조회하세요. 부존재로 단정하지 마세요.\n`;
+    } else if (caseNo && !decisions.some(d => fieldHasExactCase(d.사건번호 || "", caseNo))) {
+      // 정확 일치가 이 쪽에 없으면 후보 목록만 보고 부존재로 읽지 않게 한다 (#229)
       const display = Number(extraParams.display);
       const seen = (currentPage - 1) * display + decisions.length;
       if (seen < totalCount && decisions.length > 0) {

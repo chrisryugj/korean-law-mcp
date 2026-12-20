@@ -61,6 +61,15 @@ function renderNoPrecedentResult(result: StructuredPrecedentSearchResult): strin
     lines.push(`ℹ️ '${ccNo}'은 헌재 사건번호입니다. 헌재 결정은 판례가 아니라 헌재결정례에 수록돼 판례 검색에는 나오지 않습니다. 이 결과로 결정이 없다고 하지 마세요.`)
     lines.push(`다음: search_decisions(domain="constitutional", options={caseNumber:"${ccNo}"}, sort="nasc") 또는 execute_tool(tool_name="get_precedent_text", params={caseNumber:"${ccNo}"}) 로 결정 본문`)
   }
+  // 보정 검색이 고른 사건번호의 쪽 번호가 어긋났으면 그 사건번호는 다 보지 못했다 (#241)
+  for (const attempt of result.attempts) {
+    const mismatch = attempt.caseNumberScan?.pageMismatch
+    if (!attempt.caseNumber || !mismatch) continue
+    lines.push("")
+    lines.push(`⚠ 사건번호 '${attempt.caseNumber}' 보정 검색은 ${mismatch.requested}페이지를 요청했는데 법제처 응답은 ${mismatch.received}페이지라 ` +
+      `후보 ${attempt.caseNumberScan!.candidateCount}건 중 ${attempt.caseNumberScan!.checked}건만 확인했습니다(검색 미완료). 그 판례의 부존재로 단정하지 마세요. ` +
+      `잠시 뒤 search_decisions(domain="precedent", options={caseNumber:"${attempt.caseNumber}"}, display=100, page=${mismatch.requested}) 로 다시 조회하세요.`)
+  }
   if (keywords.length >= 2) {
     lines.push("")
     lines.push("힌트: 법제처 API는 공백 구분 키워드를 AND 조건으로 처리합니다. 키워드가 많을수록 결과가 줄어듭니다.")
@@ -87,6 +96,17 @@ function renderNoPrecedentResult(result: StructuredPrecedentSearchResult): strin
  */
 function renderIncompleteCaseResult(result: StructuredPrecedentSearchResult, scan: CaseNumberScan): string {
   const caseNo = result.originalArgs.caseNumber || result.originalArgs.query || ""
+  const mismatch = scan.pageMismatch
+  if (mismatch) {
+    return [
+      `사건번호 '${caseNo}' 정확 일치 판례를 ${mismatch.requested}페이지에서 확인하지 못했습니다(검색 미완료).`,
+      `${mismatch.requested}페이지를 요청했는데 법제처 응답은 ${mismatch.received}페이지라 어느 쪽 후보인지 알 수 없어 확인 건수에 넣지 않았습니다. ` +
+        `전방 일치 후보 ${scan.candidateCount}건 중 ${scan.checked}건만 확인했습니다.`,
+      `다음: 잠시 뒤 같은 조건에 page=${mismatch.requested} 로 다시 조회하세요.`,
+      "",
+      "⚠️ 부존재로 단정하지 마세요. 판례를 추측해 만들지도 마세요.",
+    ].join("\n")
+  }
   const lines = [
     `사건번호 '${caseNo}' 정확 일치 판례가 ${result.page}페이지까지 확인한 후보에는 없습니다(검색 미완료).`,
     `법제처 사건번호 검색은 전방 일치라 후보 ${scan.candidateCount}건 중 ${scan.checked}건만 확인했습니다.`,
