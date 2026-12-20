@@ -1,0 +1,42 @@
+/**
+ * 인용한 호(號)가 조문에 있는지 확인한다(#242). verify_citations 가 조·항만 보고 ✓를 내서
+ * 지어낸 호가 "검증됨"으로 통과하던 것을 막는다.
+ */
+import { toArray } from "./xml-parser.js"
+
+export interface HoCite {
+  ho?: number
+  /** 호 가지번호. "제1호의2" 의 2 */
+  hoBranch?: number
+}
+
+export type HoCheck = { kind: "ok" } | { kind: "absent"; max: number } | { kind: "unsure" }
+
+/** "제1호" · "제1호의2" */
+export function hoLabel(c: HoCite): string {
+  return c.hoBranch ? `제${c.ho}호의${c.hoBranch}` : `제${c.ho}호`
+}
+
+/**
+ * 호 객체 → "15" · "15의2". 법제처는 가지 호를 `호번호: "15."` + `호가지번호: "2"` 로 준다
+ * (2026-12-20 실측, 건축법 시행령 제2조). 호번호에 "의"가 이미 들어 있으면 그대로 쓴다
+ */
+function hoKey(h: any): string {
+  const base = String(h?.호번호 ?? "").replace(/[\s.제호]/g, "")
+  const branch = String(h?.호가지번호 ?? "").trim()
+  return branch && branch !== "0" && !base.includes("의") ? `${base}의${branch}` : base
+}
+
+/**
+ * hangs 는 인용한 항 하나, 항 인용이 없으면 조의 항 객체 전부(호만 있는 조문은 항번호 없는 항 객체에 호가 담긴다).
+ * 호 목록이 비었는데 본문에 "각 호"가 보이면 응답에서 호가 빠진 것일 수 있어 ✗로 단정하지 않는다(항 검사의 ① 규칙과 같다).
+ * 호번호를 하나도 못 읽어도 같다
+ */
+export function checkHo(cite: HoCite, hangs: any[], body: string): HoCheck {
+  const hos = hangs.flatMap((h: any) => toArray<any>(h?.호))
+  if (hos.length === 0) return /각\s*호/.test(body) ? { kind: "unsure" } : { kind: "absent", max: 0 }
+  const want = cite.hoBranch ? `${cite.ho}의${cite.hoBranch}` : String(cite.ho)
+  if (hos.some((h: any) => hoKey(h) === want)) return { kind: "ok" }
+  const nums = hos.map((h: any) => parseInt(hoKey(h), 10)).filter((n: number) => !isNaN(n))
+  return nums.length ? { kind: "absent", max: Math.max(...nums) } : { kind: "unsure" }
+}

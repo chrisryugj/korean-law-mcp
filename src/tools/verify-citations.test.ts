@@ -288,3 +288,72 @@ describe("항 구분 없는 조문의 항 인용 (2026-11-03)", () => {
     expect(await run(unit, "민법 제7조 제2항")).toContain("확인 실패 (API 응답 형식 이상)")
   })
 })
+
+describe("호 인용 확인 (#242)", () => {
+  // 조·항이 있으면 호를 보지 않고 ✓를 내서, 지어낸 호가 "검증됨"으로 통과했다
+  const CIVIL = `<LawSearch><law id="1"><법령일련번호>1</법령일련번호><법령명한글><![CDATA[민법]]></법령명한글><법령ID>1</법령ID><법령구분명>법률</법령구분명></law></LawSearch>`
+  const run = async (unit: Record<string, unknown>, text: string) => {
+    const client = {
+      searchLaw: async () => CIVIL,
+      getLawText: async () => JSON.stringify({ 법령: { 조문: { 조문단위: [{ 조문여부: "조문", ...unit }] } } }),
+      fetchApi: async () => `<LawSearch></LawSearch>`,
+    } as unknown as LawApiClient
+    return (await verifyCitations(client, { text, maxCitations: 5 })).content[0].text
+  }
+  const ho = (n: string) => ({ 호번호: `${n}.`, 호내용: `${n}. 내용` })
+  // 민법 제777조: 항번호 없는 항 객체 하나에 호 셋
+  const ART777 = { 조문번호: "777", 조문제목: "친족의 범위", 항: { 호: [ho("1"), ho("2"), ho("3")] } }
+  // 제1항에만 호 둘, 제2항은 호 없음
+  const ART23 = {
+    조문번호: "23",
+    조문제목: "시험",
+    항: [
+      { 항번호: "①", 항내용: "① 다음 각 호의 어느 하나에 해당하면 그러하다.", 호: [ho("1"), ho("2")] },
+      { 항번호: "②", 항내용: "② 제1항의 경우에는 그러하지 아니하다." },
+    ],
+  }
+
+  it("없는 호는 ✗ (최대 호 번호 안내)", async () => {
+    const text = await run(ART777, "민법 제777조 제9호에 따르면")
+    expect(text).toContain("✗ 민법 제777조(친족의 범위) — [NOT_FOUND] 제9호 없음 (최대 제3호)")
+    expect(text).toContain("[HALLUCINATION_DETECTED]")
+  })
+
+  it("있는 호는 ✓ 에 호까지 적는다", async () => {
+    const text = await run(ART777, "민법 제777조 제2호")
+    expect(text).toContain("✓ 민법 제777조(친족의 범위) 제2호 실존")
+    expect(text).not.toContain("HALLUCINATION")
+  })
+
+  it("항 안의 호는 그 항의 호 목록으로 본다", async () => {
+    expect(await run(ART23, "민법 제23조 제1항 제2호")).toContain("✓ 민법 제23조(시험) 제1항 제2호 실존")
+    const bad = await run(ART23, "민법 제23조 제1항 제5호")
+    expect(bad).toContain("✗ 민법 제23조(시험) — [NOT_FOUND] 제1항 제5호 없음 (최대 제2호)")
+    expect(bad).toContain("[HALLUCINATION_DETECTED]")
+  })
+
+  it("호로 나뉘지 않은 항·조의 호 인용은 ✗", async () => {
+    expect(await run(ART23, "민법 제23조 제2항 제1호")).toContain("[NOT_FOUND] 제2항 제1호 없음 (호로 나뉘지 않은 항)")
+    const unit = { 조문번호: "750", 조문제목: "불법행위의 내용", 조문내용: "제750조(불법행위의 내용) 고의 또는 과실로 …" }
+    expect(await run(unit, "민법 제750조 제1호")).toContain("[NOT_FOUND] 제1호 없음 (호로 나뉘지 않은 조문)")
+  })
+
+  it("본문에 '각 호'가 있는데 호 목록이 빠진 응답은 ✗로 단정하지 않는다", async () => {
+    const unit = { 조문번호: "8", 조문제목: "시험", 항: [{ 항번호: "①", 항내용: "① 다음 각 호의 사항을 정한다." }] }
+    const text = await run(unit, "민법 제8조 제1항 제3호")
+    expect(text).toContain("⚠ 민법 제8조(시험) 실존, 제1항 제3호 확인 실패 (API 응답 형식 이상)")
+    expect(text).not.toContain("HALLUCINATION")
+  })
+
+  it("호 가지번호는 가지번호까지 맞춘다", async () => {
+    // 법제처 실측 꼴(건축법 시행령 제2조): 가지 호는 호번호 "1." + 호가지번호 "2"
+    const unit = { 조문번호: "9", 조문제목: "시험", 항: { 호: [ho("1"), { 호번호: "1.", 호가지번호: "2", 호내용: "1의2. 내용" }, ho("2")] } }
+    expect(await run(unit, "민법 제9조 제1호의2")).toContain("✓ 민법 제9조(시험) 제1호의2 실존")
+    expect(await run(unit, "민법 제9조 제1호의3")).toContain("[NOT_FOUND] 제1호의3 없음 (최대 제2호)")
+  })
+
+  it("항으로 나뉘지 않은 조문의 '제1항 제N호'도 없는 호는 ✗", async () => {
+    expect(await run(ART777, "민법 제777조 제1항 제9호")).toContain("[NOT_FOUND] 제9호 없음 (최대 제3호)")
+    expect(await run(ART777, "민법 제777조 제1항 제2호")).toContain("'제1항' 없이 '제777조 제2호'로 인용")
+  })
+})

@@ -24,6 +24,7 @@ import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
 import { toArray } from "../lib/xml-parser.js"
 import { matchCitationContent } from "../lib/citation-content-matcher.js"
+import { checkHo, hoLabel, type HoCheck } from "../lib/citation-ho.js"
 import { verifyCaseCitations } from "../lib/case-citation.js"
 import { fetchLineageVersions, sameLawName, todayKst, versionInForce } from "../lib/law-lineage.js"
 import { rethrowIfFatal } from "../lib/fatal-errors.js"
@@ -45,6 +46,8 @@ interface ParsedCitation {
   joBranch?: number
   hang?: number
   ho?: number
+  /** 호 가지번호. "제1호의2" 의 2 */
+  hoBranch?: number
   joCode: string
   displayArticle: string
   claimTitle?: string
@@ -143,8 +146,8 @@ function deletedArticle(unit: any): string | undefined {
   return m[1] ? m[1].replace(/[<>]/g, "").trim() : ""
 }
 
-// 조문 인용 패턴 — "제N조", "제N조의M", "제N조 제K항 제L호"
-const ARTICLE_REGEX = /제\s*(\d+)\s*조(?:\s*의\s*(\d+))?(?:\s*제\s*(\d+)\s*항)?(?:\s*제\s*(\d+)\s*호)?/g
+// 조문 인용 패턴 — "제N조", "제N조의M", "제N조 제K항 제L호", "제L호의P"
+const ARTICLE_REGEX = /제\s*(\d+)\s*조(?:\s*의\s*(\d+))?(?:\s*제\s*(\d+)\s*항)?(?:\s*제\s*(\d+)\s*호(?:\s*의\s*(\d+))?)?/g
 
 // 조문 인용 직전 30자에서 법령명 스캔 — "XX법/법률/시행령/시행규칙/규칙/규정/조례"로 끝나는 것.
 // 가운뎃점은 INTERPUNCT_CHARS 전체를 허용 — 일부만 넣으면 '표시‧광고에 관한 법률'이
@@ -267,7 +270,7 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
   ARTICLE_REGEX.lastIndex = 0
   let m: RegExpExecArray | null
   while ((m = ARTICLE_REGEX.exec(text)) !== null && citations.length < maxCitations) {
-    const [raw, joStr, branchStr, hangStr, hoStr] = m
+    const [raw, joStr, branchStr, hangStr, hoStr, hoBranchStr] = m
     if (!joStr) continue
 
     // 직전 30자에서 법령명 역추적 (직전 인용 뒤로만)
@@ -306,7 +309,7 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
       continue
     }
 
-    const key = `${(lawName || "_").toLowerCase()}::${joCode}::${hangStr || ""}::${hoStr || ""}`
+    const key = `${(lawName || "_").toLowerCase()}::${joCode}::${hangStr || ""}::${hoStr || ""}::${hoBranchStr || ""}`
     if (seen.has(key)) continue
     seen.add(key)
 
@@ -325,6 +328,7 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
       joBranch,
       hang: hangStr ? parseInt(hangStr, 10) : undefined,
       ho: hoStr ? parseInt(hoStr, 10) : undefined,
+      hoBranch: hoStr && hoBranchStr ? parseInt(hoBranchStr, 10) : undefined,
       joCode,
       displayArticle,
       claimTitle,
@@ -344,7 +348,7 @@ function formatCitationLabel(c: ParsedCitation, officialName?: string): string {
   const name = officialName || c.lawName || "(법령명 미지정)"
   let label = `${name} ${c.displayArticle}`
   if (c.hang) label += ` 제${c.hang}항`
-  if (c.ho) label += ` 제${c.ho}호`
+  if (c.ho) label += ` ${hoLabel(c)}`
   return label
 }
 
@@ -617,6 +621,14 @@ async function verifyOne(
       }
     }
 
+    // 호 검사 결과를 판정 문구로. where = "제2항 제3호"·"제3호", whole = 호가 없을 때 무엇이 호로 나뉘지 않았는지
+    const hoVerdict = (r: HoCheck, where: string, whole: string): string | undefined => {
+      if (r.kind === "unsure") return `⚠ ${officialLabel}${joTitle} 실존, ${where} 확인 실패 (API 응답 형식 이상)`
+      if (r.kind === "absent") return `✗ ${officialLabel}${joTitle} — [NOT_FOUND] ${where} 없음 (${r.max ? `최대 제${r.max}호` : `호로 나뉘지 않은 ${whole}`})`
+      return undefined
+    }
+    const articleBody = (hangs: any[]) => [found.조문내용, ...hangs.map((h: any) => h?.항내용)].map(x => String(x ?? "")).join("\n")
+
     if (cite.hang) {
       const rawHang = found.항
       const hangs = toArray<any>(rawHang)
@@ -625,6 +637,12 @@ async function verifyOne(
         .filter((n: number) => !isNaN(n))
 
       if (hangNumbers.includes(cite.hang)) {
+        if (cite.ho) {
+          const hang = hangs.find((h: any) => parseHangNumber(h.항번호) === cite.hang)
+          const where = `제${cite.hang}항 ${hoLabel(cite)}`
+          return hoVerdict(checkHo(cite, [hang], String(hang?.항내용 ?? "")), where, "항")
+            ?? numberCheck(`✓ ${officialLabel}${joTitle} ${where} 실존`)
+        }
         return numberCheck(`✓ ${officialLabel}${joTitle} 제${cite.hang}항 실존`)
       }
       // 항번호가 하나도 없으면 항으로 나뉘지 않은 조문이다(실측: 한 문장 조문은 항 필드가 없고,
@@ -632,7 +650,10 @@ async function verifyOne(
       // 조문내용에 ①이 보이면 항이 있는데 응답에서 빠진 것이므로 종전 ⚠로 둔다
       if (!hangs.some((h: any) => h?.항번호 != null && String(h.항번호).trim() !== "") && !/①/.test(String(found.조문내용 ?? ""))) {
         if (cite.hang === 1) {
-          return `⚠ ${officialLabel}${joTitle} 실존, 항으로 나뉘지 않은 조문이라 '제1항' 없이 '${cite.displayArticle}'로 인용`
+          // "제1항 제9호" 처럼 지어낸 호가 표기 안내(⚠)로 묻히지 않게 호부터 본다
+          const bad = cite.ho ? hoVerdict(checkHo(cite, hangs, articleBody(hangs)), hoLabel(cite), "조문") : undefined
+          if (bad?.startsWith("✗")) return bad
+          return `⚠ ${officialLabel}${joTitle} 실존, 항으로 나뉘지 않은 조문이라 '제1항' 없이 '${cite.displayArticle}${cite.ho ? ` ${hoLabel(cite)}` : ""}'로 인용`
         }
         return `✗ ${officialLabel}${joTitle} — [NOT_FOUND] 제${cite.hang}항 없음 (항으로 나뉘지 않은 조문)`
       }
@@ -642,6 +663,13 @@ async function verifyOne(
         return `⚠ ${officialLabel}${joTitle} 실존, 제${cite.hang}항 확인 실패 (API 응답 형식 이상)`
       }
       return `✗ ${officialLabel}${joTitle} — [NOT_FOUND] 제${cite.hang}항 없음 (최대 제${maxHang}항)`
+    }
+
+    if (cite.ho) {
+      const hangs = toArray<any>(found.항)
+      const bad = hoVerdict(checkHo(cite, hangs, articleBody(hangs)), hoLabel(cite), "조문")
+      if (bad) return bad
+      return numberCheck(`✓ ${officialLabel}${joTitle} ${hoLabel(cite)} 실존${cite.claimTitle ? " · 제목 일치" : ""}`)
     }
 
     return numberCheck(`✓ ${officialLabel}${joTitle} 실존${cite.claimTitle ? " · 제목 일치" : ""}`)

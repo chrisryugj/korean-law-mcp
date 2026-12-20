@@ -69,7 +69,8 @@ export function pickHangHo(unit: any, hang?: number, ho?: number): string | unde
   if (!h) return undefined
   const lines = [cleanHtml(String(unit.조문내용 ?? "")).split("\n")[0], cleanHtml(String(h.항내용 ?? ""))]
   const hos = toArray<any>(h.호)
-  const chosen = ho ? hos.filter(x => parseInt(String(x?.호번호 ?? ""), 10) === ho) : hos
+  // 가지 호는 호번호 "15." + 호가지번호 "2" 로 온다. 제15호를 고르면 제15호의2 는 빼야 한다
+  const chosen = ho ? hos.filter(x => parseInt(String(x?.호번호 ?? ""), 10) === ho && !(Number(x?.호가지번호) > 0)) : hos
   for (const x of chosen) lines.push(cleanHtml(String(x?.호내용 ?? "")), ...toArray<any>(x?.목).map(m => cleanHtml(String(m?.목내용 ?? ""))))
   return lines.map(l => l.trim()).filter(Boolean).join("\n")
 }
