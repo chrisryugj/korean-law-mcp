@@ -363,10 +363,11 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.55**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.56**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.56 | Case-number searches for precedents and Constitutional Court decisions no longer count a response whose page differs from the requested page, and report the search as incomplete with a hint to retry the same page. | Page 1 returned for page 2: `complete: true`, `[NOT_FOUND]` → **`complete: false`, `pageMismatch`** |
 | 4.15.55 | Search, term and annex lookups called by other tools now report an exhausted execution budget or a cancellation instead of saying nothing was found. A `jo` article selector with a paragraph tail such as "제10조의2 제1항" now filters to that article, and a selector that cannot be read as an article is rejected instead of showing everything. 503 and 404 responses received after the anti-bot hop are retried | "제10조의2 제1항": filter ignored (all articles) → **제10조의2 only** |
 | 4.15.54 | In ordinance checks and citation checks, "같은 법" after a cited ordinance enforcement rule now refers to the preceding statute, and no "undefined 시행령" is built when there is none. Amendment tables keep trailing whitespace on each side separately | "같은 법 시행령 제8조": "…조례 시행령" → **"주차장법 시행령"** |
 | 4.15.53 | The per-client daily share of the shared key fallback now applies to a client's first batch and to batches after its 24-hour window resets. A batch too large to ever pass is rejected with a request to split it instead of a retry time. Paragraphs ㉑ to ㊿ are read as paragraph numbers by penalty lookup, applicable-law and ordinance checks, and repealed laws are found when only the interpunct differs | Duty paragraph ㉑: 제0항 → **제21항** |

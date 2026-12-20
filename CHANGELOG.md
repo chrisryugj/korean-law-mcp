@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [4.15.56] - 2026-12-20
+
+### Fixed
+
+- 판례 사건번호 검색에서 2쪽을 요청했는데 1쪽이 다시 오면 그 응답을 2쪽으로 세어 `caseNumberScan.complete` 가 true 가 되고 `[NOT_FOUND]` 를 내던 것을 고쳤다(#241). 응답 쪽 번호가 요청과 다르면 그 응답은 확인 건수와 결과에서 빼고 `pageMismatch` 로 사유를 알리며, 같은 page 재조회를 안내한다. 검색 보정이 문장 속 사건번호로 쪽을 넘길 때와 헌재결정례 사건번호 검색(`search_decisions` constitutional)의 다음 쪽 안내에도 같은 결함이 있어 함께 고쳤다
+- 기여: @lawcroach-afk (#241)
+
 ## [4.15.55] - 2026-12-18
 
 ### Fixed
