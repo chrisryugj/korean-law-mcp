@@ -17,6 +17,8 @@ export function precedentSearchScope(args: SearchPrecedentsInput): PrecedentSear
 }
 
 export interface PrecedentSearchAttempt {
+  /** 원천이 명시한 첫 쪽 0건. 로컬 필터·불완전 후보 스캔의 0건에는 붙이지 않는다. */
+  emptyConfirmed?: true
   query?: string
   caseNumber?: string
   search?: PrecedentSearchMode
@@ -252,6 +254,7 @@ async function runPrecedentSearchOnce(
     : rawHits.filter(hit => isDateInRange(hit.date, args.fromDate, args.toDate))
 
   const attempt: PrecedentSearchAttempt = {
+    ...(parsed.emptyConfirmed && firstPage === 1 ? { emptyConfirmed: true as const } : {}),
     query: input.query,
     caseNumber: input.caseNumber,
     search: input.search,

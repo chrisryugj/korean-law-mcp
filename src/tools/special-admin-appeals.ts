@@ -49,7 +49,7 @@ async function searchSpecialAppeals(
     const result = parseTaxTribunalXML(xmlText);
 
     if (result.totalCnt === 0) {
-      return noResultHint(args.query || "", label)
+      return noResultHint(args.query || "", label, result.emptyConfirmed && (args.page || 1) === 1)
     }
 
     let output = `${label} 검색 결과 (총 ${result.totalCnt}건, ${result.page}페이지):\n\n`;

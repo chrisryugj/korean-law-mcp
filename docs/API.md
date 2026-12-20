@@ -56,6 +56,14 @@
 | `[INVALID_PARAMETER]` | 입력이 맞지 않다(예: 사건번호 하나를 받는 `get_precedent_text`·`cite_check` 에 사건번호를 여럿 줌. 뽑은 번호와 번호마다 부를 호출을 함께 준다) | 안내대로 입력을 고쳐 다시 부른다 |
 | `[EXTERNAL_API_ERROR]` · `[RATE_LIMITED]` · `[REQUEST_TIMEOUT]` · `[PARSE_ERROR]` | 조회 실패 | 결과로 쓰지 않는다. 잠시 뒤 다시 조회한다 |
 
+검색 응답의 선택 메타데이터 `_meta.emptyConfirmed: true`는 원천 XML의 올바른 루트와
+명시적 `totalCnt=0`, `page=1`, 빈 항목을 확인했다는 뜻이다. 현재 `search_decisions`의
+`precedent`(기본 목록), `interpretation`, `tax_tribunal`, `constitutional`, `admin_appeal`,
+`appeal_review`, `acr_special`에 적용하며, 판례 보정 검색은 모든 시도가 이 조건을 만족해야 한다.
+필드가 없으면 미확인/미지원이며, 뒤쪽 페이지·로컬 필터의 0건·파싱 실패를 확인된 0건으로
+취급하지 않는다. 해당 호출 범위만 뜻하며 자료 전체의 부존재 증명이 아니다. 기존 텍스트와
+`isError`, 입력 스키마는 유지한다.
+
 ### 캐싱
 
 | 유형 | TTL |

@@ -56,7 +56,7 @@ export async function searchConstitutionalDecisions(
     const decisions = result.items;
 
     if (totalCount === 0) {
-      return noResultHint(args.query || args.caseNumber || "", "헌법재판소 결정")
+      return noResultHint(args.query || args.caseNumber || "", "헌법재판소 결정", result.emptyConfirmed && (args.page || 1) === 1)
     }
 
     // 사건번호(nb=)는 정확 일치가 아니라 totalCnt 는 정확 일치 건수가 아니라 후보 수다 (#226).

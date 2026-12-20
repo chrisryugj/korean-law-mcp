@@ -44,7 +44,7 @@ export async function searchAdminAppeals(
     const appeals = result.items;
 
     if (totalCount === 0) {
-      return noResultHint(args.query || "", "행정심판")
+      return noResultHint(args.query || "", "행정심판", result.emptyConfirmed && (args.page || 1) === 1)
     }
 
     let output = `행정심판례 검색 결과 (총 ${totalCount}건, ${currentPage}페이지):\n\n`;

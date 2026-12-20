@@ -201,6 +201,8 @@ export async function searchPrecedents(
       }],
       // 다음 쪽에 후보가 남은 사건번호 검색은 실패가 아니다: 이어서 볼 쪽을 안내한다 (#226)
       isError: (result.hits.length === 0 && !result.caseNumberScan?.nextPage) || undefined,
+      ...(result.hits.length === 0 && result.attempts.length > 0 && result.attempts.every(a => a.emptyConfirmed)
+        ? { _meta: { emptyConfirmed: true as const } } : {}),
     };
   } catch (error) {
     return formatToolError(error, "search_precedents")

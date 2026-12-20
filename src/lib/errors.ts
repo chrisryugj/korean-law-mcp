@@ -78,7 +78,7 @@ export class LawApiError extends Error {
  *
  * [NOT_FOUND] 프리픽스로 LLM이 기계적으로 실패를 감지하게 함 (환각 방지 v3.5.4)
  */
-export function noResultHint(query: string, label?: string): ToolResponse {
+export function noResultHint(query: string, label?: string, emptyConfirmed = false): ToolResponse {
   const prefix = label ? `${label} ` : ""
   const keywords = query.trim().split(/\s+/)
   const lines = [`[NOT_FOUND] ${prefix}'${query}' 검색 결과가 없습니다.`]
@@ -96,6 +96,7 @@ export function noResultHint(query: string, label?: string): ToolResponse {
   return {
     content: [{ type: "text", text: lines.join("\n") }],
     isError: true,
+    ...(emptyConfirmed ? { _meta: { emptyConfirmed: true as const } } : {}),
   }
 }
 

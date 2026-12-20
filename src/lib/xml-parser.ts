@@ -3,6 +3,29 @@
  * 법제처 API 응답 XML 파싱용
  */
 
+import { DOMParser } from "@xmldom/xmldom"
+
+/** 기존 파싱 결과는 유지하되, 명시적 첫 쪽 0건만 기계 판독용으로 확인한다. */
+function confirmsEmptySearch(xml: string, rootTag: string, itemTag: string, totalTag: string, pageTag: string): boolean {
+  if (!rootTag) return false
+  try {
+    const doc = new DOMParser({ onError: () => { throw new Error("Invalid search XML") } })
+      .parseFromString(xml, "application/xml")
+    const root = doc.documentElement
+    if (!root || root.tagName !== rootTag || doc.doctype) return false
+    const fields = Array.from(root.childNodes).filter(node => node.nodeType === 1)
+    const hasValue = (tag: string, value: string) => {
+      const matches = fields.filter(node => node.nodeName === tag)
+      return matches.length === 1 && matches[0].textContent?.trim() === value &&
+        Array.from(matches[0].childNodes).every(node => node.nodeType === 3 || node.nodeType === 4)
+    }
+    return hasValue(totalTag, "0") && hasValue(pageTag, "1") &&
+      root.getElementsByTagName(itemTag).length === 0
+  } catch {
+    return false
+  }
+}
+
 /**
  * HTML 태그 제거 (검색 결과의 하이라이트 태그 등)
  * 예: <strong class="tbl_tx_type">지방</strong>자치법 → 지방자치법
@@ -66,7 +89,7 @@ export function parseSearchXML<T>(
   itemTag: string,
   fieldExtractor: (content: string) => T,
   options?: { totalTag?: string; pageTag?: string; useIndexOf?: boolean }
-): { totalCnt: number; page: number; items: T[] } {
+): { totalCnt: number; page: number; items: T[]; emptyConfirmed?: true } {
   const totalTag = options?.totalTag ?? "totalCnt"
   const pageTag = options?.pageTag ?? "page"
 
@@ -108,7 +131,11 @@ export function parseSearchXML<T>(
     items.push(fieldExtractor(match[1]))
   }
 
-  return { totalCnt, page, items }
+  return {
+    totalCnt, page, items,
+    ...(totalCnt === 0 && confirmsEmptySearch(xml, rootTag, itemTag, totalTag, pageTag)
+      ? { emptyConfirmed: true as const } : {}),
+  }
 }
 
 /**
