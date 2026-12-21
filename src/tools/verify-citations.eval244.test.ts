@@ -171,6 +171,20 @@ describe("맞는 인용을 어긋남이라 하지 않기", () => {
     expect(r).toContain("✓ 의료법 제21조(기록 열람 등) 실존")
   })
 
+  it("조건·범위를 적은 작성자 메모 괄호는 조 제목이 아니다(조 제목 끝의 '경우'·'때'는 그대로 제목)", async () => {
+    // 평가 세트 d045: "같은 법 시행령 제41조제2항제2호(해당하는 경우에만)"
+    const memo = "「통신비밀보호법」 제15조의2제2항, 「통신비밀보호법 시행령」 제41조제2항제2호(해당하는 경우에만)"
+    expect(parseCitations(memo, Infinity)[1].claimTitle).toBeUndefined()
+    for (const m of ["(공무원에 한함)", "(사업자만)", "(해당되는 경우)"]) expect(parseCitations(`「건축법」 제11조${m}`, Infinity)[0].claimTitle).toBeUndefined()
+    const unit = { 조문번호: "41", 조문제목: "전기통신사업자의 협조의무 등", 항: [{ 항번호: "②", 항내용: "② 보관기간은 다음 각 호와 같다.", 호: [{ 호번호: "2.", 호내용: "2. 법 제2조제11호마목 및 사목에 따른 통신사실확인자료 : 3개월" }] }] }
+    const r = await run("통신비밀보호법 시행령", unit, "「통신비밀보호법 시행령」 제41조제2항제2호(해당하는 경우에만)")
+    expect(r).not.toContain("CONTENT_MISMATCH")
+    // 현행 조 제목(민사소송법 제95조·제386조, 가족관계의 등록 등에 관한 법률 제47조)은 '경우'·'때'로 끝나도 제목으로 읽는다
+    for (const [cite, title] of [["민사소송법 제95조", "소송대리권이 소멸되지 아니하는 경우"], ["민사소송법 제386조", "화해가 성립된 경우"], ["가족관계의 등록 등에 관한 법률 제47조", "친생부인의 소를 제기한 때"]]) {
+      expect(parseCitations(`${cite}(${title})`, Infinity)[0].claimTitle).toBe(title)
+    }
+  })
+
   it("옛 표기 '연 5푼'·'연 5분' 은 5퍼센트다", async () => {
     expect(quantitiesOf("다른 법률의 규정이나 당사자의 약정이 없으면 연 5분으로 한다.").map((q) => q.key)).toContain("5%")
     expect(quantitiesOf("5분 이내에 신고한다").map((q) => q.key)).not.toContain("5%")
