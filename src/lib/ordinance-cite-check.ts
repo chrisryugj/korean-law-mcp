@@ -9,6 +9,7 @@ import type { LawApiClient } from "./api-client.js"
 import { toArray } from "./xml-parser.js"
 import { CIRCLED_DIGITS, cleanHtml } from "./article-parser.js"
 import { rethrowIfFatal } from "./fatal-errors.js"
+import { bracketedStatuteInClause } from "./bracketed-statute.js"
 
 export interface OrdinanceCite {
   /** 조례 쪽 자리 ("제15조") */
@@ -57,8 +58,11 @@ export function extractOrdinanceCites(
       return lastAmendDate(text.slice(start, end)) ?? articleDate
     }
     let lastLaw = baseLaw
+    let lastEnd = 0
     for (const m of text.matchAll(CITE_RE)) {
       const refDate = refDateAt(m.index!)
+      const gap = text.slice(lastEnd, m.index)
+      lastEnd = m.index! + m[0].length
       let law: string | undefined
       if (m[2]) {
         if (!/(법|법률|시행령|시행규칙)$/.test(m[2].trim())) continue
@@ -67,6 +71,9 @@ export function extractOrdinanceCites(
         const base = law.replace(/\s*(시행령|시행규칙)$/, "")
         if (/(법|법률)$/.test(base)) lastLaw = base
       } else if (/^같은/.test(m[1])) {
+        // 앞 인용 뒤 같은 절 안에서 조 번호 없이 낫표로만 든 법률을 가리킨다(#246)
+        const bracketed = bracketedStatuteInClause(gap)
+        if (bracketed) lastLaw = bracketed.name.replace(/\s*(시행령|시행규칙)$/, "")
         law = !lastLaw ? undefined : m[3] ? `${lastLaw} ${m[3]}` : lastLaw
       } else if (m[4] === "법") law = baseLaw
       else if (m[4] === "영" || m[4] === "시행령") law = baseLaw ? `${baseLaw} 시행령` : undefined

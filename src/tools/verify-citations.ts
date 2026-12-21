@@ -26,6 +26,7 @@ import { toArray } from "../lib/xml-parser.js"
 import { matchCitationContent } from "../lib/citation-content-matcher.js"
 import { checkHo, hoLabel, type HoCheck } from "../lib/citation-ho.js"
 import { enumerationTail, isEnumerationGap } from "../lib/citation-enum.js"
+import { bracketedStatuteInClause } from "../lib/bracketed-statute.js"
 import { verifyCaseCitations } from "../lib/case-citation.js"
 import { fetchLineageVersions, sameLawName, todayKst, versionInForce } from "../lib/law-lineage.js"
 import { rethrowIfFatal } from "../lib/fatal-errors.js"
@@ -291,6 +292,12 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
     let lawName: string | undefined
     const anaphora = lookback.match(LAW_ANAPHORA_TAIL_REGEX)
     if (anaphora) {
+      // 앞 인용 뒤 같은 절 안에서 조 번호 없이 낫표로만 든 법률을 가리킨다(#246, 「건축법」에 따른 건축물로서 같은 법 제11조)
+      const bracketed = bracketedStatuteInClause(text.slice(prevEnd, m.index))
+      if (bracketed) {
+        antecedent = bracketed.name
+        antecedentEnd = prevEnd + bracketed.index
+      }
       // 문단이 바뀌면 승계하지 않는다 — 빈 줄 뒤는 다른 법령을 다루는 단락일 수 있어
       // 잘못 승계하면 무관한 법령을 근거로 ✓/✗를 내는 더 나쁜 오답이 된다.
       const paragraphBroke = /\n\s*\n/.test(text.slice(antecedentEnd, m.index))

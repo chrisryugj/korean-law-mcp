@@ -171,6 +171,35 @@ describe("'같은 법' 조응 — 문단 경계 이후", () => {
   })
 })
 
+describe("'같은 법' 조응 — 조 번호 없이 낫표로만 든 법률 (#246)", () => {
+  it("앞 인용 뒤 낫표로만 든 법률을 가리킨다", () => {
+    const cites = parseCitations(
+      "주차장법 제19조에 따른 부설주차장은 「건축법」에 따른 건축물로서 같은 법 제11조에 따라 허가를 받은 건축물에 둔다.",
+      15
+    )
+    expect(cites.map((c) => c.lawName)).toEqual(["주차장법", "건축법"])
+  })
+
+  it("시행령·시행규칙은 떼고 법률을 가리키며, 조례·규칙은 법률로 삼지 않는다", () => {
+    expect(parseCitations("주차장법 제19조와 「건축법 시행령」에 따른 같은 법 제11조", 15)[1].lawName).toBe("건축법")
+    const ord = parseCitations("주차장법 제19조와 「서울특별시 주차장 설치 및 관리 조례」에 따른 같은 법 제11조", 15)
+    expect(ord[1].lawName).toBe("주차장법")
+  })
+
+  it("낫표 법률 뒤 절이 끊기면 그 법률을 가리키지 않는다 (법제처 해석례 21-0307)", () => {
+    const cites = parseCitations(
+      "「의료법」 제33조제2항제4호에 따르면 「민법」이나 특별법에 따라 설립된 비영리법인이 의료기관을 개설하려면 정관의 변경허가를 받아야 하고, 그 위임에 따라 같은 법 시행령 제16조제1항제2호에서는 요건을 정한다.",
+      15
+    )
+    expect(cites.map((c) => c.lawName)).toEqual(["의료법", "의료법 시행령"])
+  })
+
+  it("문단이 바뀌면 낫표 법률명도 승계하지 않는다", () => {
+    const cites = parseCitations("주차장법 제19조를 본다. 「건축법」에 따른 건축물로서\n\n같은 법 제11조에 따른다.", 15)
+    expect(cites[1].lawName).toBeUndefined()
+  })
+})
+
 describe("verifyCitations — 판례 인용 검증 범위 (#93)", () => {
   const CIVIL_LAW_XML = `<?xml version="1.0" encoding="UTF-8"?><LawSearch><totalCnt>1</totalCnt>` +
     `<law id="1"><법령일련번호>284415</법령일련번호><법령명한글><![CDATA[민법]]></법령명한글>` +
