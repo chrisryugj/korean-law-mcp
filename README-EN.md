@@ -363,10 +363,11 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.58**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.59**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.59 | `verify_citations` now reads citations at the start of a table cell (law name in the previous cell of the row), after a definition or article-title parenthesis, and "같은 영" (the same decree), "같은 조 제2항" (paragraph 2 of the same article) and "같은 항 제5호". "같은 법" (the same Act) now resolves to an Act named only in brackets without an article number. An explanatory parenthesis after a cited paragraph or item is no longer reported as a title mismatch, and the old rate notation "연 5푼" reads as 5 percent. `get_penalties` expands article ranges with branch numbers such as 44-2 to 44-4 and drops ranges of another Act. | Evaluation answers re-split into the same 89 parts: "law name extraction failed" **186 → 119 lines** · cited articles whose law, article, paragraph and item all match an answer line **486 → 528 of 588** |
 | 4.15.58 | `search_decisions` adds the result metadata `_meta.emptyConfirmed: true` only when the source explicitly reports zero results on the first page, so a real empty result can be told apart from a failed or partial response. The text output is unchanged. | Confirmed-empty signal: none → **7 decision domains** |
 | 4.15.57 | `verify_citations` now checks the cited item (호), including branch items such as 15-2. Enumerated articles ("Art. 393 and 394") take the law name of the preceding citation, and paragraph lists within one article ("para. 1 and 2") are checked too. An API-key authentication failure is no longer reported as a missing article. | Non-existent items, 6 cases: **VERIFIED → ✗ for all 6** · second article in a list: ⚠ law name not found → **verified** |
 | 4.15.56 | Case-number searches for precedents and Constitutional Court decisions no longer count a response whose page differs from the requested page, and report the search as incomplete with a hint to retry the same page. | Page 1 returned for page 2: `complete: true`, `[NOT_FOUND]` → **`complete: false`, `pageMismatch`** |
