@@ -3,6 +3,7 @@
  * 지어낸 호가 "검증됨"으로 통과하던 것을 막는다.
  */
 import { toArray } from "./xml-parser.js"
+import { parseHangNumber } from "./article-parser.js"
 
 export interface HoCite {
   ho?: number
@@ -39,4 +40,18 @@ export function checkHo(cite: HoCite, hangs: any[], body: string): HoCheck {
   if (hos.some((h: any) => hoKey(h) === want)) return { kind: "ok" }
   const nums = hos.map((h: any) => parseInt(hoKey(h), 10)).filter((n: number) => !isNaN(n))
   return nums.length ? { kind: "absent", max: Math.max(...nums) } : { kind: "unsure" }
+}
+
+/**
+ * 인용한 항·호의 글(호를 들었으면 호, 항만 들었으면 항). 항·호를 들지 않았거나 찾지 못하면 undefined.
+ * "제56조제2항제3호(거짓된 내용을 표시하는 광고)" 의 괄호는 조 제목이 아니라 그 호의 풀이일 수 있어 견줄 글이다(#244)
+ */
+export function citedUnitText(unit: any, cite: HoCite & { hang?: number }): string | undefined {
+  if (!cite.hang && !cite.ho) return undefined
+  const hangs = toArray<any>(unit?.항)
+  const scope = cite.hang ? hangs.filter((h: any) => parseHangNumber(h?.항번호) === cite.hang) : hangs
+  if (!cite.ho) return scope.length ? String(scope[0]?.항내용 ?? "") : undefined
+  const want = cite.hoBranch ? `${cite.ho}의${cite.hoBranch}` : String(cite.ho)
+  const ho = scope.flatMap((h: any) => toArray<any>(h?.호)).find((h: any) => hoKey(h) === want)
+  return ho ? String(ho.호내용 ?? "") : undefined
 }

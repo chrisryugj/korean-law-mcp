@@ -24,9 +24,10 @@ import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
 import { toArray } from "../lib/xml-parser.js"
 import { matchCitationContent } from "../lib/citation-content-matcher.js"
-import { checkHo, hoLabel, type HoCheck } from "../lib/citation-ho.js"
+import { checkHo, citedUnitText, hoLabel, type HoCheck } from "../lib/citation-ho.js"
 import { enumerationTail, isEnumerationGap } from "../lib/citation-enum.js"
 import { bracketedStatuteInClause } from "../lib/bracketed-statute.js"
+import { beforeDefinitionParen, tableCellBefore } from "../lib/citation-lookback.js"
 import { verifyCaseCitations } from "../lib/case-citation.js"
 import { fetchLineageVersions, sameLawName, todayKst, versionInForce } from "../lib/law-lineage.js"
 import { rethrowIfFatal } from "../lib/fatal-errors.js"
@@ -72,6 +73,8 @@ const DATE_REGEX = /(?<!\d)\d{4}\s*년(?:도)?(?:\s*\d{1,2}\s*월(?:\s*\d{1,2}\s
  *  분자의 "만"은 읽지 않는다. "2분의 1만 인정" 의 "만"은 조사다 */
 const FRACTION_REGEX = /(\d+(?:,\d{3})*\s*[만천백십]*|(?<![가-힣])[일이삼사오육륙칠팔구십백천]+)\s*분의\s*(\d+(?:,\d{3})*(?:\.\d+)?[천백십]*|[일이삼사오육륙칠팔구십백천]+(?![가-힣]))/g
 const SINO_DIGIT: Record<string, number> = { 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 륙: 6, 칠: 7, 팔: 8, 구: 9 }
+/** 옛 이율 표기 "연 5분"(민법 제379조)은 연 5퍼센트다. "5분의 1" 은 분수라 뺀다(#244) */
+const ANNUAL_RATE_REGEX = /(?<![가-힣])연\s*(\d+(?:\.\d+)?)\s*[분푼](?!\s*의\s*[\d일이삼사오육륙칠팔구십백천])/g
 
 /** "1억 5천만" → 150000000, "3천500만" → 35000000 */
 function koreanNumber(s: string): number {
@@ -124,6 +127,7 @@ export function quantitiesOf(text: string): Array<{ raw: string; key: string }> 
     // 3분의 2 와 6분의 4 처럼 나누어 떨어지지 않는 같은 값이 부동소수 끝자리로 갈리지 않게 반올림
     out.push({ raw: m[0].replace(/\s+/g, ""), key: `${Math.round(percent * 1e6) / 1e6}%` })
   }
+  for (const r of text.matchAll(ANNUAL_RATE_REGEX)) out.push({ raw: r[0].replace(/\s+/g, ""), key: `${Number(r[1])}%` })
   return out
 }
 
@@ -148,8 +152,13 @@ function deletedArticle(unit: any): string | undefined {
   return m[1] ? m[1].replace(/[<>]/g, "").trim() : ""
 }
 
-// 조문 인용 패턴 — "제N조", "제N조의M", "제N조 제K항 제L호", "제L호의P"
-const ARTICLE_REGEX = /제\s*(\d+)\s*조(?:\s*의\s*(\d+))?(?:\s*제\s*(\d+)\s*항)?(?:\s*제\s*(\d+)\s*호(?:\s*의\s*(\d+))?)?/g
+// 조문 인용 패턴 — "제N조", "제N조의M", "제N조 제K항 제L호", "제L호의P".
+// "같은 조 제K항"·"같은 항 제L호" 는 앞 인용의 조·항이다(#244, 법제처 해석례가 즐겨 쓴다)
+const ARTICLE_REGEX = /(?:제\s*(\d+)\s*조(?:\s*의\s*(\d+))?|같은\s*(조|항)(?=\s*제\s*\d+\s*[항호]))(?:\s*제\s*(\d+)\s*항)?(?:\s*제\s*(\d+)\s*호(?:\s*의\s*(\d+))?)?/g
+// 조 제목 괄호 뒤의 항·호. "제21조(처분의 사전 통지) 제1항" (#244)
+const TITLE_THEN_UNIT_REGEX = /^\s*\([^()\n]{1,40}\)\s*(?:제\s*(\d+)\s*항)?(?:\s*제\s*(\d+)\s*호(?:\s*의\s*(\d+))?)?/
+// "같은 영" 은 앞의 시행령이다(#244)
+const DECREE_ANAPHORA_TAIL_REGEX = /(?:^|[^가-힣])같은\s*영\s*$/
 
 // 조문 인용 직전 30자에서 법령명 스캔 — "XX법/법률/시행령/시행규칙/규칙/규정/조례"로 끝나는 것.
 // 가운뎃점은 INTERPUNCT_CHARS 전체를 허용 — 일부만 넣으면 '표시‧광고에 관한 법률'이
@@ -204,11 +213,13 @@ export function lawNameCandidates(lawName: string): string[] {
 // 이 경우 조문 실존 검증에 진입하지 못해 없는 조문·없는 항도 ✗로 잡히지 않는다.
 // = 환각 탐지가 조용히 미가동. 따라서 닫는 인용기호를 먼저 벗긴다.
 export function lawNameFromCitationContext(lookbackRaw: string): string | undefined {
-  const lookback = lookbackRaw.replace(/[\s」』】〕>]+$/, "")
+  // 낫표 뒤 조사("「행정사법」에서 제2조")와 마크다운 강조 표시("공원녹지법 **제49조")도 벗긴다(#244)
+  const lookback = lookbackRaw.replace(/([」』])\s*(?:에서|의|상)\s*$/, "$1").replace(/[\s」』】〕>*]+$/, "")
   const m = lookback.match(LAW_NAME_REGEX)
   if (!m) return undefined
   const name = m[1].replace(/\s+/g, " ").trim().replace(LAW_NAME_STOPWORDS, "").trim()
-  return name.length >= 2 ? name : undefined
+  // 문장 낱말 뒤의 맨 "법"("상태에 따라 법 제25조")은 어느 법인지 모른다. 법령명은 "법"을 띄어 쓰지 않는다(#244, 전에는 ✗ 법령 없음)
+  return name.length >= 2 && !/\s법$/.test(name) ? name : undefined
 }
 
 // "같은 법"·"동법" 조응(anaphora). 「A법」 제N조 및 같은 법 시행규칙 제M조 는 법제처 조문·
@@ -250,11 +261,12 @@ function extractClaimTitle(after: string): string | undefined {
   if (/(개정|신설|삭제|전문개정|본조신설)/.test(t)) return undefined  // 개정이력 괄호
   if (/\d{4}\s*\.\s*\d/.test(t)) return undefined             // 날짜(2020. 1. …)
   if (/^제?\s*\d+\s*(항|호|목|조)/.test(t)) return undefined    // 항/호/목 참조
+  if (/^(?:국가법령정보센터|법제처|출처|원문|링크|바로가기)$/.test(t)) return undefined  // 출처 표시("[의료법 제21조(국가법령정보센터)](…)", #244)
   return t
 }
 
-/** 인용 뒤 같은 문장의 끝. 마침표·줄바꿈·다음 조문 인용. 숫자 사이 점("1.5배")은 소수점이라 끊지 않는다 */
-const SENTENCE_END_REGEX = /(?<!\d)\.|\.(?!\d)|[。!?\n]|제\s*\d+\s*조/
+/** 인용 뒤 같은 문장의 끝. 마침표·줄바꿈·다음 조문 인용·다음 낫표 이름(#244). 숫자 사이 점("1.5배")은 소수점이라 끊지 않는다 */
+const SENTENCE_END_REGEX = /(?<!\d)\.|\.(?!\d)|[。!?\n「]|제\s*\d+\s*조/
 /** 점 찍은 날짜("2024. 3. 1."·"2024.3.1."·"2024. 3."). 문장 끝을 찾기 전에 같은 길이의 공백으로 가린다 */
 const DOTTED_DATE_REGEX = /(?<!\d)\d{4}\.[ \t]*\d{1,2}\.(?:[ \t]*\d{1,2}\.)?/g
 
@@ -270,6 +282,11 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
   let prevCitationEnd = 0
   // 직전 인용의 법령명. "민법 제393조 및 제394조" 처럼 접속어만 사이에 두고 나열하면 잇는다(#244)
   let prevLawName: string | undefined
+  // 직전 인용의 조·항. "같은 조 제2항"·"같은 항 제5호" 가 가리킨다. 법령명을 모르는 인용 뒤에는 없다(#244)
+  let lastArticle: { lawName: string; jo: number; joBranch?: number; hang?: number; end: number } | undefined
+  // "같은 영" 이 가리키는 앞의 시행령(#244)
+  let decree: string | undefined
+  let decreeEnd = 0
   const add = (c: ParsedCitation) => {
     const key = `${(c.lawName || "_").toLowerCase()}::${c.joCode}::${c.hang ?? ""}::${c.ho ?? ""}::${c.hoBranch ?? ""}`
     if (seen.has(key) || citations.length >= maxCitations) return
@@ -280,18 +297,44 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
   ARTICLE_REGEX.lastIndex = 0
   let m: RegExpExecArray | null
   while ((m = ARTICLE_REGEX.exec(text)) !== null && citations.length < maxCitations) {
-    const [raw, joStr, branchStr, hangStr, hoStr, hoBranchStr] = m
-    if (!joStr) continue
+    let [matched, joStr, branchStr, same, hangStr, hoStr, hoBranchStr] = m
+    // "제82조의 5년 규정": 띄어 쓴 "의" 뒤 수량은 가지번호가 아니다(#244, 지방재정법 제82조를 "제82조의5 없음" ✗ 로 냈다)
+    if (branchStr && /의\s+\d+$/.test(matched) && /^\s*(?:년|개월|일|시간|원|퍼센트|%|배|명|회)/.test(text.slice(m.index + matched.length))) {
+      matched = matched.replace(/\s*의\s+\d+$/, "")
+      branchStr = ""
+    }
+    // "제21조(처분의 사전 통지) 제1항": 조 제목 괄호 뒤의 항·호도 이 인용이다(#244)
+    const afterIdx = m.index + matched.length
+    const titled = joStr && !hangStr && !hoStr ? text.slice(afterIdx, afterIdx + 60).match(TITLE_THEN_UNIT_REGEX) : null
+    const titledUnit = !!titled && !!(titled[1] || titled[2])
+    if (titledUnit) [hangStr, hoStr, hoBranchStr] = [titled![1], titled![2], titled![3]]
+    const end = titledUnit ? afterIdx + titled![0].length : afterIdx
+    const raw = text.slice(m.index, end)
 
-    // 직전 30자에서 법령명 역추적 (직전 인용 뒤로만)
     const prevEnd = prevCitationEnd
-    const lookbackStart = Math.max(0, m.index - 30, prevCitationEnd)
-    const lookback = text.slice(lookbackStart, m.index)
-    prevCitationEnd = m.index + raw.length
+    prevCitationEnd = end
+
+    // 직전 30자에서 법령명 역추적 (직전 인용 뒤로만). 표 칸 첫머리 인용은 같은 행 바로 앞 칸을, 정의 괄호("(이하 …이라 함)")는 건너뛰고 본다(#244)
+    const cell = tableCellBefore(text, m.index)
+    const nameEnd = cell === undefined ? beforeDefinitionParen(text, m.index, prevEnd) : m.index
+    const lookbackStart = Math.max(0, nameEnd - 30, prevEnd)
+    const lookback = cell ?? text.slice(lookbackStart, nameEnd)
 
     let lawName: string | undefined
+    let jo = parseInt(joStr, 10)
+    let joBranch = branchStr ? parseInt(branchStr, 10) : undefined
     const anaphora = lookback.match(LAW_ANAPHORA_TAIL_REGEX)
-    if (anaphora) {
+    if (same) {
+      // "같은 조 제2항"·"같은 항 제5호": 같은 문단 앞 인용의 조(같은 항이면 그 항까지). 그 인용의 법령명을 모르면 읽지 않는다
+      const prev = lastArticle
+      if (!prev || /\n\s*\n/.test(text.slice(prev.end, m.index)) || (same === "항" && (hangStr || prev.hang === undefined))) continue
+      ;({ lawName, jo, joBranch } = prev)
+      if (same === "항") hangStr = String(prev.hang)
+    } else if (DECREE_ANAPHORA_TAIL_REGEX.test(lookback)) {
+      // "같은 영": 같은 문단 앞의 시행령
+      if (/\n\s*\n/.test(text.slice(decreeEnd, m.index))) decree = undefined
+      lawName = decree
+    } else if (anaphora) {
       // 앞 인용 뒤 같은 절 안에서 조 번호 없이 낫표로만 든 법률을 가리킨다(#246, 「건축법」에 따른 건축물로서 같은 법 제11조)
       const bracketed = bracketedStatuteInClause(text.slice(prevEnd, m.index))
       if (bracketed) {
@@ -306,7 +349,7 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
       if (paragraphBroke) antecedent = undefined
       lawName = resolveLawAnaphora(anaphora[1].trim(), antecedent)
       antecedentEnd = m.index
-    } else if (prevEnd > 0 && lookbackStart === prevEnd && isEnumerationGap(lookback)) {
+    } else if (cell === undefined && prevEnd > 0 && lookbackStart === prevEnd && isEnumerationGap(lookback)) {
       lawName = prevLawName
     } else {
       lawName = lawNameFromCitationContext(lookback)
@@ -318,9 +361,11 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
     }
 
     prevLawName = lawName
+    if (lawName && /시행령$/.test(lawName)) {
+      decree = lawName
+      decreeEnd = m.index
+    }
 
-    const jo = parseInt(joStr, 10)
-    const joBranch = branchStr ? parseInt(branchStr, 10) : undefined
     const displayArticle = joBranch ? `제${jo}조의${joBranch}` : `제${jo}조`
 
     let joCode: string
@@ -330,15 +375,14 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
       continue
     }
 
-    // 조문 번호 바로 뒤 "(제목)" 캡처 — 내용검증(matchCitationContent)용
-    const afterIdx = m.index + raw.length
-    const claimTitle = extractClaimTitle(text.slice(afterIdx, afterIdx + 45))
+    // 조문 번호 바로 뒤 "(제목)" 캡처 — 내용검증(matchCitationContent)용. "같은 조 제4항(…)" 의 괄호는 조 제목이 아니다
+    const claimTitle = same ? undefined : extractClaimTitle(text.slice(afterIdx, afterIdx + 45))
     // 같은 문장. 마침표·줄바꿈·다음 조문 인용 앞까지(150자 안). 점 찍은 날짜("2024. 3. 1.")의 점에서는 끊지 않는다
-    const tail = text.slice(afterIdx, afterIdx + 150)
+    const tail = text.slice(end, end + 150)
     const stop = tail.replace(DOTTED_DATE_REGEX, d => " ".repeat(d.length)).search(SENTENCE_END_REGEX)
     const claimText = stop >= 0 ? tail.slice(0, stop) : tail
 
-    const hang = hangStr ? parseInt(hangStr, 10) : undefined
+    let hang = hangStr ? parseInt(hangStr, 10) : undefined
     const ho = hoStr ? parseInt(hoStr, 10) : undefined
     add({
       raw: raw.trim(),
@@ -354,10 +398,12 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
       claimText,
     })
     // 같은 조의 항·호 나열("제1항 및 제2항", "제1호, 제2호"). 다음 인용의 역추적은 나열 끝 뒤부터
-    for (const t of enumerationTail(text, afterIdx, { hang, ho })) {
-      add({ raw: text.slice(afterIdx, t.end).trim(), lawName, jo, joBranch, hang: t.hang, ho: t.ho, hoBranch: t.hoBranch, joCode, displayArticle })
+    for (const t of enumerationTail(text, end, { hang, ho })) {
+      add({ raw: text.slice(end, t.end).trim(), lawName, jo, joBranch, hang: t.hang, ho: t.ho, hoBranch: t.hoBranch, joCode, displayArticle })
       prevCitationEnd = t.end
+      hang = t.hang
     }
+    lastArticle = lawName ? { lawName, jo, joBranch, hang, end: prevCitationEnd } : undefined
   }
   return citations
 }
@@ -638,9 +684,15 @@ async function verifyOne(
 
     // 내용검증: 인용한 조문 제목이 실제 조문제목과 일치하는지 (lexdiff matchCitationContent 이식).
     // "존재하는 조문에 엉뚱한 제목 붙인 환각"(예: 제750조(계약해제) ← 실제 불법행위) 탐지.
+    // 항·호를 든 인용 뒤 괄호는 그 항·호의 풀이일 수 있어 그 글과도 견준다(#244, "제56조제2항제3호(거짓된 내용을 표시하는 광고)")
+    let titleFromUnit = false
     if (cite.claimTitle && found.조문제목) {
       const cm = matchCitationContent(cite.claimTitle, String(found.조문제목))
-      if (!cm.matched) {
+      const unitText = cm.matched ? undefined : citedUnitText(found, cite)
+      const um = unitText ? matchCitationContent(cite.claimTitle, unitText) : undefined
+      // 풀이는 호 글을 줄여 쓰기도 한다("심의를 받지 아니한 광고" ← "심의를 받지 아니하거나 … 광고"). 괄호 글의 6할 이상이 이어서 있으면 같다고 본다
+      titleFromUnit = !!um && (um.matched || um.score >= 0.6)
+      if (!cm.matched && !titleFromUnit) {
         return `✗ ${officialLabel} — [CONTENT_MISMATCH] 인용 제목 '${cite.claimTitle}' ≠ 실제 조문제목 '${found.조문제목}' (단순 표기차이 아니면 인용 오류)`
       }
     }
@@ -693,7 +745,7 @@ async function verifyOne(
       const hangs = toArray<any>(found.항)
       const bad = hoVerdict(checkHo(cite, hangs, articleBody(hangs)), hoLabel(cite), "조문")
       if (bad) return bad
-      return numberCheck(`✓ ${officialLabel}${joTitle} ${hoLabel(cite)} 실존${cite.claimTitle ? " · 제목 일치" : ""}`)
+      return numberCheck(`✓ ${officialLabel}${joTitle} ${hoLabel(cite)} 실존${cite.claimTitle && !titleFromUnit ? " · 제목 일치" : ""}`)
     }
 
     return numberCheck(`✓ ${officialLabel}${joTitle} 실존${cite.claimTitle ? " · 제목 일치" : ""}`)

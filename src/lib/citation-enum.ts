@@ -6,13 +6,14 @@
 import { INTERPUNCT_CHARS } from "./law-search.js"
 
 const CONNECTOR = `(?:[,，${INTERPUNCT_CHARS}~∼]|및|또는|와|과|내지|부터)`
-const GAP_RE = new RegExp(`^\\s*${CONNECTOR}\\s*$`)
+// 앞 인용 뒤 조 제목 괄호는 건너뛴다: "「형법」 제136조(공무집행방해), 제144조"
+const GAP_RE = new RegExp(`^\\s*(?:\\([^()\\n]{1,40}\\)\\s*)?${CONNECTOR}\\s*$`)
 // "및 제2항", "및 제2항 제3호". 항에는 가지번호가 없다
 const HANG_TAIL_RE = new RegExp(`^\\s*${CONNECTOR}\\s*제\\s*(\\d+)\\s*항(?:\\s*제\\s*(\\d+)\\s*호(?:\\s*의\\s*(\\d+))?)?`)
 // ", 제2호", "및 제15호의2". "제2호서식" 은 호가 아니다
 const HO_TAIL_RE = new RegExp(`^\\s*${CONNECTOR}\\s*제\\s*(\\d+)\\s*호(?:\\s*의\\s*(\\d+))?(?!\\s*서식)`)
 
-/** 앞 인용 끝과 이 인용 사이가 나열 접속어(및·또는·와·과·내지·부터·쉼표·가운뎃점) 하나뿐인가 */
+/** 앞 인용 끝과 이 인용 사이가 (조 제목 괄호와) 나열 접속어(및·또는·와·과·내지·부터·쉼표·가운뎃점) 하나뿐인가 */
 export function isEnumerationGap(between: string): boolean {
   return GAP_RE.test(between)
 }
