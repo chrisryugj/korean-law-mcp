@@ -25,7 +25,7 @@ import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
 import { toArray } from "../lib/xml-parser.js"
 import { matchCitationContent } from "../lib/citation-content-matcher.js"
-import { checkHo, citedUnitText, hoLabel, type HoCheck } from "../lib/citation-ho.js"
+import { checkHo, citedUnitText, deletedUnit, hoLabel, type HoCheck } from "../lib/citation-ho.js"
 import { crimeNameMatchesTitle } from "../lib/citation-title.js"
 import { enumerationTail, isEnumerationGap } from "../lib/citation-enum.js"
 import { bracketedStatuteInClause } from "../lib/bracketed-statute.js"
@@ -722,6 +722,7 @@ async function verifyOne(
     // 호 검사 결과를 판정 문구로. where = "제2항 제3호"·"제3호", whole = 호가 없을 때 무엇이 호로 나뉘지 않았는지
     const hoVerdict = (r: HoCheck, where: string, whole: string): string | undefined => {
       if (r.kind === "unsure") return `⚠ ${officialLabel}${joTitle} 실존, ${where} 확인 실패 (API 응답 형식 이상)`
+      if (r.kind === "deleted") return `✗ ${officialLabel}${joTitle} ${where}. [DELETED] 삭제된 호${r.date ? ` (${r.date})` : ""}. 현행 법령에 없는 호이므로 인용에서 빼거나 옛 조문임을 밝힐 것`
       if (r.kind === "absent") return `✗ ${officialLabel}${joTitle} — [NOT_FOUND] ${where} 없음 (${r.max ? `최대 제${r.max}호` : `호로 나뉘지 않은 ${whole}`})`
       return undefined
     }
@@ -735,8 +736,12 @@ async function verifyOne(
         .filter((n: number) => !isNaN(n))
 
       if (hangNumbers.includes(cite.hang)) {
+        const hang = hangs.find((h: any) => parseHangNumber(h.항번호) === cite.hang)
+        const gone = deletedUnit(String(hang?.항내용 ?? ""))
+        if (gone !== undefined) {
+          return `✗ ${officialLabel}${joTitle} 제${cite.hang}항. [DELETED] 삭제된 항${gone ? ` (${gone})` : ""}. 현행 법령에 없는 항이므로 인용에서 빼거나 옛 조문임을 밝힐 것`
+        }
         if (cite.ho) {
-          const hang = hangs.find((h: any) => parseHangNumber(h.항번호) === cite.hang)
           const where = `제${cite.hang}항 ${hoLabel(cite)}`
           return hoVerdict(checkHo(cite, [hang], String(hang?.항내용 ?? "")), where, "항")
             ?? numberCheck(`✓ ${officialLabel}${joTitle} ${where} 실존`)

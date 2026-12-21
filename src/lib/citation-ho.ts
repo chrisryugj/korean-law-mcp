@@ -3,7 +3,7 @@
  * 지어낸 호가 "검증됨"으로 통과하던 것을 막는다.
  */
 import { toArray } from "./xml-parser.js"
-import { parseHangNumber } from "./article-parser.js"
+import { CIRCLED_DIGITS, parseHangNumber } from "./article-parser.js"
 
 export interface HoCite {
   ho?: number
@@ -11,7 +11,16 @@ export interface HoCite {
   hoBranch?: number
 }
 
-export type HoCheck = { kind: "ok" } | { kind: "absent"; max: number } | { kind: "unsure" }
+export type HoCheck = { kind: "ok" } | { kind: "deleted"; date: string } | { kind: "absent"; max: number } | { kind: "unsure" }
+
+// 번호 뒤 본문이 "삭제 <날짜>" 뿐인 항·호. 법제처는 "5. 삭제<2020.12.29>"·"② 삭제 <2016.5.29>" 로 준다(2026-12-22 실측, 의료법 제66조)
+const DELETED_UNIT_RE = new RegExp(`^(?:[${CIRCLED_DIGITS}]|\\d+(?:의\\d+)?\\.)?\\s*삭제\\s*(<[^>]*>)?$`)
+
+/** 삭제된 항·호면 삭제 날짜(없으면 빈 문자열), 아니면 undefined */
+export function deletedUnit(text: string): string | undefined {
+  const m = text.replace(/\s+/g, " ").trim().match(DELETED_UNIT_RE)
+  return m ? (m[1] ?? "").replace(/[<>]/g, "").trim() : undefined
+}
 
 /** "제1호" · "제1호의2" */
 export function hoLabel(c: HoCite): string {
@@ -37,7 +46,12 @@ export function checkHo(cite: HoCite, hangs: any[], body: string): HoCheck {
   const hos = hangs.flatMap((h: any) => toArray<any>(h?.호))
   if (hos.length === 0) return /각\s*호/.test(body) ? { kind: "unsure" } : { kind: "absent", max: 0 }
   const want = cite.hoBranch ? `${cite.ho}의${cite.hoBranch}` : String(cite.ho)
-  if (hos.some((h: any) => hoKey(h) === want)) return { kind: "ok" }
+  const hit = hos.find((h: any) => hoKey(h) === want)
+  if (hit) {
+    // 번호는 남아 있어도 삭제된 호는 현행 호가 아니다(#244 c d071, 의료법 제66조제1항제5호)
+    const date = deletedUnit(String(hit.호내용 ?? ""))
+    return date === undefined ? { kind: "ok" } : { kind: "deleted", date }
+  }
   const nums = hos.map((h: any) => parseInt(hoKey(h), 10)).filter((n: number) => !isNaN(n))
   return nums.length ? { kind: "absent", max: Math.max(...nums) } : { kind: "unsure" }
 }
