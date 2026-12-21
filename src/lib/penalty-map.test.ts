@@ -30,6 +30,27 @@ describe("의무 조문 → 벌칙 조문", () => {
     expect(articleRefs("제44조의4제1항").has("44")).toBe(false)
   })
 
+  it("범위의 가지번호(의N)를 펼치고, 「다른 법」 범위는 끝 조까지 뺀다 (#247)", () => {
+    const sorted = (s: string) => [...articleRefs(s)].sort()
+    // 같은 조 안의 범위는 가지번호로 펼친다
+    expect(sorted("제44조의2부터 제44조의4까지의 규정을 위반한 자")).toEqual(["44의2", "44의3", "44의4"])
+    expect(sorted("제44조부터 제44조의3까지")).toEqual(["44", "44의2", "44의3"])
+    // 가지조로 시작하는 범위에 본조(제9조)는 들지 않는다
+    expect(sorted("제9조의2부터 제12조까지의 규정을 위반한 자")).toEqual(["10", "11", "12", "9의2"])
+    expect(articleRefs("「민법」 제750조부터 제752조까지에 따른 손해배상").size).toBe(0)
+    expect(sorted("「민법」 제750조부터 제752조까지에 따른 손해배상을 하고 제20조를 위반한 자")).toEqual(["20"])
+    // get_penalties 의 위치 목록: 제44조의3 위반이 그 호를 찾고, 제9조·제751조 위반은 관계없는 호를 받지 않는다
+    const idx = dutyIndex("제110조", ["1. 제44조의2부터 제44조의4까지의 규정을 위반한 자", "2. 제9조의2부터 제12조까지의 규정을 위반한 자", "3. 「민법」 제750조부터 제752조까지를 위반한 자"].join("\n"))
+    expect(idx.get("44의3")).toEqual(["제110조제1호"])
+    expect(idx.has("9")).toBe(false)
+    expect(idx.has("751")).toBe(false)
+  })
+
+  it("본조와 가지조가 섞인 범위: 가운데 조는 본조만, 끝 조는 본조와 그 가지조를 넣는다 (#247)", () => {
+    // 제44조의3 이후 가지조가 몇 개인지는 글만으로 알 수 없어 넣지 않는다. 제45조의2·제45조의3 은 제45조의3 까지 있으니 범위 안이다
+    expect([...articleRefs("제44조의2부터 제46조의3까지")].sort()).toEqual(["44의2", "45", "46", "46의2", "46의3"])
+  })
+
   it("duty 를 지목한 호와 그 항 머리만 남긴다", () => {
     expect(filterPenaltyBody(ART116, "48")).toBe([ART116.split("\n")[2], ART116.split("\n")[4]].join("\n"))
     expect(filterPenaltyBody(ART116, "76의2")).toBe([ART116.split("\n")[0], ART116.split("\n")[1]].join("\n"))

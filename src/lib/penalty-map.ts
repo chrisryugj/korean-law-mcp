@@ -18,22 +18,44 @@ export function parseArticleNo(raw: string | undefined): string | undefined {
 }
 
 const REF_RE = /제\s*(\d+)\s*조(?:\s*의\s*(\d+))?/g
-// 범위 사이 괄호도 받는다: 「제32조(제6호는 제외한다)부터 제34조까지」(도로교통법 시행령 별표 6)
-const RANGE_RE = /제\s*(\d+)\s*조(?:\s*의\s*\d+)?(?:\s*\([^)]{0,40}\))?\s*부터\s*제\s*(\d+)\s*조(?:\s*의\s*\d+)?\s*까지/g
+// 범위 사이 괄호도 받는다: 「제32조(제6호는 제외한다)부터 제34조까지」(도로교통법 시행령 별표 6). 양 끝의 가지번호도 읽는다(#247)
+const RANGE_RE = /제\s*(\d+)\s*조(?:\s*의\s*(\d+))?(?:\s*\([^)]{0,40}\))?\s*부터\s*제\s*(\d+)\s*조(?:\s*의\s*(\d+))?\s*까지/g
+const otherLawBefore = (text: string, at: number) => /」\s*$/.test(text.slice(Math.max(0, at - 3), at))
+const artKey = (no: number, branch: number) => (branch ? `${no}의${branch}` : String(no))
 
 /**
- * 글에 나온 이 법의 조 번호("48", "44의2"). 「다른 법」 제N조는 뺀다(「민법」 제767조).
- * "제78조부터 제80조까지"는 78·79·80 을 모두 넣는다
+ * "제A조(의a)부터 제B조(의b)까지" 안의 조. 같은 조 안이면 가지번호로 펼친다("제44조의2부터 제44조의4까지" → 44의2·44의3·44의4).
+ * 조가 다르면 가지조로 시작한 범위에 본조 A 는 넣지 않고, 가운데 조는 본조만 넣는다(그 가지조가 몇 개인지는 글만으로 알 수 없다).
+ * 끝 조가 가지조면 본조 B 와 B의2…B의b 를 넣는다(B의b 가 있으면 그 앞 가지조도 범위 안이다). "의1" 가지조는 없다
+ */
+function rangeArticles(a: number, aBranch: number, b: number, bBranch: number): string[] {
+  if (a === b) {
+    if (bBranch <= aBranch) return []
+    const out = aBranch ? [] : [artKey(a, 0)]
+    for (let n = Math.max(aBranch, 2); n <= bBranch; n++) out.push(artKey(a, n))
+    return out
+  }
+  if (b < a || b - a > 200) return []
+  const out = [artKey(a, aBranch)]
+  for (let n = a + 1; n <= b; n++) out.push(String(n))
+  for (let n = 2; n <= bBranch; n++) out.push(artKey(b, n))
+  return out
+}
+
+/**
+ * 글에 나온 이 법의 조 번호("48", "44의2"). 「다른 법」 제N조는 뺀다(「민법」 제767조). 범위는 펼치고, 「다른 법」 범위는
+ * 끝 조까지 뺀다(「민법」 제750조부터 제752조까지, #247). "제78조부터 제80조까지"는 78·79·80 을 모두 넣는다
  */
 export function articleRefs(text: string): Set<string> {
   const out = new Set<string>()
-  for (const m of text.matchAll(REF_RE)) {
-    if (/」\s*$/.test(text.slice(Math.max(0, m.index! - 3), m.index))) continue
-    out.add(m[2] ? `${Number(m[1])}의${Number(m[2])}` : String(Number(m[1])))
-  }
+  const otherLawSpans: Array<[number, number]> = []
   for (const m of text.matchAll(RANGE_RE)) {
-    const a = Number(m[1]), b = Number(m[2])
-    if (b > a && b - a <= 200) for (let n = a; n <= b; n++) out.add(String(n))
+    if (otherLawBefore(text, m.index!)) { otherLawSpans.push([m.index!, m.index! + m[0].length]); continue }
+    for (const k of rangeArticles(Number(m[1]), Number(m[2] ?? 0), Number(m[3]), Number(m[4] ?? 0))) out.add(k)
+  }
+  for (const m of text.matchAll(REF_RE)) {
+    if (otherLawBefore(text, m.index!) || otherLawSpans.some(([s, e]) => m.index! >= s && m.index! < e)) continue
+    out.add(artKey(Number(m[1]), Number(m[2] ?? 0)))
   }
   return out
 }
