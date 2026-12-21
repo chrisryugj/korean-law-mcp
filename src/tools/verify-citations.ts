@@ -26,7 +26,7 @@ import { formatToolError } from "../lib/errors.js"
 import { toArray } from "../lib/xml-parser.js"
 import { matchCitationContent } from "../lib/citation-content-matcher.js"
 import { checkHo, citedUnitText, deletedUnit, hoLabel, type HoCheck } from "../lib/citation-ho.js"
-import { compareCitedTitle, crimeNameMatchesTitle } from "../lib/citation-title.js"
+import { compareCitedTitle, crimeNameMatchesTitle, narrowsTitle } from "../lib/citation-title.js"
 import { enumerationTail, isEnumerationGap } from "../lib/citation-enum.js"
 import { bracketedStatuteInClause } from "../lib/bracketed-statute.js"
 import { beforeDefinitionParen, tableCellBefore } from "../lib/citation-lookback.js"
@@ -738,8 +738,9 @@ async function verifyOne(
       const kind = crimeNameMatchesTitle(cite.claimTitle, title) ? "same" : compareCitedTitle(cite.claimTitle, title)
       const unitText = kind === "same" || cite.titleBeforeUnit ? undefined : citedUnitText(found, cite)
       const um = unitText ? matchCitationContent(cite.claimTitle, unitText) : undefined
-      // 풀이는 호 글을 줄여 쓰기도 한다("심의를 받지 아니한 광고" ← "심의를 받지 아니하거나 … 광고"). 괄호 글의 6할 이상이 이어서 있으면 같다고 본다
-      const fromUnit = !!um && (um.matched || um.score >= 0.6)
+      // 풀이는 호 글을 줄여 쓰기도 한다("심의를 받지 아니한 광고" ← "심의를 받지 아니하거나 … 광고"). 괄호 글의 6할 이상이 이어서 있으면 같다고 본다.
+      // 조 제목을 그 항에 맞게 좁혀 쓴 풀이("제81조 제1항(변상금의 산정)" ← 제목 "변상금")도 같다(#244 4.15.60 재평가 c d079)
+      const fromUnit = !!unitText && (!!um?.matched || (um?.score ?? 0) >= 0.6 || narrowsTitle(cite.claimTitle, title))
       titleMatched = kind === "same"
       titleShort = kind === "partial" && !fromUnit
       if (kind === "different" && !fromUnit) {

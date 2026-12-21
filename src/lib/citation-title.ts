@@ -8,11 +8,21 @@ const CRIME_RE = /^(.{2,})죄$/
 const FILLER_RE = /(^|[\s,])등의?(?=[\s,]|$)/g
 const SEPARATOR_RE = /[\s,，·ㆍ‧•・]/g
 
-/** 죄명 괄호가 조 제목의 "등"·띄어쓰기·문장부호를 뺀 글에 들어 있는가 */
+/**
+ * 죄명 괄호가 조 제목의 "등"·띄어쓰기·문장부호를 뺀 글에 들어 있는가. 거꾸로 그 글 전체가 죄명에 들어 있어도 같다:
+ * 제269조 "낙태" → 자기낙태죄(#244 4.15.60 재평가 b d063). 제목이 여럿을 든 조("살인, 존속살해")는 전체가 죄명에 들지 않는다
+ */
 export function crimeNameMatchesTitle(claim: string, title: string): boolean {
   const crime = claim.replace(/\s+/g, "").match(CRIME_RE)?.[1]
   if (!crime) return false
-  return title.replace(FILLER_RE, "$1").replace(SEPARATOR_RE, "").includes(crime)
+  const compact = title.replace(FILLER_RE, "$1").replace(SEPARATOR_RE, "")
+  return compact.includes(crime) || (compact.length >= 2 && crime.includes(compact))
+}
+
+/** 항·호 뒤 괄호가 조 제목 전체를 품는가("변상금의 산정" ← 제목 "변상금"). 조 제목을 그 항·호에 맞게 좁혀 쓴 풀이다 */
+export function narrowsTitle(claim: string, title: string): boolean {
+  const t = title.replace(TITLE_NOISE_RE, "")
+  return t.length >= 2 && claim.replace(TITLE_NOISE_RE, "").includes(t)
 }
 
 /**
