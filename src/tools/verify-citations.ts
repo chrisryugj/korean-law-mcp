@@ -25,6 +25,7 @@ import { formatToolError } from "../lib/errors.js"
 import { toArray } from "../lib/xml-parser.js"
 import { matchCitationContent } from "../lib/citation-content-matcher.js"
 import { checkHo, citedUnitText, hoLabel, type HoCheck } from "../lib/citation-ho.js"
+import { crimeNameMatchesTitle } from "../lib/citation-title.js"
 import { enumerationTail, isEnumerationGap } from "../lib/citation-enum.js"
 import { bracketedStatuteInClause } from "../lib/bracketed-statute.js"
 import { beforeDefinitionParen, tableCellBefore } from "../lib/citation-lookback.js"
@@ -690,12 +691,13 @@ async function verifyOne(
     // 항·호를 든 인용 뒤 괄호는 그 항·호의 풀이일 수 있어 그 글과도 견준다(#244, "제56조제2항제3호(거짓된 내용을 표시하는 광고)")
     let titleFromUnit = false
     if (cite.claimTitle && found.조문제목) {
-      const cm = matchCitationContent(cite.claimTitle, String(found.조문제목))
-      const unitText = cm.matched ? undefined : citedUnitText(found, cite)
+      // 죄명 괄호("(의사낙태죄)")는 조 제목의 "등"·띄어쓰기를 빼고도 대조한다(#244)
+      const titleOk = matchCitationContent(cite.claimTitle, String(found.조문제목)).matched || crimeNameMatchesTitle(cite.claimTitle, String(found.조문제목))
+      const unitText = titleOk ? undefined : citedUnitText(found, cite)
       const um = unitText ? matchCitationContent(cite.claimTitle, unitText) : undefined
       // 풀이는 호 글을 줄여 쓰기도 한다("심의를 받지 아니한 광고" ← "심의를 받지 아니하거나 … 광고"). 괄호 글의 6할 이상이 이어서 있으면 같다고 본다
       titleFromUnit = !!um && (um.matched || um.score >= 0.6)
-      if (!cm.matched && !titleFromUnit) {
+      if (!titleOk && !titleFromUnit) {
         return `✗ ${officialLabel} — [CONTENT_MISMATCH] 인용 제목 '${cite.claimTitle}' ≠ 실제 조문제목 '${found.조문제목}' (단순 표기차이 아니면 인용 오류)`
       }
     }
