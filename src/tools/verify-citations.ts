@@ -18,7 +18,8 @@
 import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { buildJO } from "../lib/law-parser.js"
-import { findLaws, findRepealedLaw, looseMatchLawName, INTERPUNCT_CHARS, type LawInfo } from "../lib/law-search.js"
+import { findLaws, looseMatchLawName, pickRepealed, searchLawHistory, INTERPUNCT_CHARS, type LawInfo } from "../lib/law-search.js"
+import { searchShortFirst } from "../lib/law-name-search.js"
 import { parseHangNumber } from "../lib/article-parser.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
@@ -439,11 +440,11 @@ type LawResolution =
 async function resolveCitedLaw(
   apiClient: LawApiClient,
   lawName: string,
+  history: (query: string) => Promise<LawInfo[] | undefined>,
   apiKey?: string
 ): Promise<LawResolution> {
   // 1단계: 법령 검색 — findLaws가 관련도 정렬까지 처리 (민법→난민법 오매칭 방지)
   // 앞 수식어가 남은 캡처("절도죄는 형법")도 후보를 순차 축약하며 실제 법령명을 찾는다.
-  let fallback: LawInfo | undefined   // 어떤 후보도 looseMatch 실패 시 ⚠ 메시지용 (전체 캡처 기준)
   // 후보가 하나도 없으면(접미사뿐인 캡처, #70) 검색을 시도하지 않는다 — 시도하면 무관 법령이
   // 물려오고, 검색 결과가 0이면 ✗ NOT_FOUND 로 낙인돼 '법령명 미상'이 '환각'으로 오보된다.
   // 꼬리 후보 중 첫 어절이 "관한·대한·및" 류면 법령명의 앞머리가 될 수 없다("관한 법률"·"및 안전관리에 관한 법률").
@@ -452,13 +453,18 @@ async function resolveCitedLaw(
   const candidates = lawNameCandidates(lawName).filter((c, i) => i === 0 || !FRAGMENT_HEAD_RE.test(c))
   if (candidates.length === 0) return { kind: "no_candidates" }
   try {
-    for (const cand of candidates) {
-      // searchDisplay=100: "상법"처럼 짧은 법령명이 부분매칭에 밀려 기본 20건에 안 들어올 때 대비
-      const results = await findLaws(apiClient, cand, apiKey, 5, 100)
-      if (results.length === 0) continue
-      if (!fallback) fallback = results[0]
-      if (looseMatchLawName(cand, results[0].lawName)) return { kind: "chosen", law: results[0] }
-    }
+    // searchDisplay=100: "상법"처럼 짧은 법령명이 부분매칭에 밀려 기본 20건에 안 들어올 때 대비
+    const search = (cand: string) => findLaws(apiClient, cand, apiKey, 5, 100)
+    // 원문 그대로(첫 후보)부터. 깨끗한 법령명은 여기서 끝난다
+    const first = await search(candidates[0])
+    if (first.length > 0 && looseMatchLawName(candidates[0], first[0].lawName)) return { kind: "chosen", law: first[0] }
+    // 나머지는 짧은 후보부터 보고 법령명을 품을 수 없는 더 긴 후보는 건너뛴다(#244 b d069, lib/law-name-search).
+    // 고르는 순서는 종전과 같다: 긴 후보부터 처음 맞는 것. 아무것도 맞지 않으면 결과가 있는 가장 긴 후보의 1위를 ⚠ 안내에 쓴다
+    const found = await searchShortFirst(candidates, 1, search)
+    found[0] = first
+    const hit = found.findIndex((r, i) => !!r?.length && looseMatchLawName(candidates[i], r[0].lawName))
+    if (hit >= 0) return { kind: "chosen", law: found[hit]![0] }
+    const fallback = found.find((r) => r?.length)?.[0]
     // 현행(target=law)에서 이 법령을 특정하지 못함 → 폐지된 법령인지 연혁(eflaw)에서 확인.
     // '지어낸 인용(환각)'과 '실존했으나 폐지된 법령'을 구분(존재≠생존).
     //
@@ -466,8 +472,9 @@ async function resolveCitedLaw(
     // '관한 법률')는 어떤 문서에서든 무언가를 물어와 fallback을 세우므로, fallback을
     // 조건으로 걸면 다어절 폐지 법령이 ⌛ 대신 ⚠로 강등된다(pickRepealed가 완전일치·
     // 접두만 허용해 꼬리 후보가 엉뚱한 폐지본을 물어올 여지는 없다).
-    // 이 단계는 대개 "없음"으로 끝나 후보를 다 돈다(지어낸 인용). 순서대로 기다리지 않고 함께 묻고, 앞 후보를 우선한다.
-    const repealed = (await Promise.all(candidates.map(cand => findRepealedLaw(apiClient, cand, apiKey)))).find(Boolean)
+    // 현행 검색과 같이 짧은 후보부터 보고 더 긴 후보를 건너뛴다. 같은 후보의 연혁 검색은 호출 안에서 한 번만 한다(history). 앞 후보를 우선한다.
+    const histories = await searchShortFirst(candidates, 0, history)
+    const repealed = histories.map((rows, i) => rows && pickRepealed(rows, candidates[i])).find(Boolean)
     if (repealed) return (await renamedLineage(apiClient, repealed, apiKey)) ?? { kind: "repealed", law: repealed }
     return fallback ? { kind: "loose_only", fallback } : { kind: "not_found" }
   } catch (e) {
@@ -526,11 +533,21 @@ interface VerifyMemo {
 function createVerifyMemo(apiClient: LawApiClient, apiKey?: string): VerifyMemo {
   const laws = new Map<string, Promise<LawResolution>>()
   const ranges = new Map<string, Promise<string>>()
+  // 연혁 검색은 법령명 사이에 같은 꼬리 후보("공유재산법 시행령")가 겹친다
+  const histories = new Map<string, Promise<LawInfo[] | undefined>>()
+  const history = (query: string) => {
+    let p = histories.get(query)
+    if (!p) {
+      p = searchLawHistory(apiClient, query, apiKey)
+      histories.set(query, p)
+    }
+    return p
+  }
   return {
     resolveLaw(lawName) {
       let p = laws.get(lawName)
       if (!p) {
-        p = resolveCitedLaw(apiClient, lawName, apiKey)
+        p = resolveCitedLaw(apiClient, lawName, history, apiKey)
         laws.set(lawName, p)
       }
       return p

@@ -128,7 +128,8 @@ function installNamedFetch(): void {
       if (url.searchParams.get("LID") === "009503") {
         return new Response(lawList([lawRow("236977", "20241201", NEW, "009503", "전부개정", "현행"), lawRow("166244", "20150701", OLD, "009503", "일부개정")]))
       }
-      return new Response(lawList(query === OLD ? [lawRow("166244", "20150701", OLD, "009503", "일부개정")] : []))
+      // 법제처 이름 검색은 부분 일치다: 옛 법령명을 품은 꼬리 후보("안전관리에 관한 법률")에도 그 연혁이 온다
+      return new Response(lawList(query && OLD.includes(query) ? [lawRow("166244", "20150701", OLD, "009503", "일부개정")] : []))
     }
     if (url.pathname.endsWith("lawService.do")) {
       return new Response(url.searchParams.get("efYd")
@@ -145,8 +146,9 @@ describe("verify_citations: 예산 소진은 그 인용만의 실패다 (2026-10
 
   it("옛 법령명 인용의 조문 조회가 예산에 걸려도 이미 검증한 인용은 남고 그 항목만 실패로 적는다", async () => {
     installNamedFetch()
-    // 예산 10: 민법 검색·조회 3회 + 옛 법령명 특정(후보 검색 3·연혁 3·계보 1) 7회 → 옛 이름 시절 조문 조회가 11번째
-    const { text, isError } = await runVerify(`민법 제750조와 민법 제751조, 「화재예방, ${OLD}」 제9조에 따라`, 15, 10)
+    // 예산 9: 민법 검색·조회 3회 + 옛 법령명 특정(현행 후보 검색 2·연혁 3·계보 1) 6회 → 옛 이름 시절 조문 조회가 10번째.
+    // 현행 후보 검색은 원문과 가장 짧은 꼬리 후보 둘뿐이다: 꼬리 후보를 품은 현행 법령이 없으면 더 긴 후보도 없다(#244 b d069, 종전 3회)
+    const { text, isError } = await runVerify(`민법 제750조와 민법 제751조, 「화재예방, ${OLD}」 제9조에 따라`, 15, 9)
     expect(text).not.toContain("[EXTERNAL_API_ERROR]")   // 종전: 응답 전체가 이 오류 하나(✓2 소실)
     expect(isError).toBeFalsy()
     expect(text).toContain("✓ 2 실존")

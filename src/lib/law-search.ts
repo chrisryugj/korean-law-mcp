@@ -299,14 +299,25 @@ export async function findRepealedLaw(
   query: string,
   apiKey?: string
 ): Promise<LawInfo | undefined> {
-  let xmlText: string
+  const rows = await searchLawHistory(apiClient, query, apiKey)
+  return rows && pickRepealed(rows, query)
+}
+
+/**
+ * eflaw(연혁 포함) 이름 검색 행. 조회 실패는 undefined(행 없음과 다르다), 예산 소진·취소는 올린다.
+ * verify_citations 는 행을 보고 더 긴 법령명 후보를 검색할지 정한다
+ */
+export async function searchLawHistory(
+  apiClient: LawApiClient,
+  query: string,
+  apiKey?: string
+): Promise<LawInfo[] | undefined> {
   try {
-    xmlText = await apiClient.searchLaw(query, apiKey, 30, "eflaw")
+    return parseLawXml(await apiClient.searchLaw(query, apiKey, 30, "eflaw"), 100)
   } catch (error) {
     // 예산 소진·취소는 "폐지 법령 없음"이 아니다. 삼키면 호출부(verify_citations)가 확인하지 못한 법령을
     // ✗ NOT_FOUND(지어낸 법령)로 단정했다(2026-10-01 감사). 올려서 그 인용을 "검색 실패"(⚠)로 남긴다
     rethrowIfFatal(error)
     return undefined  // eflaw 조회 실패는 조용히 폴백(기존 NOT_FOUND 경로 유지)
   }
-  return pickRepealed(parseLawXml(xmlText, 100), query)
 }
