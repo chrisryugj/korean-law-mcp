@@ -13,9 +13,18 @@ const HANG_TAIL_RE = new RegExp(`^\\s*${CONNECTOR}\\s*제\\s*(\\d+)\\s*항(?:\\s
 // ", 제2호", "및 제15호의2". "제2호서식" 은 호가 아니다
 const HO_TAIL_RE = new RegExp(`^\\s*${CONNECTOR}\\s*제\\s*(\\d+)\\s*호(?:\\s*의\\s*(\\d+))?(?!\\s*서식)`)
 
-/** 앞 인용 끝과 이 인용 사이가 (조 제목 괄호와) 나열 접속어(및·또는·와·과·내지·부터·쉼표·가운뎃점) 하나뿐인가 */
+// 괄호 없이 띄어 쓴 짧은 조 제목: "「공익신고자 보호법」 제12조 비밀보장, 제15조"(#244). 낱말 셋까지.
+// 조 번호에 붙어 시작하면("제21조에 따른 사전통지 및") 나열이 아니다. 조 제목에는 조사·관형어로 끝나는 낱말도 흔해
+// (법령 30개 조 제목 7,914개 실측: "제한" 1,170·"관한" 145·"등의") 문장을 끝맺는 말("포함되는지"·"하며"·"한다")만 거른다
+const TITLE_WORD = `[가-힣${INTERPUNCT_CHARS}]{2,12}`
+const BARE_TITLE_GAP_RE = new RegExp(`^\\s+(${TITLE_WORD}(?:\\s${TITLE_WORD}){0,2})\\s*${CONNECTOR}\\s*$`)
+const NOT_TITLE_WORD_RE = /(?:는지|은지|던|며|지만|니다|다)$/
+
+/** 앞 인용 끝과 이 인용 사이가 (조 제목과) 나열 접속어(및·또는·와·과·내지·부터·쉼표·가운뎃점) 하나뿐인가 */
 export function isEnumerationGap(between: string): boolean {
-  return GAP_RE.test(between)
+  if (GAP_RE.test(between)) return true
+  const title = BARE_TITLE_GAP_RE.exec(between)?.[1]
+  return !!title && title.split(/\s/).every((w) => !NOT_TITLE_WORD_RE.test(w))
 }
 
 export interface TailItem {
