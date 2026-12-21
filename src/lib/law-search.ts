@@ -313,7 +313,9 @@ export async function searchLawHistory(
   apiKey?: string
 ): Promise<LawInfo[] | undefined> {
   try {
-    return parseLawXml(await apiClient.searchLaw(query, apiKey, 30, "eflaw"), 100)
+    // 연혁 행은 법령마다 시행 버전 수만큼 나온다. 30행이면 이름이 비슷한 법령의 연혁이 앞을 채워 찾는 법령이 밀려났다
+    // (#244 c d073: "예산회계법" 228행 가운데 앞 58행이 기업예산회계법 연혁이라 폐지 대신 "다른 법령으로만 매칭" ⚠). 한 번에 100행을 본다
+    return parseLawXml(await apiClient.searchLaw(query, apiKey, 100, "eflaw"), 100)
   } catch (error) {
     // 예산 소진·취소는 "폐지 법령 없음"이 아니다. 삼키면 호출부(verify_citations)가 확인하지 못한 법령을
     // ✗ NOT_FOUND(지어낸 법령)로 단정했다(2026-10-01 감사). 올려서 그 인용을 "검색 실패"(⚠)로 남긴다

@@ -3,10 +3,10 @@
  * 폐지 법령(예산회계법), 법령명 줄임말(법·영·시행령)과 낱말 뒤 괄호의 조, 삭제된 호.
  * 문장은 평가 세트 문서에서 줄였고 조문 글은 2026-12-22 법제처 응답이다
  */
-import { beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { verifyCitations } from "./verify-citations.js"
 import { lawCache } from "../lib/cache.js"
-import type { LawApiClient } from "../lib/api-client.js"
+import { LawApiClient } from "../lib/api-client.js"
 
 const search = (name: string) =>
   `<LawSearch><totalCnt>1</totalCnt><law id="1"><법령일련번호>1</법령일련번호><법령명한글><![CDATA[${name}]]></법령명한글><법령ID>1</법령ID><법령구분명>법률</법령구분명></law></LawSearch>`
@@ -18,7 +18,39 @@ const run = async (lawName: string, unit: Record<string, unknown>, text: string)
   } as unknown as LawApiClient
   return (await verifyCitations(client, { text, maxCitations: 5 })).content[0].text
 }
-const lawLines = (out: string) => out.split("\n").filter((l) => /^[✓✗⚠⌛] /.test(l))
+/** "▶ 법령 인용" 아래 인용마다 한 줄 */
+const lawLines = (out: string) => out.split("▶ 법령 인용\n")[1]?.split("\n\n")[0].split("\n").filter(Boolean) ?? []
+
+describe("폐지 법령: 연혁 검색 앞쪽 행이 이름이 비슷한 다른 법령으로 차면(예산회계법)", () => {
+  beforeEach(() => lawCache.clear())
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("연혁 검색을 100행까지 보고 폐지로 답한다", async () => {
+    // 실측(2026-12-22): eflaw "예산회계법" 은 228행이고 첫 쪽 58번째 행부터 예산회계법이다. 그 앞은 기업예산회계법 연혁
+    const row = (name: string, status: string, i: number, ef: string) =>
+      `<law id="${i}"><법령일련번호>${i + 1}</법령일련번호><현행연혁코드>${status}</현행연혁코드><법령명한글><![CDATA[${name}]]></법령명한글>` +
+      `<법령ID>${name === "예산회계법" ? "000777" : "001601"}</법령ID><법령구분명>법률</법령구분명><시행일자>${ef}</시행일자></law>`
+    const history = [
+      ...Array.from({ length: 58 }, (_, i) => row("기업예산회계법", "연혁", i, "20080229")),
+      row("예산회계법", "연혁", 58, "20070101"),
+      row("예산회계법", "연혁", 59, "20050701"),
+    ]
+    vi.stubGlobal("fetch", async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.searchParams.get("LID")) return new Response(`<LawSearch><totalCnt>0</totalCnt></LawSearch>`)
+      if (url.pathname.endsWith("lawSearch.do") && url.searchParams.get("target") === "eflaw") {
+        const rows = history.slice(0, Number(url.searchParams.get("display") ?? "20"))
+        return new Response(`<LawSearch><totalCnt>228</totalCnt>${rows.join("")}</LawSearch>`)
+      }
+      if (url.pathname.endsWith("lawSearch.do")) {
+        return new Response(`<LawSearch><totalCnt>1</totalCnt>${row("국고금관리법 등의 위임사항 등에 관한 규칙", "현행", 0, "20250901")}</LawSearch>`)
+      }
+      return new Response(`<PrecSearch><totalCnt>0</totalCnt></PrecSearch>`)
+    })
+    const out = (await verifyCitations(new LawApiClient({ apiKey: "test" }), { text: "「예산회계법」 제96조에 따라 시효가 완성된다.", maxCitations: 5 })).content[0].text
+    expect(lawLines(out)).toEqual([expect.stringMatching(/^⌛ 예산회계법 제96조 — \[REPEALED\] 「예산회계법」은\(는\) 폐지된 법령입니다\(연혁, 최종시행 2007-01-01\)/)])
+  })
+})
 
 describe("삭제된 호·항", () => {
   beforeEach(() => lawCache.clear())
