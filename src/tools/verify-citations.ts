@@ -30,6 +30,7 @@ import { compareCitedTitle, crimeNameMatchesTitle } from "../lib/citation-title.
 import { enumerationTail, isEnumerationGap } from "../lib/citation-enum.js"
 import { bracketedStatuteInClause } from "../lib/bracketed-statute.js"
 import { beforeDefinitionParen, tableCellBefore } from "../lib/citation-lookback.js"
+import { expandAbbreviation, lawAbbreviation, soleStatute } from "../lib/law-abbreviation.js"
 import { verifyCaseCitations } from "../lib/case-citation.js"
 import { fetchLineageVersions, sameLawName, todayKst, versionInForce } from "../lib/law-lineage.js"
 import { rethrowIfFatal } from "../lib/fatal-errors.js"
@@ -278,8 +279,19 @@ const SENTENCE_END_REGEX = /(?<!\d)\.|\.(?!\d)|[。!?\n「]|제\s*\d+\s*조/
 /** 점 찍은 날짜("2024. 3. 1."·"2024.3.1."·"2024. 3."). 문장 끝을 찾기 전에 같은 길이의 공백으로 가린다 */
 const DOTTED_DATE_REGEX = /(?<!\d)\d{4}\.[ \t]*\d{1,2}\.(?:[ \t]*\d{1,2}\.)?/g
 
+// 같은 문장 앞 인용에 이어 낱말 뒤 괄호에 조만 든 인용("…징수할 수 없도록 규정하고 있으며, 이를 위반하면 시정명령(제63조제1항)의 대상")은
+// 앞 인용의 법령이다(#244 b d062). 사이에 문장 끝·줄바꿈·낫표나 법령 낱말("질서위반행위규제법상")이 있으면 잇지 않는다
+const PAREN_ARTICLE_GAP_REGEX = /^[^.!?。\n「」『』]*[가-힣]\(\s*$/
+const LAW_WORD_REGEX = /[가-힣](?:법률?|시행령|시행규칙|규칙|조례)[은는이가을를의에상과와도]?(?![가-힣])/
+
+/** "법"·"영" 줄임말이 가리킬 법률. 줄임말을 읽지 않은 판독의 법령명과 낫표 안 법령명으로 정한다 */
+function statuteOf(text: string): string | null {
+  return soleStatute(parseCitations(text, Infinity, null).map((c) => c.lawName), text) ?? null
+}
+
 // export: 조응 해소·법령명 역추적이 순회 상태에 의존하므로 단위 테스트로 고정한다.
-export function parseCitations(text: string, maxCitations: number): ParsedCitation[] {
+// statute: "법"·"영" 줄임말이 가리킬 법률. null 이면 줄임말을 글에 하나뿐인 법률로 풀지 않는다(그 법률을 정하는 판독)
+export function parseCitations(text: string, maxCitations: number, statute: string | null = statuteOf(text)): ParsedCitation[] {
   const citations: ParsedCitation[] = []
   const seen = new Set<string>()
   // "같은 법"·"동법" 조응 해소용 — 문서 순서대로 순회하므로 직전에 추출된 법령명을 들고 간다.
@@ -359,8 +371,18 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
       antecedentEnd = m.index
     } else if (cell === undefined && prevEnd > 0 && lookbackStart === prevEnd && isEnumerationGap(lookback)) {
       lawName = prevLawName
+    } else if (cell === undefined && prevLawName && PAREN_ARTICLE_GAP_REGEX.test(text.slice(prevEnd, m.index)) && !LAW_WORD_REGEX.test(text.slice(prevEnd, m.index))) {
+      lawName = prevLawName
     } else {
       lawName = lawNameFromCitationContext(lookback)
+      const abbr = lawAbbreviation(lookback, lawName)
+      if (abbr) {
+        // 법령명 바로 뒤 나열("「폐기물관리법」 제68조제3항제1호, 시행령 제38조의4")이면 그 법령, 아니면 글에 하나뿐인 법률(#244)
+        const listed = cell === undefined && prevEnd > 0 && lookbackStart === prevEnd && !!prevLawName &&
+          isEnumerationGap(lookback.replace(/[\s*]+$/, "").slice(0, -abbr.length))
+        const base = listed ? prevLawName : statute ?? undefined
+        if (base) lawName = expandAbbreviation(abbr, base)
+      }
       // "같은 법" 은 법률만 가리킨다(ordinance-cite-check 와 같이): 조례·규칙·규정 인용은 선행 법령명을 바꾸지 않는다
       if (lawName && /(법|법률)$/.test(lawName.replace(SUBORDINATE_SUFFIX_REGEX, "").trim())) {
         antecedent = lawName

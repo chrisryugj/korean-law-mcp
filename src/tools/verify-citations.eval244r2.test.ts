@@ -9,6 +9,8 @@ import { compareCitedTitle } from "../lib/citation-title.js"
 import { lawCache } from "../lib/cache.js"
 import { LawApiClient } from "../lib/api-client.js"
 
+const names = (text: string) => parseCitations(text, Infinity).map((c) => c.lawName)
+
 const search = (name: string) =>
   `<LawSearch><totalCnt>1</totalCnt><law id="1"><법령일련번호>1</법령일련번호><법령명한글><![CDATA[${name}]]></법령명한글><법령ID>1</법령ID><법령구분명>법률</법령구분명></law></LawSearch>`
 const run = async (lawName: string, unit: Record<string, unknown>, text: string) => {
@@ -136,6 +138,51 @@ describe("폐지 법령: 연혁 검색 앞쪽 행이 이름이 비슷한 다른 
     })
     const out = (await verifyCitations(new LawApiClient({ apiKey: "test" }), { text: "「예산회계법」 제96조에 따라 시효가 완성된다.", maxCitations: 5 })).content[0].text
     expect(lawLines(out)).toEqual([expect.stringMatching(/^⌛ 예산회계법 제96조 — \[REPEALED\] 「예산회계법」은\(는\) 폐지된 법령입니다\(연혁, 최종시행 2007-01-01\)/)])
+  })
+})
+
+describe("법령명 줄임말(법·영·시행령)과 낱말 뒤 괄호의 조", () => {
+  it("글에 나온 법률이 하나뿐이면 '법'·'영'·'시행령' 은 그 법률·그 시행령이다", () => {
+    // 평가 세트 c d077
+    const text = [
+      " 나. 「개인정보 보호법」 및 같은 법 시행령",
+      "",
+      " - 유출 등 사고 발생 시 지체 없는 통지 의무(법 제28조의6 대응을 위함)",
+      "| 3 | 위탁업무의 목적 및 범위 | 영 제28조 제1항 제1호 | □ |",
+      " - 홈페이지 게재가 어려운 경우: 관보·일반일간신문 등에 싣는 등 시행령 제28조 제3항 각 호의 방법 중 하나 이상으로 공개합니다.",
+    ].join("\n")
+    expect(names(text)).toEqual(["개인정보 보호법", "개인정보 보호법 시행령", "개인정보 보호법 시행령"])
+  })
+
+  it("법률이 둘 이상이거나 하나도 없으면 줄임말은 미상이다", () => {
+    // 평가 세트 test d058: 공원녹지법과 행정절차법이 함께 나온다
+    expect(names("「도시공원 및 녹지 등에 관한 법률」 제24조제1항, 「행정절차법」 제21조제1항. 상태에 따라 법 제25조의 요건을 확인합니다.")).toEqual([
+      "도시공원 및 녹지 등에 관한 법률", "행정절차법", undefined,
+    ])
+    expect(names("결재 전에 영 제28조 제1항을 확인합니다.")).toEqual([undefined])
+  })
+
+  it("법령명 바로 뒤 나열의 '시행령' 은 그 법령의 시행령이다", () => {
+    // 평가 세트 test d051
+    expect(names("「폐기물관리법」 제68조제3항제1호, 시행령 제38조의4. 의견제출 기한은 「질서위반행위규제법」 제16조제1항")).toEqual([
+      "폐기물관리법", "폐기물관리법 시행령", "질서위반행위규제법",
+    ])
+  })
+
+  it("같은 문장에서 앞 인용에 이어 낱말 뒤 괄호에 조만 들면 앞 인용의 법령이다", () => {
+    // 평가 세트 b d062
+    const text = "「의료법」 제45조제2항에 따라 게시하도록 하고 있고, 같은 법 제45조제3항에서는 그 게시한 금액을 초과하여 징수할 수 없도록 규정하고 있으며, 이를 위반하는 경우에는 시정명령(제63조제1항)의 대상이 되고, 그 시정명령을 이행하지 않으면 업무정지(제64조제1항제6호)까지 명할 수 있는데"
+    expect(parseCitations(text, Infinity).map((c) => [c.lawName, c.displayArticle, c.hang, c.ho])).toEqual([
+      ["의료법", "제45조", 2, undefined],
+      ["의료법", "제45조", 3, undefined],
+      ["의료법", "제63조", 1, undefined],
+      ["의료법", "제64조", 1, 6],
+    ])
+  })
+
+  it("문장이 끝났거나 사이에 다른 법령 낱말이 있으면 잇지 않는다", () => {
+    expect(names("「의료법」 제45조에 따른다. 위반하면 시정명령(제63조제1항)의 대상이 된다.")).toEqual(["의료법", undefined])
+    expect(names("「행정절차법」 제21조에 따라 통지하고 질서위반행위규제법상 과태료(제16조)를 부과한다.")).toEqual(["행정절차법", undefined])
   })
 })
 
