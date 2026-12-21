@@ -4,7 +4,8 @@
  * 문장은 평가 세트 문서에서 줄였고 조문 글은 2026-12-22 법제처 응답이다
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { verifyCitations } from "./verify-citations.js"
+import { parseCitations, verifyCitations } from "./verify-citations.js"
+import { compareCitedTitle } from "../lib/citation-title.js"
 import { lawCache } from "../lib/cache.js"
 import { LawApiClient } from "../lib/api-client.js"
 
@@ -20,6 +21,92 @@ const run = async (lawName: string, unit: Record<string, unknown>, text: string)
 }
 /** "▶ 법령 인용" 아래 인용마다 한 줄 */
 const lawLines = (out: string) => out.split("▶ 법령 인용\n")[1]?.split("\n\n")[0].split("\n").filter(Boolean) ?? []
+
+const ART21 = {
+  조문번호: "21",
+  조문제목: "처분의 사전 통지",
+  항: [{ 항번호: "①", 항내용: "① 행정청은 당사자에게 의무를 부과하거나 권익을 제한하는 처분을 하는 경우에는 미리 다음 각 호의 사항을 당사자등에게 통지하여야 한다." }],
+}
+
+describe("조 제목 괄호 바로 뒤에 항을 든 인용(제21조(처분의 통지)제1항)", () => {
+  beforeEach(() => lawCache.clear())
+
+  it("괄호는 조 제목이다. 항 글과 견주어 넘기지 않는다", async () => {
+    // 평가 세트 c d077: 제2항 글에 "개인정보의 처리 업무를 위탁" 이 있어도 괄호는 조 제목 자리다
+    const art26 = {
+      조문번호: "26",
+      조문제목: "업무위탁에 따른 개인정보의 처리 제한",
+      항: [{ 항번호: "②", 항내용: "② 제1항에 따라 개인정보의 처리 업무를 위탁하는 개인정보처리자(이하 \"위탁자\"라 한다)는 위탁하는 업무의 내용과 개인정보 처리 업무를 위탁받아 처리하는 자를 공개하여야 한다." }],
+    }
+    const bad = lawLines(await run("개인정보 보호법", art26, "「개인정보 보호법」 제26조(개인정보 처리위탁) 제2항"))
+    expect(bad).toEqual([expect.stringMatching(/^✗ 개인정보 보호법 제26조 — \[CONTENT_MISMATCH\] 인용 제목 '개인정보 처리위탁'/)])
+    // 평가 세트 c d080: 청문의 공개 ≠ 청문의 종결
+    const art35 = { 조문번호: "35", 조문제목: "청문의 종결", 항: [{ 항번호: "②", 항내용: "② 청문 주재자는 당사자등의 전부 또는 일부가 정당한 사유 없이 청문기일에 출석하지 아니한 경우에는 청문을 마칠 수 있다." }] }
+    expect(lawLines(await run("행정절차법", art35, "「행정절차법」 제35조(청문의 공개) 제2항"))[0]).toMatch(/^✗ .*\[CONTENT_MISMATCH\] 인용 제목 '청문의 공개'/)
+  })
+
+  it("제목이 같으면 항 인용에도 '제목 일치' 를 적는다. 다르면 ✓ 로 넘기지 않는다", async () => {
+    expect(lawLines(await run("행정절차법", ART21, "「행정절차법」 제21조(처분의 사전 통지) 제1항"))).toEqual(["✓ 행정절차법 제21조(처분의 사전 통지) 제1항 실존 · 제목 일치"])
+    // 평가 세트 c d071
+    const [line] = lawLines(await run("행정절차법", ART21, "「행정절차법」 제21조(처분의 통지)제1항"))
+    expect(line).not.toMatch(/^✓/)
+    expect(line).toContain("인용 제목 '처분의 통지'")
+  })
+
+  it("조 번호와 제목 괄호 사이의 강조 표시(**)를 건너 제목을 읽는다", () => {
+    // 평가 세트 c d075
+    const [a, b] = parseCitations("□ **「국가공무원법」 제56조**(성실 의무) / **「지방공무원법」 제48조**(성실 의무)", Infinity)
+    expect([a.lawName, a.claimTitle, b.lawName, b.claimTitle]).toEqual(["국가공무원법", "성실 의무", "지방공무원법", "성실 의무"])
+  })
+})
+
+describe("조 제목 일치 기준", () => {
+  beforeEach(() => lawCache.clear())
+
+  it("띄어쓰기·가운뎃점·쉼표만 다르면 같다", () => {
+    expect(compareCitedTitle("처분의 사전통지", "처분의 사전 통지")).toBe("same")
+    expect(compareCitedTitle("고정형 영상정보처리기기의 설치·운영 제한", "고정형 영상정보처리기기의 설치ㆍ운영 제한")).toBe("same")
+    expect(compareCitedTitle("고소 고발의 방식", "고소, 고발의 방식")).toBe("same")
+  })
+
+  it("실제 제목에 없는 낱말이 있으면 다르다", () => {
+    // 평가 세트 test d036·c d076·c d078
+    expect(compareCitedTitle("의사 등의 신고 및 보고", "의사 등의 감염병 발생신고")).toBe("different")
+    expect(compareCitedTitle("연체료 등의 징수", "연체료의 징수")).toBe("different")
+    expect(compareCitedTitle("생활소음·진동의 규제기준을 초과한 경우의 조치명령 등", "생활소음ㆍ진동의 규제기준을 초과한 자에 대한 조치명령 등")).toBe("different")
+    // 두 글자 이상 이어진 조각만 센다. 글자를 하나씩 주워 맞추지 않는다
+    expect(compareCitedTitle("벌칙", "벌금의 부과 원칙")).toBe("different")
+  })
+
+  it("실제 제목을 줄이거나 조사를 뺀 표기는 '일부만 같음' 이다", () => {
+    // 평가 세트 test d035·d043, c d071·d073·d075·d078
+    for (const [cited, actual] of [
+      ["의사 등의 신고", "의사 등의 감염병 발생신고"],
+      ["의견 수렴", "고정형 영상정보처리기기 설치 시 의견 수렴"],
+      ["처분의 통지", "처분의 사전 통지"],
+      ["청구기간", "심판청구의 기간"],
+      ["고소의 방식", "고소, 고발의 방식"],
+      ["성실 의무", "성실의 의무"],
+      ["심판청구기간", "심판청구의 기간"],
+    ]) expect(compareCitedTitle(cited, actual), `${cited} / ${actual}`).toBe("partial")
+  })
+
+  it("일부만 같은 제목은 ✓ 도 ✗ 도 아닌 따로 된 표시로 낸다. 낱말이 빠진 제목은 ✗", async () => {
+    const art23 = { 조문번호: "23", 조문제목: "고정형 영상정보처리기기 설치 시 의견 수렴" }
+    expect(lawLines(await run("개인정보 보호법 시행령", art23, "「개인정보 보호법 시행령」 제23조(의견 수렴)"))).toEqual([
+      "⚠ 개인정보 보호법 시행령 제23조(고정형 영상정보처리기기 설치 시 의견 수렴) 실존, [TITLE_PARTIAL] 인용 제목 '의견 수렴'은(는) 실제 조문제목의 일부만 같음 (줄이거나 조사를 뺀 표기. 정식 제목으로 고칠 것)",
+    ])
+    lawCache.clear()
+    const art6 = { 조문번호: "6", 조문제목: "의사 등의 감염병 발생신고" }
+    expect(lawLines(await run("감염병의 예방 및 관리에 관한 법률 시행규칙", art6, "「감염병의 예방 및 관리에 관한 법률 시행규칙」 제6조(의사 등의 신고 및 보고)"))[0])
+      .toMatch(/^✗ .*\[CONTENT_MISMATCH\] 인용 제목 '의사 등의 신고 및 보고'/)
+  })
+
+  it("일부만 같은 제목이어도 없는 항은 ✗ 다", async () => {
+    const [line] = lawLines(await run("행정절차법", ART21, "「행정절차법」 제21조(처분의 통지) 제5항"))
+    expect(line).toMatch(/^✗ .*제5항 없음/)
+  })
+})
 
 describe("폐지 법령: 연혁 검색 앞쪽 행이 이름이 비슷한 다른 법령으로 차면(예산회계법)", () => {
   beforeEach(() => lawCache.clear())

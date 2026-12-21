@@ -26,7 +26,7 @@ import { formatToolError } from "../lib/errors.js"
 import { toArray } from "../lib/xml-parser.js"
 import { matchCitationContent } from "../lib/citation-content-matcher.js"
 import { checkHo, citedUnitText, deletedUnit, hoLabel, type HoCheck } from "../lib/citation-ho.js"
-import { crimeNameMatchesTitle } from "../lib/citation-title.js"
+import { compareCitedTitle, crimeNameMatchesTitle } from "../lib/citation-title.js"
 import { enumerationTail, isEnumerationGap } from "../lib/citation-enum.js"
 import { bracketedStatuteInClause } from "../lib/bracketed-statute.js"
 import { beforeDefinitionParen, tableCellBefore } from "../lib/citation-lookback.js"
@@ -56,6 +56,8 @@ interface ParsedCitation {
   joCode: string
   displayArticle: string
   claimTitle?: string
+  /** 제목 괄호가 조 번호와 항·호 사이에 있다("제21조(처분의 사전 통지) 제1항"). 항·호의 풀이가 아니라 조 제목이다 */
+  titleBeforeUnit?: boolean
   /** 인용 바로 뒤 같은 문장(숫자 대조용) */
   claimText?: string
 }
@@ -256,7 +258,8 @@ export function resolveLawAnaphora(lawName: string, antecedent?: string): string
 // 인용 바로 뒤 "(제목)"에서 조문 제목 claim 추출 — 내용검증용.
 // 개정이력·날짜·항호 참조 괄호는 조문 제목이 아니므로 제외.
 function extractClaimTitle(after: string): string | undefined {
-  const m = after.match(/^\s*\(([^)]{1,40})\)/)
+  // 조 번호와 괄호 사이의 강조 표시도 건넌다("「지방공무원법」 제48조**(성실 의무)", #244 c d075)
+  const m = after.match(/^\s*(?:\*\*\s*)?\(([^)]{1,40})\)/)
   if (!m) return undefined
   const t = m[1].trim()
   if (!/[가-힣]/.test(t)) return undefined                    // 한글 없으면 제목 아님
@@ -400,6 +403,7 @@ export function parseCitations(text: string, maxCitations: number): ParsedCitati
       joCode,
       displayArticle,
       claimTitle,
+      titleBeforeUnit: titledUnit || undefined,
       claimText,
     })
     // 같은 조의 항·호 나열("제1항 및 제2항", "제1호, 제2호"). 다음 인용의 역추적은 나열 끝 뒤부터
@@ -699,25 +703,34 @@ async function verifyOne(
     const claimed = quantitiesOf(cite.claimText ?? "")
     const actualKeys = new Set(quantitiesOf(articleFullText(found)).map(q => q.key))
     const missing = claimed.filter(q => !actualKeys.has(q.key)).map(q => q.raw)
-    const numberCheck = (ok: string): string => missing.length
-      ? `⚠ ${officialLabel}${joTitle} 실존, [NUMBER_MISMATCH] 인용문의 수량 ${[...new Set(missing)].map(x => `'${x}'`).join(", ")} 이(가) 조문 원문에 없음. 원문과 대조해 고칠 것`
-      : ok
 
-    // 내용검증: 인용한 조문 제목이 실제 조문제목과 일치하는지 (lexdiff matchCitationContent 이식).
+    // 내용검증: 인용한 조문 제목이 실제 조문제목과 같은지(compareCitedTitle, #244 4.15.60 평가 전에는 글자 유사도였다).
     // "존재하는 조문에 엉뚱한 제목 붙인 환각"(예: 제750조(계약해제) ← 실제 불법행위) 탐지.
-    // 항·호를 든 인용 뒤 괄호는 그 항·호의 풀이일 수 있어 그 글과도 견준다(#244, "제56조제2항제3호(거짓된 내용을 표시하는 광고)")
-    let titleFromUnit = false
+    // 항·호를 든 인용 뒤 괄호는 그 항·호의 풀이일 수 있어 그 글과도 견준다(#244, "제56조제2항제3호(거짓된 내용을 표시하는 광고)").
+    // 조 번호 바로 뒤 괄호("제21조(처분의 통지)제1항")는 항을 들었어도 조 제목이라 풀이로 넘기지 않는다
+    let titleMatched = false
+    let titleShort = false
     if (cite.claimTitle && found.조문제목) {
+      const title = String(found.조문제목)
       // 죄명 괄호("(의사낙태죄)")는 조 제목의 "등"·띄어쓰기를 빼고도 대조한다(#244)
-      const titleOk = matchCitationContent(cite.claimTitle, String(found.조문제목)).matched || crimeNameMatchesTitle(cite.claimTitle, String(found.조문제목))
-      const unitText = titleOk ? undefined : citedUnitText(found, cite)
+      const kind = crimeNameMatchesTitle(cite.claimTitle, title) ? "same" : compareCitedTitle(cite.claimTitle, title)
+      const unitText = kind === "same" || cite.titleBeforeUnit ? undefined : citedUnitText(found, cite)
       const um = unitText ? matchCitationContent(cite.claimTitle, unitText) : undefined
       // 풀이는 호 글을 줄여 쓰기도 한다("심의를 받지 아니한 광고" ← "심의를 받지 아니하거나 … 광고"). 괄호 글의 6할 이상이 이어서 있으면 같다고 본다
-      titleFromUnit = !!um && (um.matched || um.score >= 0.6)
-      if (!titleOk && !titleFromUnit) {
+      const fromUnit = !!um && (um.matched || um.score >= 0.6)
+      titleMatched = kind === "same"
+      titleShort = kind === "partial" && !fromUnit
+      if (kind === "different" && !fromUnit) {
         return `✗ ${officialLabel} — [CONTENT_MISMATCH] 인용 제목 '${cite.claimTitle}' ≠ 실제 조문제목 '${found.조문제목}' (단순 표기차이 아니면 인용 오류)`
       }
     }
+    const titleNote = titleMatched ? " · 제목 일치" : ""
+    // 줄이거나 조사를 뺀 제목은 지어낸 인용(✗)도 맞는 인용(✓)도 아니다. 항·호가 없으면 그 ✗ 가 먼저다
+    const numberCheck = (ok: string): string => missing.length
+      ? `⚠ ${officialLabel}${joTitle} 실존, [NUMBER_MISMATCH] 인용문의 수량 ${[...new Set(missing)].map(x => `'${x}'`).join(", ")} 이(가) 조문 원문에 없음. 원문과 대조해 고칠 것`
+      : titleShort
+        ? `⚠ ${ok.slice(2)}, [TITLE_PARTIAL] 인용 제목 '${cite.claimTitle}'은(는) 실제 조문제목의 일부만 같음 (줄이거나 조사를 뺀 표기. 정식 제목으로 고칠 것)`
+        : ok
 
     // 호 검사 결과를 판정 문구로. where = "제2항 제3호"·"제3호", whole = 호가 없을 때 무엇이 호로 나뉘지 않았는지
     const hoVerdict = (r: HoCheck, where: string, whole: string): string | undefined => {
@@ -744,9 +757,9 @@ async function verifyOne(
         if (cite.ho) {
           const where = `제${cite.hang}항 ${hoLabel(cite)}`
           return hoVerdict(checkHo(cite, [hang], String(hang?.항내용 ?? "")), where, "항")
-            ?? numberCheck(`✓ ${officialLabel}${joTitle} ${where} 실존`)
+            ?? numberCheck(`✓ ${officialLabel}${joTitle} ${where} 실존${titleNote}`)
         }
-        return numberCheck(`✓ ${officialLabel}${joTitle} 제${cite.hang}항 실존`)
+        return numberCheck(`✓ ${officialLabel}${joTitle} 제${cite.hang}항 실존${titleNote}`)
       }
       // 항번호가 하나도 없으면 항으로 나뉘지 않은 조문이다(실측: 한 문장 조문은 항 필드가 없고,
       // 호만 있는 조문은 항번호 없는 항 객체에 호만 담긴다). 응답 이상이 아니다
@@ -772,10 +785,10 @@ async function verifyOne(
       const hangs = toArray<any>(found.항)
       const bad = hoVerdict(checkHo(cite, hangs, articleBody(hangs)), hoLabel(cite), "조문")
       if (bad) return bad
-      return numberCheck(`✓ ${officialLabel}${joTitle} ${hoLabel(cite)} 실존${cite.claimTitle && !titleFromUnit ? " · 제목 일치" : ""}`)
+      return numberCheck(`✓ ${officialLabel}${joTitle} ${hoLabel(cite)} 실존${titleNote}`)
     }
 
-    return numberCheck(`✓ ${officialLabel}${joTitle} 실존${cite.claimTitle ? " · 제목 일치" : ""}`)
+    return numberCheck(`✓ ${officialLabel}${joTitle} 실존${titleNote}`)
   } catch (e) {
     return `⚠ ${formatCitationLabel(cite, chosen.lawName)} — 조문 조회 실패: ${e instanceof Error ? e.message : String(e)}`
   }

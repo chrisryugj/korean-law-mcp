@@ -14,3 +14,40 @@ export function crimeNameMatchesTitle(claim: string, title: string): boolean {
   if (!crime) return false
   return title.replace(FILLER_RE, "$1").replace(SEPARATOR_RE, "").includes(crime)
 }
+
+/**
+ * 인용한 조 제목과 실제 조 제목(#244 4.15.60 평가). 글자 유사도(bigram 0.25)로 견주면 "의사 등의 신고 및 보고" 와
+ * "의사 등의 감염병 발생신고", "청문의 공개" 와 "청문의 종결" 이 같다고 나왔다.
+ * - same: 띄어쓰기·가운뎃점·쉼표·낫표만 다르다
+ * - partial: 실제 제목의 두 글자 이상 조각들을 차례대로 이은 것이다. 줄이거나 조사를 뺀 표기("의견 수렴" ← "고정형 영상정보처리기기
+ *   설치 시 의견 수렴", "성실 의무" ← "성실의 의무"). 평가 세트 세 묶음에서 맞는 인용(정답 ok)의 제목 가운데 이런 것은 없었고
+ *   띄어쓰기만 다른 것 1건, 가운뎃점만 다른 것 2건이 있었다
+ * - different: 실제 제목에 없는 글이 있다
+ */
+export function compareCitedTitle(claim: string, title: string): "same" | "partial" | "different" {
+  const c = claim.replace(TITLE_NOISE_RE, "")
+  const t = title.replace(TITLE_NOISE_RE, "")
+  if (!c || !t) return "different"
+  if (c === t) return "same"
+  return piecesInOrder(c, t) ? "partial" : "different"
+}
+
+const TITLE_NOISE_RE = /[\s,，·ㆍ‧•・「」『』]/g
+
+/** c 를 두 글자 이상 조각으로 나눠 t 에서 차례대로 찾을 수 있는가 */
+function piecesInOrder(c: string, t: string): boolean {
+  const failed = new Set<string>()
+  const go = (i: number, j: number): boolean => {
+    if (i === c.length) return true
+    const key = `${i}:${j}`
+    if (failed.has(key)) return false
+    for (let k = j; k < t.length; k++) {
+      let n = 0
+      while (i + n < c.length && k + n < t.length && c[i + n] === t[k + n]) n++
+      for (let len = n; len >= 2; len--) if (go(i + len, k + len)) return true
+    }
+    failed.add(key)
+    return false
+  }
+  return go(0, 0)
+}
