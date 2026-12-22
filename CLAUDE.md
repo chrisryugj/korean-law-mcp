@@ -10,7 +10,7 @@
 >   - `.github/workflows/publish.yml`(GitHub Release → OIDC trusted publishing + provenance)은 **npm 쪽 trusted publisher 등록이 아직 안 됐다**. 그래서 게시는 위 로컬 `npm publish` 가 정규 경로이고, Release 는 그 뒤에 만든다 — 워크플로는 같은 버전이 이미 레지스트리에 있으면 게시를 건너뛰고 검증(typecheck·test·build·verify:package·audit)만 릴리스 시점에 재확인한다.
 > - **🚫 이 레포에서 `fly deploy` 직접 실행 절대 금지** — 통합 이미지를 law 단독 이미지로 덮어써 stats·patent·archhub·school까지 전부 죽는다. 자세한 배경: [docs/FLY-COST.md](docs/FLY-COST.md)
 
-Korean Law MCP Server v4.15.61 - 법제처 42개 API → 10개 통합 도구 (내부 110개) + 9개 시나리오 + 자연어 CLI + HTTP stateless + 판례 토큰 74% 감축 + **legal_research (체인 8종 통합, task 파라미터)** + **legal_analysis (인용검증·판례생사·행위시법·영향그래프 통합, mode 파라미터)** + **time_travel (시점 diff)** + **action_plan (이럴 땐 이렇게, 5단계 안내)** + **시행예정 감지 (search_law가 제명변경·미시행 개정 자동 병기)** + **ordinance_radar (조례 정비 레이더. 근거 상위법 개정 자동 대조, v4.7.0)** + **인용 검증 표기 내성 (낫표·가운뎃점·`같은 법` 조응, v4.9.0)** + **폐지 감지 (검색 0건 시 폐지 법령·행정규칙 연혁 추적. 폐지사유·후속 통합 규정 자동 안내, v4.10.0)** + **search_law_bulk (등록부 대량 조회 + MST diff 감시, v4.13.0)** + **행정규칙 부분 조회 (get_admin_rule 의 jo·chapter·keyword·page. 통짜 전문을 조문 단위로, v4.14.0)** + **법령ID 계보 연혁 (제명이 바뀌기 전 버전까지. search_historical_law·applicable_law·time_travel, get_annexes date 시점 별표, get_law_text efYd 기준일 보정, 행정규칙 기준일 판단, v4.15.0)** + **amendment_table (일부개정안 신·구조문대비표. 현행 자동 대조·HWPX, v4.15.16)**
+Korean Law MCP Server v4.15.62 - 법제처 42개 API → 10개 통합 도구 (내부 110개) + 9개 시나리오 + 자연어 CLI + HTTP stateless + 판례 토큰 74% 감축 + **legal_research (체인 8종 통합, task 파라미터)** + **legal_analysis (인용검증·판례생사·행위시법·영향그래프 통합, mode 파라미터)** + **time_travel (시점 diff)** + **action_plan (이럴 땐 이렇게, 5단계 안내)** + **시행예정 감지 (search_law가 제명변경·미시행 개정 자동 병기)** + **ordinance_radar (조례 정비 레이더. 근거 상위법 개정 자동 대조, v4.7.0)** + **인용 검증 표기 내성 (낫표·가운뎃점·`같은 법` 조응, v4.9.0)** + **폐지 감지 (검색 0건 시 폐지 법령·행정규칙 연혁 추적. 폐지사유·후속 통합 규정 자동 안내, v4.10.0)** + **search_law_bulk (등록부 대량 조회 + MST diff 감시, v4.13.0)** + **행정규칙 부분 조회 (get_admin_rule 의 jo·chapter·keyword·page. 통짜 전문을 조문 단위로, v4.14.0)** + **법령ID 계보 연혁 (제명이 바뀌기 전 버전까지. search_historical_law·applicable_law·time_travel, get_annexes date 시점 별표, get_law_text efYd 기준일 보정, 행정규칙 기준일 판단, v4.15.0)** + **amendment_table (일부개정안 신·구조문대비표. 현행 자동 대조·HWPX, v4.15.16)**
 
 ## Structure
 
@@ -222,6 +222,10 @@ get_law_text(mst, jo="006300") → 제63조(휴직) 조회
 | `lib/case-number-scan.ts` | 사건번호(nb=) 전방 일치 검색의 쪽 넘기기. 정확 일치가 나올 때까지 한도 안에서 다음 쪽을 보고, 한도·빈 응답·응답 쪽 번호 불일치를 사유로 남김 (#226, #231) |
 | `lib/article-anchor.ts` | 조문 인용 앵커 파싱 + 법령명 동일성 판정 |
 | `lib/citation-content-matcher.ts` | 인용 내용 일치 검증 (LexDiff 이식) |
+| `lib/citation-lookback.ts` | 인용 앞 글에서 법령명을 찾을 자리(표 칸·정의 괄호·낫표·서식 머리글), 앞이 잘린 이름 판정 |
+| `lib/citation-article-judge.ts` · `lib/citation-quantity.ts` | 조문 하나에 대한 판정(제목·항·호·수량) / 형량·금액·비율 뽑기. 법령과 규정이 같이 쓴다 |
+| `lib/citation-rulebook.ts` | 자치법규·행정규칙 이름 찾기(지자체 이름 맞추기 포함)와 본문을 조·항·호로 나누기 |
+| `lib/citation-annex.ts` · `lib/citation-annex-index.ts` | 별표·서식 인용 읽기 / 본문 별표단위 목록과 대조 |
 | `lib/impact-buckets.ts` | impact_map 버킷 분류 |
 | `lib/precedent-body.ts` | 판례 본문 필드 정규화 + 변경·폐기 문구 스캔 |
 
@@ -262,6 +266,8 @@ get_law_text(mst, jo="006300") → 제63조(휴직) 조회
 | `lib/truncate-text.ts` | 의미 경계 절단 (`cutAtSafeBoundary`) |
 | `lib/ordinance-relevance.ts` | 자치법규 조문 인용 실측 대조 |
 | `lib/law-search.ts` | 법령명 완화 매칭 (`looseMatchLawName`) 등 검색 공용 |
+
+**검색어의 가운뎃점**: `lawSearch.do` 는 법령·행정규칙만 `·`(U+00B7)를 알아보고 자치법규·판례·해석례·별표·용어·조약 등은 0건을 준다(2026-12-22 실측). `api-client.ts` 의 `searchTerm()` 이 `ㆍ`(U+318D)로 바꿔 보낸다. 검색을 새로 만들면 `fetchApi`·`searchLaw`·`searchAdminRule`·`searchOrdinance`·`getAnnexes` 를 거칠 것
 
 ## Docs
 
