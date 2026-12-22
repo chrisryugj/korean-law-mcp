@@ -31,7 +31,7 @@ import { checkHo, citedUnitText, deletedUnit, hoLabel, type HoCheck } from "../l
 import { compareCitedTitle, crimeNameMatchesTitle, narrowsTitle } from "../lib/citation-title.js"
 import { enumerationTail, isEnumerationGap } from "../lib/citation-enum.js"
 import { bracketedStatuteInClause } from "../lib/bracketed-statute.js"
-import { beforeDefinitionParen, tableCellBefore } from "../lib/citation-lookback.js"
+import { beforeDefinitionParen, indexText, tableCellBefore } from "../lib/citation-lookback.js"
 import { expandAbbreviation, lawAbbreviation, soleStatute } from "../lib/law-abbreviation.js"
 import { ANNEX_CITE_REGEX, ANNEX_LINK_GAP_REGEX, AnnexIndexShapeError, annexDisplay, annexInnerAfter, judgeAnnexCitation, parseAnnexIndex, readAnnexMatch, type AnnexCitation, type AnnexEntry } from "../lib/citation-annex.js"
 import { verifyCaseCitations } from "../lib/case-citation.js"
@@ -316,6 +316,8 @@ function scanCitations(
   const annexes: AnnexCitation[] = []
   const seen = new Set<string>()
   const annexSeen = new Set<string>()
+  // 줄 시작·빈 줄 자리. 인용마다 앞 글을 다시 훑지 않는다(긴 글에서 시간이 글 길이의 제곱으로 늘었다, #244)
+  const textIndex = indexText(text)
   // "같은 법"·"동법" 조응 해소용 — 문서 순서대로 순회하므로 직전에 추출된 법령명을 들고 간다.
   let antecedent: string | undefined
   let antecedentEnd = 0
@@ -340,14 +342,14 @@ function scanCitations(
   // annex: 별표 인용은 앞 인용 바로 뒤("제57조 [별표 17]"·"제89조 관련 별표 23")도 그 인용의 법령으로 본다
   const lawNameAt = (at: number, prevEnd: number, annex: boolean): string | undefined => {
     // 직전 30자에서 법령명 역추적 (직전 인용 뒤로만). 표 칸 첫머리 인용은 같은 행 바로 앞 칸을, 정의 괄호("(이하 …이라 함)")는 건너뛰고 본다(#244)
-    const cell = tableCellBefore(text, at)
+    const cell = tableCellBefore(text, at, textIndex)
     const nameEnd = cell === undefined ? beforeDefinitionParen(text, at, prevEnd) : at
     const lookbackStart = Math.max(0, nameEnd - 30, prevEnd)
     const lookback = cell ?? text.slice(lookbackStart, nameEnd)
     const anaphora = lookback.match(LAW_ANAPHORA_TAIL_REGEX)
     if (DECREE_ANAPHORA_TAIL_REGEX.test(lookback)) {
       // "같은 영": 같은 문단 앞의 시행령
-      if (/\n\s*\n/.test(text.slice(decreeEnd, at))) decree = undefined
+      if (textIndex.paragraphBreak(decreeEnd, at)) decree = undefined
       return decree
     }
     if (anaphora) {
@@ -359,7 +361,7 @@ function scanCitations(
       }
       // 문단이 바뀌면 승계하지 않는다. 빈 줄 뒤는 다른 법령을 다루는 단락일 수 있어
       // 잘못 승계하면 무관한 법령을 근거로 ✓/✗를 내는 더 나쁜 오답이 된다.
-      const paragraphBroke = /\n\s*\n/.test(text.slice(antecedentEnd, at))
+      const paragraphBroke = textIndex.paragraphBreak(antecedentEnd, at)
       // 경계를 넘은 선행 법령명은 완전히 버린다. antecedentEnd만 갱신하고 남겨두면
       // 같은 단락의 두 번째 조응부터는 구간에 빈 줄이 없어 stale 법령명을 승계한다.
       if (paragraphBroke) antecedent = undefined
@@ -416,7 +418,7 @@ function scanCitations(
     if (same) {
       // "같은 조 제2항"·"같은 항 제5호": 같은 문단 앞 인용의 조(같은 항이면 그 항까지). 그 인용의 법령명을 모르면 읽지 않는다
       const prev = lastArticle
-      if (!prev || /\n\s*\n/.test(text.slice(prev.end, m.index)) || (same === "항" && (hangStr || prev.hang === undefined))) return
+      if (!prev || textIndex.paragraphBreak(prev.end, m.index) || (same === "항" && (hangStr || prev.hang === undefined))) return
       ;({ lawName, jo, joBranch } = prev)
       if (same === "항") hangStr = String(prev.hang)
     } else {
