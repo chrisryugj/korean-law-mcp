@@ -140,6 +140,16 @@ describe("조 제목 일치 기준", () => {
   })
 })
 
+describe("조 제목: 조사를 넣은 표기도 일부만 같음(별표 제목 대조, 4.15.61 다음)", () => {
+  it("'행정처분의 기준'·'성실의 의무' 는 실제 제목에 조사 '의' 만 더한 표기다", () => {
+    expect(compareCitedTitle("행정처분의 기준", "행정처분 기준")).toBe("partial")
+    expect(compareCitedTitle("성실의 의무", "성실 의무")).toBe("partial")
+    // 조사 말고 다른 글이 들면 여전히 다르다
+    expect(compareCitedTitle("연체료 등의 징수", "연체료의 징수")).toBe("different")
+    expect(compareCitedTitle("채권 압류의 효력", "급여채권의 압류 제한")).toBe("different")
+  })
+})
+
 describe("폐지 법령: 연혁 검색 앞쪽 행이 이름이 비슷한 다른 법령으로 차면(예산회계법)", () => {
   beforeEach(() => lawCache.clear())
   afterEach(() => vi.unstubAllGlobals())

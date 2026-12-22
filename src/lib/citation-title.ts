@@ -33,14 +33,21 @@ export function narrowsTitle(claim: string, title: string): boolean {
  *   설치 시 의견 수렴", "성실 의무" ← "성실의 의무"). 평가 세트 세 묶음에서 맞는 인용(정답 ok)의 제목 가운데 이런 것은 없었고
  *   띄어쓰기만 다른 것 1건, 가운뎃점만 다른 것 2건이 있었다
  * - different: 실제 제목에 없는 글이 있다
+ * 조사 "의" 만 더한 표기("행정처분의 기준" ← "행정처분 기준", "성실의 의무" ← "성실 의무")도 partial 이다. 조사를 뺀 표기와 같은 축이고,
+ * 별표 제목 대조(평가 세트 test d060, 정답 맞음)에서 ✗ 로 나왔다
  */
 export function compareCitedTitle(claim: string, title: string): "same" | "partial" | "different" {
   const c = claim.replace(TITLE_NOISE_RE, "")
   const t = title.replace(TITLE_NOISE_RE, "")
   if (!c || !t) return "different"
   if (c === t) return "same"
-  return piecesInOrder(c, t) ? "partial" : "different"
+  if (piecesInOrder(c, t)) return "partial"
+  const bare = claim.replace(PARTICLE_UI_RE, "").replace(TITLE_NOISE_RE, "")
+  return bare !== c && bare && (bare === t || piecesInOrder(bare, t)) ? "partial" : "different"
 }
+
+// 낱말 끝 조사 "의"(뒤에 띄어쓰기). "의사"·"의료" 의 "의" 는 낱말 앞머리라 남는다
+const PARTICLE_UI_RE = /의(?=\s)/g
 
 const TITLE_NOISE_RE = /[\s,，·ㆍ‧•・「」『』]/g
 
