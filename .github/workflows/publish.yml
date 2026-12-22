@@ -52,12 +52,18 @@ jobs:
         id: registry
         run: |
           version="$(node -p 'require("./package.json").version')"
-          if npm view "korean-law-mcp@${version}" version --loglevel=error > /dev/null 2>&1; then
-            echo "published=true" >> "$GITHUB_OUTPUT"
-            echo "korean-law-mcp@${version} is already published — skipping publish step."
-          else
-            echo "published=false" >> "$GITHUB_OUTPUT"
-          fi
+          # npm 은 방금 게시한 버전을 보여 주기까지 1분 넘게 걸리기도 한다. 그 전에 확인하면
+          # 없는 버전으로 보고 게시를 시도하다 실패한다(v4.15.56, v4.15.61). 5분까지 기다린다.
+          published=false
+          for _ in $(seq 10); do
+            if npm view "korean-law-mcp@${version}" version --loglevel=error > /dev/null 2>&1; then
+              published=true
+              break
+            fi
+            sleep 30
+          done
+          echo "published=${published}" >> "$GITHUB_OUTPUT"
+          echo "korean-law-mcp@${version} already published: ${published}"
 
       - name: Publish with npm trusted publishing and provenance
         if: steps.registry.outputs.published == 'false'
