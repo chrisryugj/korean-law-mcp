@@ -259,7 +259,7 @@ Every result ends with suggested follow-up queries.
 
 | Feature | Ask this | What it does |
 |---------|----------|--------------|
-| `verify_citations` | Paste an AI-written legal answer | Checks cited articles and precedents against the 법제처 DB: exists ✓ / missing ✗ (with valid range) / wrong title `[CONTENT_MISMATCH]` / deleted article `[DELETED]` / wrong penalty or amount `[NUMBER_MISMATCH]` / repealed `⌛ REPEALED` |
+| `verify_citations` | Paste an AI-written legal answer | Checks cited articles, annexes (별표), forms (별지 서식) and precedents against the 법제처 DB: exists ✓ / missing ✗ (with valid range) / wrong title `[CONTENT_MISMATCH]` / title only partly matches (shortened or particle differs) `[TITLE_PARTIAL]` / deleted article, paragraph, item, annex or form `[DELETED]` / wrong penalty or amount `[NUMBER_MISMATCH]` / repealed `⌛ REPEALED`. Annexes and forms are matched by number and kind against the law's annex list; items inside an annex are not read (use `get_annexes`) |
 | `cite_check` | "2007다27670 아직 유효해?" | Back-traces later decisions citing the case via full-text search and detects en banc overruling language ("…변경하기로 한다"), a Korean citator |
 | `applicable_law` | "2023.5.10 당시 도로교통법 제44조" | Pins the version in force on that date (MST) → the article as it read then → diff with current → transitional provisions from later addenda. Handles former titles and administrative rules (notices) |
 | `impact_map` | "민법 제103조 인용한 판례" | Reverse search across precedents, constitutional decisions, interpretations, admin appeals and ordinances + forward citations + a mermaid graph |
@@ -328,7 +328,7 @@ Actual `verify_citations` output:
 
 | mode | Description | Required |
 |------|-------------|----------|
-| `verify_citations` | Hallucination guard: cited articles and precedents exist, article titles match, cited articles are not deleted, and penalties or amounts in the citing sentence match the article | `text` |
+| `verify_citations` | Hallucination guard: cited articles, annexes, forms and precedents exist, article and annex titles match, cited articles and annexes are not deleted, and penalties or amounts in the citing sentence match the article | `text` |
 | `cite_check` | Precedent citator: later citations back-traced, overruling detected | `caseNumber` |
 | `applicable_law` | Point-in-time law: version in force on a date + transitional provisions; former titles and administrative rules too | `lawName`, `date` |
 | `impact_map` | Article impact graph: citing precedents, interpretations, ordinances + mermaid | `lawName`, `jo` |
