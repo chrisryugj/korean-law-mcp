@@ -134,7 +134,7 @@ export function judgeAnnexCitation(cite: AnnexCitation, lawName: string, index: 
     return `✗ ${label}. [DELETED] 삭제된 ${noun}${entry.deleted ? ` (${entry.deleted})` : ""}. 현행 법령에 없는 ${noun}이므로 인용에서 빼거나 옛 ${noun}임을 밝힐 것`
   }
   const shown = `${lawName} ${annexDisplay(cite.kind, entry.main, entry.sub)}(${entry.title})`
-  const innerNote = cite.inner ? ` · 별표 안 ${cite.inner}은 내용을 보지 않아 확인하지 않음 (get_annexes 로 별표 본문 확인)` : ""
+  const innerNote = cite.inner ? ` · 별표 안 ${cite.inner}은(는) 내용을 보지 않아 확인하지 않음 (get_annexes 로 별표 본문 확인)` : ""
   if (!cite.claimTitle) return `✓ ${shown} 실존${innerNote}`
   // 실제 제목 끝의 위임 조문 표기("(제57조 관련)")는 떼고 조 제목과 같은 기준으로 견준다
   const match = compareCitedTitle(cite.claimTitle, entry.title.replace(/\s*\([^()]*관련\)\s*$/, ""))
