@@ -32,14 +32,15 @@ export interface LawInfo {
  *  법령명이 절단돼 정규화가 손쓸 기회조차 없어진다. */
 export const INTERPUNCT_CHARS = "·ㆍ‧•・"
 const INTERPUNCT_RE = new RegExp(`[${INTERPUNCT_CHARS}]`, "g")
+/** 띄어쓰기·가운뎃점을 뺀 법령명 */
+export const nameKey = (s: string) => s.replace(/\s+/g, "").replace(INTERPUNCT_RE, "")
 
 // 후보 법령명과 법제처 공식 법령명의 느슨한 일치 — 공백·가운뎃점 무시 + 접두/약칭 허용.
 // findLaws가 관련도 정렬은 해도 매칭이 전혀 다른 법령일 수 있어 최종 방어선으로 사용.
 // (verify-citations에서 쓰던 것을 lib로 승격 — applicable_law/impact_map 가드 공용)
 export function looseMatchLawName(target: string, official: string): boolean {
-  const normalize = (s: string) => s.replace(/\s+/g, "").replace(INTERPUNCT_RE, "")
-  const targetNorm = normalize(target)
-  const officialNorm = normalize(official)
+  const targetNorm = nameKey(target)
+  const officialNorm = nameKey(official)
   return officialNorm === targetNorm
     || officialNorm.startsWith(targetNorm)
     || targetNorm.startsWith(officialNorm.replace(/(법률|법)$/, "법"))
@@ -91,6 +92,9 @@ export function parseLawXml(xmlText: string, max: number): LawInfo[] {
 /** 쿼리 대비 법령명 관련도 점수 (높을수록 관련) */
 export function scoreLawRelevance(lawName: string, query: string, queryWords: string[]): number {
   let score = 0
+  // 띄어쓰기·가운뎃점만 다른 같은 이름이 맨 앞. 글자 그대로만 견주면 "도로의 구조·시설 기준에 관한 규칙" 이 그 이름을 품은 "농어촌도로의 구조ㆍ시설기준에
+  // 관한 규칙" 과 동점이 되어 현행 법령을 못 찾고, 인용 검증이 옛 판을 보고 "폐지된 법령" 이라고 했다(현행 5,655개 가운데 "·" 로 적으면 7개, 붙여 쓰면 49개)
+  if (nameKey(lawName) === nameKey(query)) score += 200
   // 정확 매칭: 쿼리가 법령명을 포함
   if (query.includes(lawName)) score += 100
   // 법령명이 쿼리를 포함
@@ -279,15 +283,14 @@ async function searchAndRankLaws(
  * 매칭은 공백무시 완전일치 또는 접두(약칭)만 허용해 엉뚱한 법령 흡수를 막는다.
  */
 export function pickRepealed(rows: LawInfo[], query: string): LawInfo | undefined {
-  const norm = (s: string) => s.replace(/\s+/g, "").replace(INTERPUNCT_RE, "")
-  const q = norm(query)
+  const q = nameKey(query)
   const latest = (list: LawInfo[]) => list.sort((a, b) => (b.effectiveDate || "").localeCompare(a.effectiveDate || ""))[0]
   const history = rows.filter((r) => r.status === "연혁")
   // 완전일치가 접두 일치보다 먼저다. 접두는 약칭용인데, 하위법령 꼬리("… 시행규칙")까지 받으면 법률 인용에
   // 시행규칙을 집어 "폐지"로 답했다(2026-09-28 실측: 「소방시설 설치ㆍ유지 및 안전관리에 관한 법률」 → 그 시행규칙)
-  const exact = history.filter((r) => norm(r.lawName) === q)
+  const exact = history.filter((r) => nameKey(r.lawName) === q)
   if (exact.length > 0) return latest(exact)
-  return latest(history.filter((r) => norm(r.lawName).startsWith(q) && !/^(시행령|시행규칙)/.test(norm(r.lawName).slice(q.length))))
+  return latest(history.filter((r) => nameKey(r.lawName).startsWith(q) && !/^(시행령|시행규칙)/.test(nameKey(r.lawName).slice(q.length))))
 }
 
 /**

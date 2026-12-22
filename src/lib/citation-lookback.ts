@@ -74,3 +74,69 @@ export function beforeDefinitionParen(text: string, at: number, floor: number): 
   const m = text.slice(Math.max(floor, at - 60), at).match(DEFINITION_TAIL_RE)
   return m ? at - m[0].length : at
 }
+
+// 인용 바로 앞에서 낫표로 닫은 법령명. 조사("「행정사법」에서")와 마크다운 강조 표시까지
+const QUOTED_NAME_TAIL_RE = /「([^「」\n]{2,130})」\s*(?:에서|의|상)?[\s*]*$/
+// 서식 머리글("■ 의료법 시행규칙 [별지 제1호서식]"). 기호와 여는 괄호 사이가 통째로 법령명이다
+const FORM_HEADING_RE = /^[\s>*#|]*■\s*([^■「」\[\]<>〔〕［］【】]{2,130}?)\s*[\[<〔［【]?\s*$/
+const NAME_CHAR_RE = /[가-힣·ㆍ‧•・]/
+// 낫표·머리글로 감싼 이름의 끝말. 현행 법령 5,655개 가운데 직제 80개, "임용령"·"사령부령" 같은 령 118개와 행정규칙 이름까지 읽는다.
+// "대통령령"·"총리령" 처럼 종류만 적은 말은 이름이 아니다
+const NAME_END_RE = /(?:법률|법|령|규칙|규정|조례|직제|준칙|세칙|통칙|규범|기준|지침|고시|훈령|예규|요령|에\s*관한\s*건)$/
+const NAME_KIND_ONLY_RE = /^(?:관계\s*)?(?:법령|명령|대통령령|총리령|[가-힣]*부령|훈령|예규|고시|지침|기준|요령|직제)$|명령$/
+const ARTICLE_IN_NAME_RE = /제\s*\d+\s*조/
+
+const wholeLawName = (raw: string | undefined): string | undefined => {
+  const name = raw?.replace(/\s+/g, " ").trim()
+  return name && NAME_END_RE.test(name) && !/\s법$/.test(name) && !(NAME_KIND_ONLY_RE.test(name) && !/(?:사령|본)부령$/.test(name)) ? name : undefined
+}
+
+/**
+ * 조 번호가 든 법령명("「관세법 제68조에 따른 특별긴급관세 부과에 관한 규칙」 제3조")이 놓인 자리. 그 안의 "제68조" 는 인용이 아니라 이름의 일부다.
+ * 낫표 바로 뒤에 조·별표 인용이 올 때만 그렇게 본다
+ */
+export function articleInNameRanges(text: string): Array<[number, number]> {
+  const out: Array<[number, number]> = []
+  for (const m of text.matchAll(/「([^「」\n]{2,130})」(?=\s*(?:에서|의|상)?[\s*]*[\[(<〔]?\s*(?:제\s*\d+\s*조|별[표지]))/g)) {
+    if (ARTICLE_IN_NAME_RE.test(m[1]) && wholeLawName(m[1])) out.push([m.index, m.index + m[0].length])
+  }
+  return out
+}
+
+/** 인용 바로 앞 낫표 안의 이름이 법령명 꼴이면 그 이름 전체. 숫자·쉼표·한자가 든 이름("10ㆍ27법난 …", "화재예방, 소방시설 …")도 자르지 않는다 */
+export function quotedLawName(lookback: string): string | undefined {
+  return wholeLawName(lookback.match(QUOTED_NAME_TAIL_RE)?.[1])
+}
+
+/** 서식 머리글 줄에서 별표·별지 앞의 법령명. 조 번호가 든 이름("지방자치법 제156조제1항 단서에 따른 … 규정")도 자르지 않는다 */
+export function formHeadingLawName(text: string, at: number, index: TextIndex): string | undefined {
+  const start = index.lineStart(at)
+  return at - start > 150 ? undefined : wholeLawName(text.slice(start, at).match(FORM_HEADING_RE)?.[1])
+}
+
+/**
+ * at 앞에서 법령명을 찾을 글의 시작. 30자 앞이되 낫표로 닫은 이름이면 여는 낫표, 낱말 가운데면 그 낱말 첫머리까지 넓힌다. 30자에서 그냥
+ * 자르면 긴 이름이 "패방지 및 국민권익위원회의 설치와 운영에 관한 법률" 처럼 되어 맞는 인용이 ⚠ 로 나왔다
+ */
+export function nameWindowStart(text: string, at: number): number {
+  let start = Math.max(0, at - 30)
+  const quoted = text.slice(Math.max(0, at - 150), at).match(QUOTED_NAME_TAIL_RE)
+  if (quoted && at - quoted[0].length < start) return at - quoted[0].length
+  while (start > 0 && at - start < 45 && NAME_CHAR_RE.test(text[start]) && NAME_CHAR_RE.test(text[start - 1])) start--
+  return start
+}
+
+/**
+ * 역추적으로 잡은 이름이 글에 적힌 정식 법령명의 뒷부분인가. 낫표 없이 적은 긴 이름이나 숫자·쉼표가 든 이름은 앞이 잘려("공익기능 증진
+ * 직접지불제도 운영에 관한 법률") 검색 1위와 글자가 어긋난다. 잡은 이름이 인용 앞에 나온 자리가 모두 정식 이름의 끝일 때만 그렇다
+ */
+export function capturedTailOf(text: string, captured: string, official: string): boolean {
+  const bare = (s: string) => s.replace(/[\s·ㆍ‧•・]/g, "")
+  const c = bare(captured), o = bare(official)
+  if (c.length < 4 || o.length <= c.length || !o.endsWith(c)) return false
+  const flex = (s: string) => [...s].map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\s·ㆍ‧•・]*")
+  const count = (head: string, name: string) =>
+    text.match(new RegExp(`${head}${flex(name)}[\\s」』\\])>*]*(?:에서|의|상)?[\\s*(\\[<〔［【]*(?=제\\s*\\d|별표|별지)`, "g"))?.length ?? 0
+  const full = count("(?<![가-힣])", o)
+  return full > 0 && full === count("", c)
+}

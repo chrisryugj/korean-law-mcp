@@ -152,3 +152,20 @@ describe("법령명 패턴 폴백: \"…법\"으로 끝나는 일반 낱말 (202
     expect(searched).toContain("결핵예방법")
   })
 })
+
+describe("이름이 같은 법령이 맨 앞 (띄어쓰기·가운뎃점만 다른 이름)", () => {
+  beforeEach(() => lawCache.clear())
+
+  // 실측 2026-12-22: 두 이름은 법제처 검색에서 함께 오고 글자 그대로는 어느 쪽도 질의와 같지 않다
+  const ROADS = ["농어촌도로의 구조ㆍ시설기준에 관한 규칙", "도로의 구조ㆍ시설 기준에 관한 규칙"]
+
+  it.each(["도로의 구조·시설 기준에 관한 규칙", "도로의구조ㆍ시설기준에관한규칙", "도로의 구조시설 기준에 관한 규칙"])("%s", async (query) => {
+    const { client } = slicingClient(ROADS)
+    expect((await findLaws(client, query))[0].lawName).toBe("도로의 구조ㆍ시설 기준에 관한 규칙")
+  })
+
+  it("이름을 품은 더 긴 이름은 뒤에 온다", async () => {
+    const { client } = slicingClient(ROADS)
+    expect((await findLaws(client, "농어촌도로의 구조·시설 기준에 관한 규칙"))[0].lawName).toBe(ROADS[0])
+  })
+})

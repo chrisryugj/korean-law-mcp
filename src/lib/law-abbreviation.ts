@@ -27,6 +27,17 @@ export function soleStatute(names: Array<string | undefined>, text: string): str
 }
 
 /**
+ * 이 자리보다 앞에 나온 줄임말은 statute 를 가리키는지 의심스럽다(없으면 -1). 조·별표를 들어 인용한 적 없이 낱말 풀이로만 나온 법률("「외국인투자 촉진법」에
+ * 따른 외국인투자기업")은 그보다 먼저 나온 "영 별표 1의2" 의 법이 아닐 수 있다. 그 글의 영은 출입국관리법 시행령이었다
+ */
+export function doubtfulBefore(text: string, statute: string): number {
+  const chars = [...statute.replace(KEY_RE, "")].map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+  const name = chars.join(`[\\s${INTERPUNCT_CHARS}]*`)
+  const cited = new RegExp(`${name}[\\s」』*]*(?:시행령|시행규칙)?[\\s」』*\\[(<〔]*(?:제\\s*\\d+\\s*조|별[표지])`)
+  return cited.test(text) ? -1 : text.search(new RegExp(name))
+}
+
+/**
  * 인용 앞 글이 줄임말로 끝나면 그 줄임말. name 은 같은 글에서 읽은 법령명이다.
  * "개인정보 보호법 시행령" 의 "시행령" 은 줄임말이 아니고, 문장 낱말 뒤("등에 싣는 등 시행령")면 줄임말이다
  */

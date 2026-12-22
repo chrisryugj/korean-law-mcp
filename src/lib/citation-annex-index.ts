@@ -49,6 +49,8 @@ export function parseAnnexIndex(jsonText: string): AnnexEntry[] {
 }
 
 const NOUN: Record<AnnexKind, string> = { 별표: "별표", 서식: "서식" }
+// 종류를 가리키는 끝말("위임장 서식", "과태료 부과기준표"). 실제 제목에는 없는 일이 많아 떼고 한 번 더 견준다
+const KIND_TAIL: Record<AnnexKind, RegExp> = { 별표: /표$/, 서식: /\s*(?:서식|양식)$/ }
 
 function rangeOf(index: AnnexEntry[], kind: AnnexKind): string | undefined {
   const nums = index.filter((e) => e.kind === kind).map((e) => e.main)
@@ -56,6 +58,16 @@ function rangeOf(index: AnnexEntry[], kind: AnnexKind): string | undefined {
   const lo = Math.min(...nums), hi = Math.max(...nums)
   if (kind === "서식") return `별지 제${lo}호~제${hi}호서식`
   return hi === 0 ? "번호 없는 별표" : `별표 ${lo || 1}~${hi}`
+}
+
+/** 법령명에 이미 있는 말로 시작하는 앞 낱말을 뺀 제목("초ㆍ중등교육법 별표 1(초중등학교 교장자격기준)" → "교장자격기준"). 뺄 것이 없으면 undefined */
+function withoutLawWords(claim: string, lawName: string): string | undefined {
+  const bare = (s: string) => s.replace(/[\s·ㆍ‧•・]/g, "")
+  const words = claim.split(/\s+/), law = bare(lawName)
+  let k = 0
+  while (k < words.length - 1 && bare(words[k]).length >= 2 && law.includes(bare(words[k]).slice(0, 2))) k++
+  const rest = words.slice(k).join(" ")
+  return k > 0 && bare(rest).length >= 4 ? rest : undefined
 }
 
 /** 별표·서식 인용 한 건을 그 법령의 별표 목록과 견준 판정 줄 */
@@ -81,17 +93,28 @@ export function judgeAnnexCitation(cite: AnnexCitation, lawName: string, index: 
       return `✗ ${label}. [NOT_FOUND] 해당 ${noun} 없음 (이 법령의 ${noun}: ${range})`
     }
   }
+  if (entry.deleted !== undefined && cite.saysDeleted) {
+    return `✓ ${label}. 삭제된 ${noun}${entry.deleted ? ` (${entry.deleted})` : ""}이라는 표기와 같음`
+  }
   if (entry.deleted !== undefined) {
     return `✗ ${label}. [DELETED] 삭제된 ${noun}${entry.deleted ? ` (${entry.deleted})` : ""}. 현행 법령에 없는 ${noun}이므로 인용에서 빼거나 옛 ${noun}임을 밝힐 것`
   }
   const shown = `${lawName} ${annexDisplay(cite.kind, entry.main, entry.sub)}(${entry.title})`
   const innerNote = cite.inner ? ` · 별표 안 ${cite.inner}은(는) 내용을 보지 않아 확인하지 않음 (get_annexes 로 별표 본문 확인)` : ""
-  if (!cite.claimTitle) return `✓ ${shown} 실존${innerNote}`
+  const bareTitle = cite.claimTitle?.replace(KIND_TAIL[cite.kind], "")
+  if (!cite.claimTitle || !bareTitle) return `✓ ${shown} 실존${innerNote}`
   // 실제 제목 끝의 위임 조문 표기("(제57조 관련)")는 떼고 조 제목과 같은 기준으로 견준다
-  const match = compareCitedTitle(cite.claimTitle, entry.title.replace(/\s*\([^()]*관련\)\s*$/, ""))
+  const title = entry.title.replace(/\s*\([^()]*관련\)\s*$/, "")
+  const match = compareCitedTitle(cite.claimTitle, title)
+  const tailed = bareTitle !== cite.claimTitle
   if (match === "same") return `✓ ${shown} 실존 · 제목 일치${innerNote}`
-  if (match === "partial") {
+  const scoped = withoutLawWords(bareTitle, lawName)
+  if (match === "partial" || (tailed && compareCitedTitle(bareTitle, title) !== "different") || (scoped && compareCitedTitle(scoped, title) !== "different")) {
     return `⚠ ${shown} 실존, [TITLE_PARTIAL] 인용 제목 '${cite.claimTitle}'은(는) 실제 ${noun} 제목의 일부만 같음 (줄이거나 조사가 다른 표기. 정식 제목으로 고칠 것)${innerNote}`
+  }
+  // "제9호(위임장 서식)" 처럼 "서식"·"양식" 으로 끝난 괄호는 정식 제목이 아니라 설명일 때가 많다
+  if (cite.kind === "서식" && tailed) {
+    return `⚠ ${shown} 실존. 괄호 말 '${cite.claimTitle}'은(는) 실제 서식 제목과 다름 (설명이면 그대로 두고, 제목이면 정식 제목으로 고칠 것)${innerNote}`
   }
   return `✗ ${label}. [CONTENT_MISMATCH] 인용 제목 '${cite.claimTitle}' ≠ 실제 ${noun} 제목 '${entry.title}' (단순 표기차이 아니면 인용 오류)`
 }

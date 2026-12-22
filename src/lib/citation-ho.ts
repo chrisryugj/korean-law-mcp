@@ -37,6 +37,10 @@ function hoKey(h: any): string {
   return branch && branch !== "0" && !base.includes("의") ? `${base}의${branch}` : base
 }
 
+/** 글 속의 호 번호 "3."·"4의2.". 앞에 숫자나 "제" 가 오면 다른 수의 일부다("2.3." · "제3.") */
+export const hoMarkRe = (n: number, branch?: number): RegExp =>
+  new RegExp(`(?<![\\d제]|\\d\\.)${n}${branch ? `\\s*의\\s*${branch}` : ""}\\s*\\.(?!\\d)`, "g")
+
 /**
  * hangs 는 인용한 항 하나, 항 인용이 없으면 조의 항 객체 전부(호만 있는 조문은 항번호 없는 항 객체에 호가 담긴다).
  * 호 목록이 비었는데 본문에 "각 호"가 보이면 응답에서 호가 빠진 것일 수 있어 ✗로 단정하지 않는다(항 검사의 ① 규칙과 같다).
@@ -52,6 +56,8 @@ export function checkHo(cite: HoCite, hangs: any[], body: string): HoCheck {
     const date = deletedUnit(String(hit.호내용 ?? ""))
     return date === undefined ? { kind: "ok" } : { kind: "deleted", date }
   }
+  // 자치법규·행정규칙의 호는 글에서 가려낸 것이다(textual). 그 번호가 글에 보이면 없다고 단정하지 않는다
+  if (hangs.some((h: any) => h?.textual) && hoMarkRe(cite.ho!, cite.hoBranch).test(body)) return { kind: "unsure" }
   const nums = hos.map((h: any) => parseInt(hoKey(h), 10)).filter((n: number) => !isNaN(n))
   return nums.length ? { kind: "absent", max: Math.max(...nums) } : { kind: "unsure" }
 }

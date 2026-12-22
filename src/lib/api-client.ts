@@ -30,6 +30,13 @@ import { getLawApiBaseUrl } from "./law-url-config.js"
 const LAW_API_BASE = getLawApiBaseUrl()
 
 /**
+ * 검색어의 가운뎃점을 법제처 표기 "ㆍ"(U+318D)로 바꾼다. 법령·행정규칙 밖의 검색(판례·헌재·해석례·별표·자치법규·조약·용어 등)은
+ * "·"(U+00B7)가 들면 0건을 준다. 공식 이름에 그 글자가 있어도 같다(2026-12-23 실측: 판례 본문 "표시·광고" 0건, "표시ㆍ광고" 1,324건).
+ * "•"·"・"·"･"·"⋅" 는 법령·행정규칙 검색도 0건이다
+ */
+const searchTerm = (query: string): string => query.replace(/[·‧•・･∙⋅]/g, "ㆍ")
+
+/**
  * JSON 본문에 법령 노드가 실제로 있는지 — getLawText의 eflaw→law 폴백 판정 전용.
  * 파싱 불가 본문은 true(폴백 안 함)로 두어, 형식이 다른 정상 응답을 폴백이
  * 덮어쓰지 않게 한다 (폴백은 "확실히 빈 봉투"에만 발동).
@@ -151,7 +158,7 @@ export class LawApiClient {
       OC: this.getApiKey(apiKey),
       type: this.getResponseType(),
       target,
-      query: finalQuery,
+      query: searchTerm(finalQuery),
     })
     if (display && display > 0) params.append("display", String(display))
     if (nw) params.append("nw", nw)
@@ -286,7 +293,7 @@ export class LawApiClient {
       OC: this.getApiKey(params.apiKey),
       type: this.getResponseType(),
       target: "admrul",
-      query: params.query,
+      query: searchTerm(params.query),
     })
 
     if (params.knd) apiParams.append("knd", params.knd)
@@ -346,7 +353,7 @@ export class LawApiClient {
       target,
       OC: this.getApiKey(params.apiKey),
       type: "JSON",
-      query: params.lawName,
+      query: searchTerm(params.lawName),
       search: "2", // 해당법령으로 검색
       display: "100", // 최대 100개
     })
@@ -416,7 +423,7 @@ export class LawApiClient {
       target: "ordin",
       OC: this.getApiKey(params.apiKey),
       type: this.getResponseType(),
-      query: params.query,
+      query: searchTerm(params.query),
       display: (params.display || 20).toString(),
     })
     if (params.search === "2") apiParams.append("search", "2")
@@ -508,7 +515,7 @@ export class LawApiClient {
 
     if (params.extraParams) {
       for (const [key, value] of Object.entries(params.extraParams)) {
-        apiParams.append(key, String(value))
+        apiParams.append(key, key === "query" && params.endpoint === "lawSearch.do" ? searchTerm(String(value)) : String(value))
       }
     }
 
