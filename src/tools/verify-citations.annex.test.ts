@@ -207,3 +207,101 @@ describe("별표·서식 인용 대조", () => {
     expect(plain.out).not.toContain("별표")
   })
 })
+
+// ─── 검토에서 나온 꼴(가지번호와 셈말, 나열·범위, 괄호, 셈말 낱말, 긴 글) ───
+
+const shown = (text: string) => parseAnnexCitations(text).map((c) => c.display)
+
+describe("띄어 쓴 '의' 뒤 숫자", () => {
+  it("숫자에 호·항·목·셈말이 붙으면 가지번호가 아니다. '1의 2호 가목' 은 별표 1 안의 제2호가목이다", () => {
+    expect(annexOf("「식품위생법 시행규칙」 별표 1의 2호 가목에 따른 기준")).toEqual([["식품위생법 시행규칙", "별표 1", null, "제2호가목"]])
+    expect(shown("「도로교통법 시행규칙」 별표 28의 2배를 초과하는 경우")).toEqual(["별표 28"])
+    expect(shown("「식품위생법 시행규칙」 별표 23의 3회 이상 위반")).toEqual(["별표 23"])
+  })
+
+  it("붙여 쓴 가지번호와 셈말 없는 띄어 쓴 가지번호는 그대로다", () => {
+    expect(shown("「식품위생법 시행규칙」 별표 2의2")).toEqual(["별표 2의2"])
+    expect(shown("「식품위생법 시행규칙」 별표 2의 2에 따라")).toEqual(["별표 2의2"])
+  })
+})
+
+describe("나열·범위", () => {
+  it("적힌 번호를 모두 읽고, 범위는 두 끝을 읽어 끝 번호에 범위를 적는다", () => {
+    expect(shown("「식품위생법 시행규칙」 별표 1 및 3에 따라")).toEqual(["별표 1", "별표 3"])
+    expect(shown("「식품위생법 시행규칙」 별표 1·2를 본다")).toEqual(["별표 1", "별표 2"])
+    expect(shown("「식품위생법 시행규칙」 별표 1, 2 및 3")).toEqual(["별표 1", "별표 2", "별표 3"])
+    for (const t of ["「식품위생법 시행규칙」 별표 1부터 3까지", "「식품위생법 시행규칙」 별표 1~3", "「식품위생법 시행규칙」 별표 1 내지 3"]) {
+      expect(parseAnnexCitations(t).map((c) => [c.display, c.range ?? null])).toEqual([["별표 1", null], ["별표 3", "별표 1~3"]])
+    }
+    expect(parseAnnexCitations("「의료법 시행규칙」 별표 28의9부터 28의11까지").map((c) => [c.display, c.range ?? null])).toEqual([
+      ["별표 28의9", null], ["별표 28의11", "별표 28의9~28의11"],
+    ])
+    // 사이에 다른 번호가 들 수 없으면 범위를 적지 않는다
+    expect(parseAnnexCitations("「의료법 시행규칙」 별표 1부터 2까지").map((c) => c.range ?? null)).toEqual([null, null])
+  })
+
+  it("별지 서식 나열: 서식이 끝에만 붙어도 앞 번호도 서식이다", () => {
+    expect(shown("「행정절차법 시행규칙」 별지 제1호서식 및 제2호서식")).toEqual(["별지 제1호서식", "별지 제2호서식"])
+    expect(shown("「행정절차법 시행규칙」 별지 제1호·제2호서식")).toEqual(["별지 제1호서식", "별지 제2호서식"])
+    expect(parseAnnexCitations("「행정절차법 시행규칙」 별지 제3호서식부터 제5호서식까지").map((c) => [c.display, c.range ?? null])).toEqual([
+      ["별지 제3호서식", null], ["별지 제5호서식", "별지 제3호~제5호서식"],
+    ])
+    // 끝 번호에 서식이 없으면 그 번호는 서식이 아니다
+    expect(shown("「행정절차법 시행규칙」 별지 제1호서식 및 제2호에 따른")).toEqual(["별지 제1호서식"])
+  })
+
+  it("수량·날짜·소수·조·줄바꿈 뒤 번호와 하이픈은 나열이 아니다", () => {
+    for (const t of ["별표 1, 3년 이하", "별표 1 및 2회 위반", "별표 1, 3.5%", "별표 1, 3 이상", "별표 1 및 제3조", "별표 1\n2. 신청서", "별표 1,\n2. 신청서", "별표 1\n및 3"]) {
+      expect(shown(`「식품위생법 시행규칙」 ${t}`), t).toEqual(["별표 1"])
+    }
+    expect(shown("「의료법 시행규칙」 별표 4, 2024. 1. 1. 시행")).toEqual(["별표 4"])
+    expect(parseAnnexCitations("「의료법 시행규칙」 별표 1-2").map((c) => [c.display, c.hyphen])).toEqual([["별표 1-2", 2]])
+  })
+})
+
+describe("괄호로 감싼 표기와 셈말 낱말", () => {
+  it("여는 괄호를 표기에 넣어 괄호 앞 법령명을 읽는다. 조 바로 뒤 괄호는 그 조의 법령이다", () => {
+    for (const t of ["의료법 시행규칙(별표 4)", "의료법 시행규칙 <별표 4>", "의료법 시행규칙 〔별표 4〕"]) {
+      expect(annexOf(t), t).toEqual([["의료법 시행규칙", "별표 4", null, null]])
+    }
+    expect(annexOf("「의료법 시행규칙」(별지 제1호서식)")).toEqual([["의료법 시행규칙", "별지 제1호서식", null, null]])
+    expect(annexOf("「식품위생법 시행규칙」 제57조(별표 17)")).toEqual([["식품위생법 시행규칙", "별표 17", null, null]])
+    // 같은 문장 앞 인용에 이어 낱말 뒤 괄호에 든 별표는 그 인용의 법령이다(조 인용과 같은 규칙)
+    expect(annexOf("「의료법」 제63조에 따른 시정명령 기준(별표 2)을 본다")).toEqual([["의료법", "별표 2", null, null]])
+    // 조 인용 판독은 그대로다
+    expect(parseCitations("의료법(제4조)", Infinity).map((c) => c.lawName)).toEqual([undefined])
+  })
+
+  it("숫자에 바로 붙은 셈말(개·점 등)은 별표 번호가 아니다. 띄어 쓴 낱말은 상관없다", () => {
+    expect(shown("이 표에서 별표 1개를 붙인다")).toEqual([])
+    expect(shown("별표 5점 만점")).toEqual([])
+    expect(shown("「의료법 시행규칙」 별표 4 개정 사항")).toEqual(["별표 4"])
+  })
+})
+
+describe("나열·범위·하이픈 판정 줄", () => {
+  beforeEach(() => lawCache.clear())
+
+  it("범위 끝 줄에 가운데 번호를 보지 않았다고 적고, 하이픈 번호는 ⚠ 로 둔다", async () => {
+    const { annexes } = await verify("「식품위생법 시행규칙」 별표 1부터 17까지, 「식품위생법 시행규칙」 별표 15-2")
+    expect(annexes).toEqual([
+      "✓ 식품위생법 시행규칙 별표 1(식품등의 위생적인 취급에 관한 기준(제2조 관련)) 실존",
+      "✓ 식품위생법 시행규칙 별표 17(식품접객업영업자 등의 준수사항(제57조 관련)) 실존 · 별표 1~17 가운데 번호는 보지 않음",
+      "⚠ 식품위생법 시행규칙 별표 15-2. 가지번호인지 범위인지 알 수 없는 표기라 확인하지 않음 (가지번호면 '별표 15의2'로 적을 것)",
+    ])
+  })
+})
+
+describe("긴 글", () => {
+  // 인용마다 줄 시작을 처음부터 되짚으면 시간이 글 길이의 제곱으로 늘었다(줄바꿈 없는 16만 자, 조 인용 2만 개 1.8초).
+  // CI 가 느려 절대 시간 대신 두 배 길이에서 걸린 시간의 비를 본다(선형이면 2 안팎, 제곱이면 4 안팎)
+  const best = (f: () => void) => Math.min(...[0, 1, 2].map(() => { const t0 = performance.now(); f(); return performance.now() - t0 }))
+  it("인용이 많아도 읽는 시간이 글 길이에 비례한다", () => {
+    for (const unit of ["의료법 제4조 ", "제1조 별표 4 [별표] "]) {
+      const read = (n: number) => () => { const t = unit.repeat(n); parseCitations(t, Infinity); parseAnnexCitations(t) }
+      read(2000)()
+      const ratio = best(read(16000)) / best(read(8000))
+      expect(ratio, unit).toBeLessThan(3)
+    }
+  })
+})

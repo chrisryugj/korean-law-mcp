@@ -33,7 +33,8 @@ import { enumerationTail, isEnumerationGap } from "../lib/citation-enum.js"
 import { bracketedStatuteInClause } from "../lib/bracketed-statute.js"
 import { beforeDefinitionParen, indexText, tableCellBefore } from "../lib/citation-lookback.js"
 import { expandAbbreviation, lawAbbreviation, soleStatute } from "../lib/law-abbreviation.js"
-import { ANNEX_CITE_REGEX, ANNEX_LINK_GAP_REGEX, AnnexIndexShapeError, annexDisplay, annexInnerAfter, judgeAnnexCitation, parseAnnexIndex, readAnnexMatch, type AnnexCitation, type AnnexEntry } from "../lib/citation-annex.js"
+import { ANNEX_CITE_REGEX, ANNEX_LINK_GAP_REGEX, annexInnerAfter, readAnnexGroup, type AnnexCitation } from "../lib/citation-annex.js"
+import { AnnexIndexShapeError, judgeAnnexCitation, parseAnnexIndex, type AnnexEntry } from "../lib/citation-annex-index.js"
 import { verifyCaseCitations } from "../lib/case-citation.js"
 import { fetchLineageVersions, sameLawName, todayKst, versionInForce } from "../lib/law-lineage.js"
 import { rethrowIfFatal } from "../lib/fatal-errors.js"
@@ -339,8 +340,9 @@ function scanCitations(
   }
 
   // 인용 앞 글에서 법령명을 정한다. 조 인용과 별표 인용이 같은 규칙을 쓴다.
-  // annex: 별표 인용은 앞 인용 바로 뒤("제57조 [별표 17]"·"제89조 관련 별표 23")도 그 인용의 법령으로 본다
-  const lawNameAt = (at: number, prevEnd: number, annex: boolean): string | undefined => {
+  // annex: 별표 인용은 앞 인용 바로 뒤("제57조 [별표 17]"·"제89조 관련 별표 23")도 그 인용의 법령으로 본다.
+  // openParen: 표기가 여는 소괄호로 시작한다("시정명령(별표 2)"). 낱말 뒤 괄호 규칙에는 그 괄호까지 넣어 본다
+  const lawNameAt = (at: number, prevEnd: number, annex: boolean, openParen = false): string | undefined => {
     // 직전 30자에서 법령명 역추적 (직전 인용 뒤로만). 표 칸 첫머리 인용은 같은 행 바로 앞 칸을, 정의 괄호("(이하 …이라 함)")는 건너뛰고 본다(#244)
     const cell = tableCellBefore(text, at, textIndex)
     const nameEnd = cell === undefined ? beforeDefinitionParen(text, at, prevEnd) : at
@@ -372,7 +374,8 @@ function scanCitations(
     if (cell === undefined && prevEnd > 0 && lookbackStart === prevEnd && (isEnumerationGap(lookback) || (annex && ANNEX_LINK_GAP_REGEX.test(lookback)))) {
       return prevLawName
     }
-    if (cell === undefined && prevLawName && PAREN_ARTICLE_GAP_REGEX.test(text.slice(prevEnd, at)) && !LAW_WORD_REGEX.test(text.slice(prevEnd, at))) {
+    const gap = openParen ? `${text.slice(prevEnd, at)}(` : text.slice(prevEnd, at)
+    if (cell === undefined && prevLawName && PAREN_ARTICLE_GAP_REGEX.test(gap) && !LAW_WORD_REGEX.test(gap)) {
       return prevLawName
     }
     let lawName = lawNameFromCitationContext(lookback)
@@ -475,24 +478,29 @@ function scanCitations(
   const readAnnex = (m: RegExpExecArray): void => {
     // 앞 조 인용(조 제목 괄호·항호 나열 포함) 안에 든 별표 표기는 따로 읽지 않는다
     if (m.index < prevCitationEnd) return
-    const { kind, main, sub } = readAnnexMatch(m)
-    const end = m.index + m[0].length
-    const lawName = lawNameAt(m.index, prevCitationEnd, true)
+    // 표기와 그 뒤 나열("별표 1 및 3", "별지 제1호·제2호서식"). 별지는 끝내 "서식" 이 붙지 않으면 인용이 아니다
+    const group = readAnnexGroup(text, m)
+    if (!group) return
+    const lawName = lawNameAt(m.index, prevCitationEnd, true, group.openParen)
     // 번호 없는 "별표" 는 법령명에 바로 붙을 때만 인용이다("별표를 확인한 뒤 채워 주세요" 는 인용이 아니다)
-    if (main === 0 && !lawName) return
-    prevCitationEnd = end
+    if (group.items[0].main === 0 && !lawName) return
+    prevCitationEnd = group.end
     prevLawName = lawName
     if (lawName && /시행령$/.test(lawName)) {
       decree = lawName
       decreeEnd = m.index
     }
-    const after = text.slice(end, end + 60)
+    // 괄호 제목·별표 안의 호·목은 마지막 번호의 것이다
+    const after = text.slice(group.end, group.end + 60)
     const claimTitle = extractClaimTitle(after)
     const inner = annexInnerAfter(after)
-    const key = `${(lawName || "_").toLowerCase()}::${kind}::${main}::${sub}`
-    if (annexSeen.has(key)) return
-    annexSeen.add(key)
-    annexes.push({ lawName, kind, main, sub, display: annexDisplay(kind, main, sub), ...(claimTitle ? { claimTitle } : {}), ...(inner ? { inner } : {}) })
+    group.items.forEach((item, i) => {
+      const key = `${(lawName || "_").toLowerCase()}::${group.kind}::${item.display}`
+      if (annexSeen.has(key)) return
+      annexSeen.add(key)
+      const last = i === group.items.length - 1
+      annexes.push({ lawName, kind: group.kind, ...item, ...(last && claimTitle ? { claimTitle } : {}), ...(last && inner ? { inner } : {}) })
+    })
   }
 
   // 조 인용 맞춤은 순회 상태와 무관하다. 별표를 함께 읽을 때만 두 맞춤을 문서 순서로 섞는다
@@ -948,7 +956,16 @@ async function verifyRenamed(
  * 법령 특정은 조 인용과 같은 메모를 쓴다(같은 법령명이면 다시 검색하지 않는다)
  */
 async function verifyAnnexOne(cite: AnnexCitation, memo: VerifyMemo): Promise<string> {
+  const line = await annexVerdict(cite, memo)
+  // 범위("별표 1부터 3까지")는 적힌 두 끝만 읽는다. 가운데 번호를 본 것처럼 쓰지 않는다
+  return cite.range ? `${line} · ${cite.range} 가운데 번호는 보지 않음` : line
+}
+
+async function annexVerdict(cite: AnnexCitation, memo: VerifyMemo): Promise<string> {
   const label = `${cite.lawName ?? "(법령명 미지정)"} ${cite.display}`
+  if (cite.hyphen !== undefined) {
+    return `⚠ ${label}. 가지번호인지 범위인지 알 수 없는 표기라 확인하지 않음 (가지번호면 '별표 ${cite.main}의${cite.hyphen}'로 적을 것)`
+  }
   if (!cite.lawName) return `⚠ ${label}. 법령명 추출 실패 (앞 문맥에 법령명 명시 필요)`
   const r = await memo.resolveLaw(cite.lawName)
   switch (r.kind) {
