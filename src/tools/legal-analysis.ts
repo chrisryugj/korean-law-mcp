@@ -21,7 +21,7 @@ export const LegalAnalysisSchema = z.object({
   mode: z.enum(["verify_citations", "cite_check", "applicable_law", "impact_map", "amendment_table"])
     .describe("분석 유형 (도구 설명의 mode 표 참조)"),
   text: z.string().optional()
-    .describe("[verify_citations 필수] 검증할 법률 텍스트 (LLM 답변/계약서 등 조문 인용 포함 문자열)"),
+    .describe("[verify_citations 필수] 검증할 법률 텍스트 (LLM 답변/계약서 등 조문·별표 인용 포함 문자열)"),
   caseNumber: z.string().optional()
     .describe("[cite_check 필수] 사건번호 (예: '2013다61381', 문장 포함 가능)"),
   lawName: z.string().optional()

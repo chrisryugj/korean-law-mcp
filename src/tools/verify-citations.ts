@@ -3,6 +3,7 @@
  *
  * 입력 텍스트에서 "법령명 제N조(의M)? 제K항? 제L호?" 형태 인용을 추출하고,
  * 각 인용의 실존을 법제처 API로 교차검증.
+ * 별표·서식 인용("시행규칙 별표 3", "별지 제1호서식")은 조 인용 검증을 마친 뒤 그 법령 본문의 별표 목록과 대조한다(lib/citation-annex).
  *
  * 구현 방침:
  *   - 법령 검색: lib/law-search.ts의 findLaws (관련도 정렬 + 캐시 재사용)
@@ -22,6 +23,7 @@ import { findLaws, looseMatchLawName, pickRepealed, searchLawHistory, INTERPUNCT
 import { searchShortFirst } from "../lib/law-name-search.js"
 import { parseHangNumber } from "../lib/article-parser.js"
 import { truncateResponse } from "../lib/schemas.js"
+import { lawCache } from "../lib/cache.js"
 import { formatToolError } from "../lib/errors.js"
 import { toArray } from "../lib/xml-parser.js"
 import { matchCitationContent } from "../lib/citation-content-matcher.js"
@@ -31,6 +33,7 @@ import { enumerationTail, isEnumerationGap } from "../lib/citation-enum.js"
 import { bracketedStatuteInClause } from "../lib/bracketed-statute.js"
 import { beforeDefinitionParen, tableCellBefore } from "../lib/citation-lookback.js"
 import { expandAbbreviation, lawAbbreviation, soleStatute } from "../lib/law-abbreviation.js"
+import { ANNEX_CITE_REGEX, ANNEX_LINK_GAP_REGEX, AnnexIndexShapeError, annexDisplay, annexInnerAfter, judgeAnnexCitation, parseAnnexIndex, readAnnexMatch, type AnnexCitation, type AnnexEntry } from "../lib/citation-annex.js"
 import { verifyCaseCitations } from "../lib/case-citation.js"
 import { fetchLineageVersions, sameLawName, todayKst, versionInForce } from "../lib/law-lineage.js"
 import { rethrowIfFatal } from "../lib/fatal-errors.js"
@@ -38,7 +41,7 @@ import { getRequestSignal, throwIfRequestCancelled } from "../lib/session-state.
 import type { HistoricalVersion } from "../lib/historical-utils.js"
 
 export const VerifyCitationsSchema = z.object({
-  text: z.string().min(1).describe("검증할 법률 텍스트 (LLM 답변/계약서/판결문 등). 조문 인용이 포함된 문자열"),
+  text: z.string().min(1).describe("검증할 법률 텍스트 (LLM 답변/계약서/판결문 등). 조문·별표 인용이 포함된 문자열"),
   maxCitations: z.number().min(1).max(30).optional().default(15).describe("검증할 최대 인용 개수 (기본 15, 많을수록 느림)"),
   apiKey: z.string().optional().describe("법제처 Open API 인증키(OC). 사용자가 제공한 경우 전달"),
 })
@@ -292,8 +295,27 @@ function statuteOf(text: string): string | null {
 // export: 조응 해소·법령명 역추적이 순회 상태에 의존하므로 단위 테스트로 고정한다.
 // statute: "법"·"영" 줄임말이 가리킬 법률. null 이면 줄임말을 글에 하나뿐인 법률로 풀지 않는다(그 법률을 정하는 판독)
 export function parseCitations(text: string, maxCitations: number, statute: string | null = statuteOf(text)): ParsedCitation[] {
+  return scanCitations(text, maxCitations, statute, false).articles
+}
+
+/**
+ * 별표·서식 인용(#244). 법령명은 조 인용과 같은 규칙(역추적·같은 법·줄임말·나열)으로 정하려고 조 인용과 함께 문서 순서로 순회한다.
+ * 조 인용의 판독은 parseCitations 가 별표 없이 따로 한다. 별표가 끼어도 조 인용의 법령명·순서가 바뀌지 않게
+ */
+export function parseAnnexCitations(text: string, statute: string | null = statuteOf(text)): AnnexCitation[] {
+  return scanCitations(text, Infinity, statute, true).annexes
+}
+
+function scanCitations(
+  text: string,
+  maxCitations: number,
+  statute: string | null,
+  withAnnexes: boolean,
+): { articles: ParsedCitation[]; annexes: AnnexCitation[] } {
   const citations: ParsedCitation[] = []
+  const annexes: AnnexCitation[] = []
   const seen = new Set<string>()
+  const annexSeen = new Set<string>()
   // "같은 법"·"동법" 조응 해소용 — 문서 순서대로 순회하므로 직전에 추출된 법령명을 들고 간다.
   let antecedent: string | undefined
   let antecedentEnd = 0
@@ -314,9 +336,63 @@ export function parseCitations(text: string, maxCitations: number, statute: stri
     citations.push(c)
   }
 
-  ARTICLE_REGEX.lastIndex = 0
-  let m: RegExpExecArray | null
-  while ((m = ARTICLE_REGEX.exec(text)) !== null && citations.length < maxCitations) {
+  // 인용 앞 글에서 법령명을 정한다. 조 인용과 별표 인용이 같은 규칙을 쓴다.
+  // annex: 별표 인용은 앞 인용 바로 뒤("제57조 [별표 17]"·"제89조 관련 별표 23")도 그 인용의 법령으로 본다
+  const lawNameAt = (at: number, prevEnd: number, annex: boolean): string | undefined => {
+    // 직전 30자에서 법령명 역추적 (직전 인용 뒤로만). 표 칸 첫머리 인용은 같은 행 바로 앞 칸을, 정의 괄호("(이하 …이라 함)")는 건너뛰고 본다(#244)
+    const cell = tableCellBefore(text, at)
+    const nameEnd = cell === undefined ? beforeDefinitionParen(text, at, prevEnd) : at
+    const lookbackStart = Math.max(0, nameEnd - 30, prevEnd)
+    const lookback = cell ?? text.slice(lookbackStart, nameEnd)
+    const anaphora = lookback.match(LAW_ANAPHORA_TAIL_REGEX)
+    if (DECREE_ANAPHORA_TAIL_REGEX.test(lookback)) {
+      // "같은 영": 같은 문단 앞의 시행령
+      if (/\n\s*\n/.test(text.slice(decreeEnd, at))) decree = undefined
+      return decree
+    }
+    if (anaphora) {
+      // 앞 인용 뒤 같은 절 안에서 조 번호 없이 낫표로만 든 법률을 가리킨다(#246, `「건축법」에 따른 건축물로서 같은 법 제11조`)
+      const bracketed = bracketedStatuteInClause(text.slice(prevEnd, at))
+      if (bracketed) {
+        antecedent = bracketed.name
+        antecedentEnd = prevEnd + bracketed.index
+      }
+      // 문단이 바뀌면 승계하지 않는다. 빈 줄 뒤는 다른 법령을 다루는 단락일 수 있어
+      // 잘못 승계하면 무관한 법령을 근거로 ✓/✗를 내는 더 나쁜 오답이 된다.
+      const paragraphBroke = /\n\s*\n/.test(text.slice(antecedentEnd, at))
+      // 경계를 넘은 선행 법령명은 완전히 버린다. antecedentEnd만 갱신하고 남겨두면
+      // 같은 단락의 두 번째 조응부터는 구간에 빈 줄이 없어 stale 법령명을 승계한다.
+      if (paragraphBroke) antecedent = undefined
+      const resolved = resolveLawAnaphora(anaphora[1].trim(), antecedent)
+      antecedentEnd = at
+      return resolved
+    }
+    if (cell === undefined && prevEnd > 0 && lookbackStart === prevEnd && (isEnumerationGap(lookback) || (annex && ANNEX_LINK_GAP_REGEX.test(lookback)))) {
+      return prevLawName
+    }
+    if (cell === undefined && prevLawName && PAREN_ARTICLE_GAP_REGEX.test(text.slice(prevEnd, at)) && !LAW_WORD_REGEX.test(text.slice(prevEnd, at))) {
+      return prevLawName
+    }
+    let lawName = lawNameFromCitationContext(lookback)
+    const abbr = lawAbbreviation(lookback, lawName)
+    if (abbr) {
+      // 법령명 바로 뒤 나열(`「폐기물관리법」 제68조제3항제1호, 시행령 제38조의4`)이면 그 법령, 아니면 글에 하나뿐인 법률(#244)
+      const listed = cell === undefined && prevEnd > 0 && lookbackStart === prevEnd && !!prevLawName &&
+        isEnumerationGap(lookback.replace(/[\s*]+$/, "").slice(0, -abbr.length))
+      const base = listed ? prevLawName : statute ?? undefined
+      if (base) lawName = expandAbbreviation(abbr, base)
+      // 별표 인용은 줄임말을 못 푼 앞 글("의 해당 항·호와 시행령")을 법령명으로 검색하지 않는다. 조 인용은 종전대로 둔다
+      else if (annex) lawName = undefined
+    }
+    // "같은 법" 은 법률만 가리킨다(ordinance-cite-check 와 같이): 조례·규칙·규정 인용은 선행 법령명을 바꾸지 않는다
+    if (lawName && /(법|법률)$/.test(lawName.replace(SUBORDINATE_SUFFIX_REGEX, "").trim())) {
+      antecedent = lawName
+      antecedentEnd = at
+    }
+    return lawName
+  }
+
+  const readArticle = (m: RegExpExecArray): void => {
     let [matched, joStr, branchStr, same, hangStr, hoStr, hoBranchStr] = m
     // "제82조의 5년 규정": 띄어 쓴 "의" 뒤 수량은 가지번호가 아니다(#244, 지방재정법 제82조를 "제82조의5 없음" ✗ 로 냈다)
     if (branchStr && /의\s+\d+$/.test(matched) && /^\s*(?:년|개월|일|시간|원|퍼센트|%|배|명|회)/.test(text.slice(m.index + matched.length))) {
@@ -334,60 +410,17 @@ export function parseCitations(text: string, maxCitations: number, statute: stri
     const prevEnd = prevCitationEnd
     prevCitationEnd = end
 
-    // 직전 30자에서 법령명 역추적 (직전 인용 뒤로만). 표 칸 첫머리 인용은 같은 행 바로 앞 칸을, 정의 괄호("(이하 …이라 함)")는 건너뛰고 본다(#244)
-    const cell = tableCellBefore(text, m.index)
-    const nameEnd = cell === undefined ? beforeDefinitionParen(text, m.index, prevEnd) : m.index
-    const lookbackStart = Math.max(0, nameEnd - 30, prevEnd)
-    const lookback = cell ?? text.slice(lookbackStart, nameEnd)
-
     let lawName: string | undefined
     let jo = parseInt(joStr, 10)
     let joBranch = branchStr ? parseInt(branchStr, 10) : undefined
-    const anaphora = lookback.match(LAW_ANAPHORA_TAIL_REGEX)
     if (same) {
       // "같은 조 제2항"·"같은 항 제5호": 같은 문단 앞 인용의 조(같은 항이면 그 항까지). 그 인용의 법령명을 모르면 읽지 않는다
       const prev = lastArticle
-      if (!prev || /\n\s*\n/.test(text.slice(prev.end, m.index)) || (same === "항" && (hangStr || prev.hang === undefined))) continue
+      if (!prev || /\n\s*\n/.test(text.slice(prev.end, m.index)) || (same === "항" && (hangStr || prev.hang === undefined))) return
       ;({ lawName, jo, joBranch } = prev)
       if (same === "항") hangStr = String(prev.hang)
-    } else if (DECREE_ANAPHORA_TAIL_REGEX.test(lookback)) {
-      // "같은 영": 같은 문단 앞의 시행령
-      if (/\n\s*\n/.test(text.slice(decreeEnd, m.index))) decree = undefined
-      lawName = decree
-    } else if (anaphora) {
-      // 앞 인용 뒤 같은 절 안에서 조 번호 없이 낫표로만 든 법률을 가리킨다(#246, 「건축법」에 따른 건축물로서 같은 법 제11조)
-      const bracketed = bracketedStatuteInClause(text.slice(prevEnd, m.index))
-      if (bracketed) {
-        antecedent = bracketed.name
-        antecedentEnd = prevEnd + bracketed.index
-      }
-      // 문단이 바뀌면 승계하지 않는다 — 빈 줄 뒤는 다른 법령을 다루는 단락일 수 있어
-      // 잘못 승계하면 무관한 법령을 근거로 ✓/✗를 내는 더 나쁜 오답이 된다.
-      const paragraphBroke = /\n\s*\n/.test(text.slice(antecedentEnd, m.index))
-      // 경계를 넘은 선행 법령명은 완전히 버린다 — antecedentEnd만 갱신하고 남겨두면
-      // 같은 단락의 두 번째 조응부터는 구간에 빈 줄이 없어 stale 법령명을 승계한다.
-      if (paragraphBroke) antecedent = undefined
-      lawName = resolveLawAnaphora(anaphora[1].trim(), antecedent)
-      antecedentEnd = m.index
-    } else if (cell === undefined && prevEnd > 0 && lookbackStart === prevEnd && isEnumerationGap(lookback)) {
-      lawName = prevLawName
-    } else if (cell === undefined && prevLawName && PAREN_ARTICLE_GAP_REGEX.test(text.slice(prevEnd, m.index)) && !LAW_WORD_REGEX.test(text.slice(prevEnd, m.index))) {
-      lawName = prevLawName
     } else {
-      lawName = lawNameFromCitationContext(lookback)
-      const abbr = lawAbbreviation(lookback, lawName)
-      if (abbr) {
-        // 법령명 바로 뒤 나열("「폐기물관리법」 제68조제3항제1호, 시행령 제38조의4")이면 그 법령, 아니면 글에 하나뿐인 법률(#244)
-        const listed = cell === undefined && prevEnd > 0 && lookbackStart === prevEnd && !!prevLawName &&
-          isEnumerationGap(lookback.replace(/[\s*]+$/, "").slice(0, -abbr.length))
-        const base = listed ? prevLawName : statute ?? undefined
-        if (base) lawName = expandAbbreviation(abbr, base)
-      }
-      // "같은 법" 은 법률만 가리킨다(ordinance-cite-check 와 같이): 조례·규칙·규정 인용은 선행 법령명을 바꾸지 않는다
-      if (lawName && /(법|법률)$/.test(lawName.replace(SUBORDINATE_SUFFIX_REGEX, "").trim())) {
-        antecedent = lawName
-        antecedentEnd = m.index
-      }
+      lawName = lawNameAt(m.index, prevEnd, false)
     }
 
     prevLawName = lawName
@@ -402,7 +435,7 @@ export function parseCitations(text: string, maxCitations: number, statute: stri
     try {
       joCode = buildJO(displayArticle)
     } catch {
-      continue
+      return
     }
 
     // 조문 번호 바로 뒤 "(제목)" 캡처 — 내용검증(matchCitationContent)용. "같은 조 제4항(…)" 의 괄호는 조 제목이 아니다
@@ -436,7 +469,46 @@ export function parseCitations(text: string, maxCitations: number, statute: stri
     }
     lastArticle = lawName ? { lawName, jo, joBranch, hang, end: prevCitationEnd } : undefined
   }
-  return citations
+
+  const readAnnex = (m: RegExpExecArray): void => {
+    // 앞 조 인용(조 제목 괄호·항호 나열 포함) 안에 든 별표 표기는 따로 읽지 않는다
+    if (m.index < prevCitationEnd) return
+    const { kind, main, sub } = readAnnexMatch(m)
+    const end = m.index + m[0].length
+    const lawName = lawNameAt(m.index, prevCitationEnd, true)
+    // 번호 없는 "별표" 는 법령명에 바로 붙을 때만 인용이다("별표를 확인한 뒤 채워 주세요" 는 인용이 아니다)
+    if (main === 0 && !lawName) return
+    prevCitationEnd = end
+    prevLawName = lawName
+    if (lawName && /시행령$/.test(lawName)) {
+      decree = lawName
+      decreeEnd = m.index
+    }
+    const after = text.slice(end, end + 60)
+    const claimTitle = extractClaimTitle(after)
+    const inner = annexInnerAfter(after)
+    const key = `${(lawName || "_").toLowerCase()}::${kind}::${main}::${sub}`
+    if (annexSeen.has(key)) return
+    annexSeen.add(key)
+    annexes.push({ lawName, kind, main, sub, display: annexDisplay(kind, main, sub), ...(claimTitle ? { claimTitle } : {}), ...(inner ? { inner } : {}) })
+  }
+
+  // 조 인용 맞춤은 순회 상태와 무관하다. 별표를 함께 읽을 때만 두 맞춤을 문서 순서로 섞는다
+  const events: Array<{ m: RegExpExecArray; annex: boolean }> = []
+  let m: RegExpExecArray | null
+  ARTICLE_REGEX.lastIndex = 0
+  while ((m = ARTICLE_REGEX.exec(text)) !== null) events.push({ m, annex: false })
+  if (withAnnexes) {
+    ANNEX_CITE_REGEX.lastIndex = 0
+    while ((m = ANNEX_CITE_REGEX.exec(text)) !== null) events.push({ m, annex: true })
+    events.sort((a, b) => a.m.index - b.m.index)
+  }
+  for (const e of events) {
+    if (citations.length >= maxCitations) break
+    if (e.annex) readAnnex(e.m)
+    else readArticle(e.m)
+  }
+  return { articles: citations, annexes }
 }
 
 // "20220325" → "2022-03-25". 형식 이상이면 원본 그대로.
@@ -554,11 +626,27 @@ async function articleRangeHint(apiClient: LawApiClient, mst: string, apiKey?: s
 interface VerifyMemo {
   resolveLaw(lawName: string): Promise<LawResolution>
   rangeHint(mst: string): Promise<string>
+  /** 별표·서식 목록. 법령마다 한 번만 받는다(#244) */
+  annexIndex(mst: string): Promise<AnnexEntry[]>
+}
+
+/**
+ * 별표·서식 목록은 법령 본문(target=law, MST)의 별표단위다. 별표 검색 색인(licbyl)은 개정으로 생긴 별표를 늦게 싣는다(#77).
+ * 본문에 별표 내용까지 들어 있어 크다(의료법 시행규칙 1.3 MB, 식품위생법 시행규칙 1.8 MB). 목록만 6시간 둔다(annex-canonical 의 별표단위와 같다)
+ */
+async function loadAnnexIndex(apiClient: LawApiClient, mst: string, apiKey?: string): Promise<AnnexEntry[]> {
+  const cacheKey = `annexindex:${mst}`
+  const cached = lawCache.get<AnnexEntry[]>(cacheKey)
+  if (cached) return cached
+  const index = parseAnnexIndex(await apiClient.getLawText({ mst, apiKey }))
+  lawCache.set(cacheKey, index, 6 * 60 * 60 * 1000)
+  return index
 }
 
 function createVerifyMemo(apiClient: LawApiClient, apiKey?: string): VerifyMemo {
   const laws = new Map<string, Promise<LawResolution>>()
   const ranges = new Map<string, Promise<string>>()
+  const annexIndexes = new Map<string, Promise<AnnexEntry[]>>()
   // 연혁 검색은 법령명 사이에 같은 꼬리 후보("공유재산법 시행령")가 겹친다
   const histories = new Map<string, Promise<LawInfo[] | undefined>>()
   const history = (query: string) => {
@@ -583,6 +671,14 @@ function createVerifyMemo(apiClient: LawApiClient, apiKey?: string): VerifyMemo 
       if (!p) {
         p = articleRangeHint(apiClient, mst, apiKey)
         ranges.set(mst, p)
+      }
+      return p
+    },
+    annexIndex(mst) {
+      let p = annexIndexes.get(mst)
+      if (!p) {
+        p = loadAnnexIndex(apiClient, mst, apiKey)
+        annexIndexes.set(mst, p)
       }
       return p
     },
@@ -845,6 +941,41 @@ async function verifyRenamed(
   }
 }
 
+/**
+ * 별표·서식 인용 한 건(#244). 법령을 못 정하거나 목록을 못 받으면 ⚠ 로만 낸다: 별표가 없다고 단정할 근거가 없다.
+ * 법령 특정은 조 인용과 같은 메모를 쓴다(같은 법령명이면 다시 검색하지 않는다)
+ */
+async function verifyAnnexOne(cite: AnnexCitation, memo: VerifyMemo): Promise<string> {
+  const label = `${cite.lawName ?? "(법령명 미지정)"} ${cite.display}`
+  if (!cite.lawName) return `⚠ ${label}. 법령명 추출 실패 (앞 문맥에 법령명 명시 필요)`
+  const r = await memo.resolveLaw(cite.lawName)
+  switch (r.kind) {
+    case "no_candidates":
+      return `⚠ ${label}. 법령명 불명확 ('${cite.lawName}'은(는) 법령명으로 특정할 수 없음. 앞 문맥에 법령명 명시 필요)`
+    case "error":
+      return `⚠ ${label}. 법령 검색 실패: ${r.message}`
+    case "not_found":
+      return `⚠ ${label}. 법제처 검색으로 법령을 특정하지 못해 별표를 확인하지 않음 (법령명 확인 필요)`
+    case "loose_only":
+      return `⚠ ${label}. 법제처 검색은 '${r.fallback.lawName}'(으)로만 매칭됨. 법령명을 확인한 뒤 다시 볼 것`
+    case "repealed": {
+      const d = formatYmd(r.law.effectiveDate)
+      return `⌛ ${r.law.lawName} ${cite.display}. [REPEALED] ${r.law.lawName}은(는) 폐지된 법령입니다(연혁${d ? `, 최종시행 ${d}` : ""}). 실존했으나 현행 법령이 아님. 후속·대체 법령의 별표를 확인할 것`
+    }
+    case "renamed":
+      return `⚠ ${r.old.lawName} ${cite.display}. [RENAMED] 옛 법령명입니다. 제명이 바뀌어 현행은 ${r.current.lawNm}. 별표 번호는 현행 법령 기준으로 다시 확인할 것`
+  }
+  const law = r.law
+  if (!law.mst) return `⚠ ${label}. MST 추출 실패`
+  try {
+    return judgeAnnexCitation(cite, law.lawName, await memo.annexIndex(law.mst))
+  } catch (e) {
+    throwIfRequestCancelled()
+    if (e instanceof AnnexIndexShapeError) return `⚠ ${law.lawName} ${cite.display}. 별표 목록 확인 실패 (API 응답 형식 이상)`
+    return `⚠ ${law.lawName} ${cite.display}. 별표 목록 조회 실패: ${e instanceof Error ? e.message : String(e)}`
+  }
+}
+
 export async function verifyCitations(
   apiClient: LawApiClient,
   input: VerifyCitationsInput
@@ -852,20 +983,27 @@ export async function verifyCitations(
   try {
     throwIfRequestCancelled()
     const maxCitations = input.maxCitations ?? 15
-    const allCitations = parseCitations(input.text, Infinity)
+    const statute = statuteOf(input.text)
+    const allCitations = parseCitations(input.text, Infinity, statute)
     const citations = allCitations.slice(0, maxCitations)
     const skipped = allCitations.length - citations.length
+    // 별표·서식 인용은 조 인용 다음 차례로 확인 상한의 남은 몫을 쓴다. 조 인용의 검증·순서는 별표가 있어도 그대로다(#244)
+    const allAnnexes = parseAnnexCitations(input.text, statute)
+    const annexes = allAnnexes.slice(0, Math.max(0, maxCitations - citations.length))
+    const annexSkipped = allAnnexes.length - annexes.length
     // 판례 인용은 법령 인용과 독립 축이다 — 사건번호를 추출조차 않으면 [HALLUCINATION_DETECTED]
     // 배너가 "전체 인용이 검증됐다"로 오독된다(#93).
     // 같은 법령명은 한 번만 특정하고, 인용은 상한 동시 실행으로 검증한다 (2026-09-23 리뷰 B#3)
     const memo = createVerifyMemo(apiClient, input.apiKey)
-    const [results, cases] = await Promise.all([
-      verifyInPriorityOrder(apiClient, citations, memo, input.apiKey),
+    const [[results, annexResults], cases] = await Promise.all([
+      // 별표 목록(법령 본문)은 크다. 조 인용 검증을 마친 뒤에 받아 조 인용이 쓰던 조회 예산을 먼저 쓰지 않는다
+      verifyInPriorityOrder(apiClient, citations, memo, input.apiKey).then(async (r) =>
+        [r, await mapWithConcurrency(annexes, VERIFY_CONCURRENCY, (c) => verifyAnnexOne(c, memo))] as const),
       verifyCaseCitations(apiClient, input.text, input.apiKey),
     ])
     throwIfRequestCancelled()
 
-    if (citations.length === 0 && cases.total === 0) {
+    if (citations.length === 0 && allAnnexes.length === 0 && cases.total === 0) {
       return {
         content: [{
           type: "text",
@@ -878,17 +1016,24 @@ export async function verifyCitations(
     const failCount = results.filter((r) => r.startsWith("✗")).length
     const warnCount = results.filter((r) => r.startsWith("⚠")).length
     const repealedCount = results.filter((r) => r.startsWith("⌛")).length
+    const annexCount = (mark: string) => annexResults.filter((r) => r.startsWith(mark)).length
+    const annexFail = annexCount("✗")
+    const annexWarn = annexCount("⚠")
+    const annexRepealed = annexCount("⌛")
 
     // 환각 감지 시 isError=true로 LLM이 "검증 통과"로 오인하지 못하게 차단.
     // 폐지 법령(⌛)은 실존했으므로 환각이 아님 — failCount에 포함되지 않는다.
-    const hasHallucination = failCount > 0 || cases.fail > 0
+    const hasHallucination = failCount > 0 || annexFail > 0 || cases.fail > 0
 
     const headerMarker = hasHallucination
       ? "[HALLUCINATION_DETECTED] "
-      : repealedCount > 0 ? "[REPEALED_REFERENCE] "
-        : (warnCount > 0 || cases.unknown > 0 || skipped > 0 || cases.skipped > 0) ? "[PARTIAL_VERIFIED] " : "[VERIFIED] "
+      : repealedCount + annexRepealed > 0 ? "[REPEALED_REFERENCE] "
+        : (warnCount > 0 || annexWarn > 0 || cases.unknown > 0 || skipped > 0 || annexSkipped > 0 || cases.skipped > 0) ? "[PARTIAL_VERIFIED] " : "[VERIFIED] "
     let output = `${headerMarker}== 인용 검증 결과 ==\n`
     output += `법령 인용 ${allCitations.length}건 | ✓ ${okCount} 실존 | ✗ ${failCount} 오류 | ⌛ ${repealedCount} 폐지 | ⚠ ${warnCount} 확인필요${skipped > 0 ? ` | ⊘ ${skipped} 미검증` : ""}\n`
+    if (allAnnexes.length > 0) {
+      output += `별표·서식 인용 ${allAnnexes.length}건 | ✓ ${annexCount("✓")} 실존 | ✗ ${annexFail} 오류 | ⌛ ${annexRepealed} 폐지 | ⚠ ${annexWarn} 확인필요${annexSkipped > 0 ? ` | ⊘ ${annexSkipped} 미검증` : ""}\n`
+    }
     output += `판례 인용 ${cases.total + cases.skipped}건 | ✓ ${cases.ok} 실존 | ✗ ${cases.fail} 실존불가 | ⚠ ${cases.unknown} 미확인${cases.skipped > 0 ? ` | ⊘ ${cases.skipped} 미검증` : ""}\n\n`
     if (results.length > 0) output += `▶ 법령 인용\n`
     for (const line of results) {
@@ -897,17 +1042,24 @@ export async function verifyCitations(
     if (skipped > 0) {
       output += `⚠ 법령 인용 ${skipped}건은 확인 상한(${maxCitations}건)을 넘어 검증하지 않았습니다 — 미검증입니다.\n`
     }
+    if (allAnnexes.length > 0) {
+      output += `${results.length > 0 || skipped > 0 ? "\n" : ""}▶ 별표·서식 인용\n`
+      for (const line of annexResults) output += `${line}\n`
+      if (annexSkipped > 0) {
+        output += `⚠ 별표·서식 인용 ${annexSkipped}건은 확인 상한(${maxCitations}건)을 넘어 검증하지 않았습니다. 미검증입니다.\n`
+      }
+    }
     if (cases.lines.length > 0) {
-      output += `${results.length > 0 ? "\n" : ""}▶ 판례 인용\n`
+      output += `${results.length > 0 || allAnnexes.length > 0 ? "\n" : ""}▶ 판례 인용\n`
       for (const line of cases.lines) {
         output += `${line}\n`
       }
     }
-    if (repealedCount > 0) {
-      output += `\n⌛ [REPEALED_REFERENCE] ${repealedCount}건은 폐지된 법령(연혁) 인용입니다. 실존했던 법령이라 '환각'은 아니지만 현행이 아니므로, 후속·대체 법령으로 갱신이 필요한지 확인하세요.\n`
+    if (repealedCount + annexRepealed > 0) {
+      output += `\n⌛ [REPEALED_REFERENCE] ${repealedCount + annexRepealed}건은 폐지된 법령(연혁) 인용입니다. 실존했던 법령이라 '환각'은 아니지만 현행이 아니므로, 후속·대체 법령으로 갱신이 필요한지 확인하세요.\n`
     }
     if (hasHallucination) {
-      output += `\n⚠️ [HALLUCINATION_DETECTED] ${failCount + cases.fail}건 인용이 법제처 DB에 실존하지 않거나 인용 내용(조문 제목)이 실제와 불일치합니다.\n`
+      output += `\n⚠️ [HALLUCINATION_DETECTED] ${failCount + annexFail + cases.fail}건 인용이 법제처 DB에 실존하지 않거나 인용 내용(조문 제목)이 실제와 불일치합니다.\n`
       output += `   LLM이 지어낸 인용일 가능성이 높습니다. 원문을 수정하거나 사용자에게 '인용 오류'를 명시 보고하세요.\n`
       output += `   절대로 "검증 완료"로 답변하지 마세요.\n`
     }
@@ -915,7 +1067,7 @@ export async function verifyCitations(
     if (renamedCount > 0) {
       output += `\n⟳ [RENAMED_REFERENCE] ${renamedCount}건은 제명이 바뀐 법령의 옛 이름 인용입니다. 폐지가 아니라 같은 법령이 이름을 바꿨으니 현행 명칭으로 고치고, 조문 번호는 legal_analysis(mode="applicable_law", lawName, date)로 시점별로 확인하세요.\n`
     }
-    if (warnCount > renamedCount) {
+    if (warnCount + annexWarn > renamedCount + annexResults.filter((r) => r.includes("[RENAMED]")).length) {
       output += `\n💡 ⚠ 항목은 법령명 불명확/부분 매칭/API 일시 실패 등. 법령명을 명시하거나 재시도하세요.\n`
     }
     if (cases.unknown > 0) {
