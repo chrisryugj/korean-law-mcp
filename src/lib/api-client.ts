@@ -6,6 +6,7 @@ import { normalizeLawSearchText, resolveLawAlias } from "./search-normalizer.js"
 import { fetchWithRetry } from "./fetch-with-retry.js"
 import { readResponseText } from "./response-body.js"
 import { isAuthFailureBody, isBlankBody, isHtmlPage } from "./body-shape.js"
+import { throwIfScriptNotice } from "./upstream-miss.js"
 
 // 법제처 DRF는 정상 파라미터에도 연속 호출 버스트에 간헐 404를 낸다
 // (2026-07-19 행위시법 골드셋 R1에서 19콜 중 10콜 관측, 수초 내 자연 회복 —
@@ -132,6 +133,7 @@ export class LawApiClient {
   ): Promise<string> {
     const text = await readResponseText(response)
     this.checkEmptyResponse(text, context)
+    throwIfScriptNotice(text, htmlContext === null)
     // 넘기면 소비자가 "조문 0개"로 읽는다: verify_citations 는 「해당 조문 없음 ✗」 환각 판정을 냈다
     if (isAuthFailureBody(text)) {
       throw new Error(`${context} - 법제처 API 키 인증 실패(사용자 정보 검증에 실패). 키에 등록한 서버 IP·도메인을 확인하세요`)

@@ -6,7 +6,8 @@
 
 import { followLawAntibot } from "./law-antibot.js"
 import { ExecutionLimitError } from "./execution-limits.js"
-import { classifyOkBody, MISS_CONFIRM_DELAY_MS, UpstreamRecordMissingError } from "./upstream-miss.js"
+import { classifyOkBody, MISS_CONFIRM_DELAY_MS, UpstreamRecordMissingError, UpstreamUnavailableError } from "./upstream-miss.js"
+import { assertUpstreamReachable, noteUpstreamFailure, noteUpstreamResponse } from "./upstream-circuit.js"
 import { BODY_IDLE_TIMEOUT_MS, UpstreamBodyStallError } from "./response-body.js"
 import { combineAbortSignals, getRequestSignal, requestCancelledError, requestContext, runWithRequestContext, throwIfRequestCancelled } from "./session-state.js"
 import { bindResponseContext } from "./response-body-context.js"
@@ -97,6 +98,14 @@ const DEFAULT_USER_AGENT =
 // (브라우저 UA만으로는 통과하지 못하고 Referer가 결정적). LAW_REFERER 환경변수로 override 가능.
 const DEFAULT_REFERER = process.env.LAW_REFERER || "https://www.law.go.kr/"
 
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host
+  } catch {
+    return ""
+  }
+}
+
 // Referer를 붙일 법제처 계열 호스트 판별 (그 외 호스트엔 주입하지 않음).
 function isLawGoKrHost(targetUrl: string): boolean {
   try {
@@ -120,12 +129,7 @@ export function describeFetchError(error: Error, url: string): string {
   const detail = [typeof code === "string" ? code : "", cause.message && cause.message !== code ? cause.message : ""]
     .filter(Boolean)
     .join(": ")
-  let host = ""
-  try {
-    host = new URL(url).host
-  } catch {
-    // URL 파싱 실패 시 호스트 생략
-  }
+  const host = hostOf(url)
   return `fetch failed (${maskSensitiveUrl(detail || cause.name)})${host ? ` - ${host}` : ""}`
 }
 
@@ -153,6 +157,7 @@ export async function fetchWithRetry(
   // 단건 조회의 미스 확정용: 빈 본문/HTML 관측 이력 (시도 순번과 무관)
   let sawBadBody = false
   const deadlineAt = Date.now() + deadline
+  const host = hostOf(url)
   /** 대기 뒤에도 한 번 더 시도할 시간이 남는가 */
   const hasTimeFor = (delayMs: number) => Date.now() + delayMs + MIN_ATTEMPT_MS <= deadlineAt
   let attempts = 0
@@ -160,6 +165,7 @@ export async function fetchWithRetry(
   for (let attempt = 0; attempt <= retries; attempt++) {
     throwIfRequestCancelled()
     if (externalSignal?.aborted) throw requestCancelledError(externalSignal.reason)
+    assertUpstreamReachable(host)
     attempts = attempt + 1
     const attemptTimeout = Math.max(1, Math.min(timeout, deadlineAt - Date.now()))
     const controller = new AbortController()
@@ -183,6 +189,7 @@ export async function fetchWithRetry(
         headers,
         signal,
       })
+      noteUpstreamResponse(host)
 
       // law.go.kr JS 안티봇 페이지(클라우드 IP에서 location.assign 리다이렉트) 우회.
       // 로컬/등록 IP에서는 no-op. Fly 등 클라우드 배포에서 UA/Referer로 안 뚫릴 때의 방어층.
@@ -210,7 +217,7 @@ export async function fetchWithRetry(
         // 터지기 때문이다. 검색 계열에선 점검·과부하로 보고 재시도하고, 단건 조회에선
         // 아래 `singleRecordLookup` 분기가 확인 1회 뒤 미스로 확정한다.
         if (response.ok && (attempt < retries || (singleRecordLookup && sawBadBody))) {
-          const bad = await runWithRequestContext({ signal }, () => classifyOkBody(response, externalSignal))
+          const bad = await runWithRequestContext({ signal }, () => classifyOkBody(response, externalSignal, allowHtmlBody))
           if (bad === "empty" || (bad === "html" && !allowHtmlBody)) {
             // 단건 조회에서 이 본문은 대개 "그 레코드 없음"이다. 본문만으로는 미스와
             // 일시 장애를 가를 수 없으므로 짧게 한 번 더 확인하고, 같은 답이면 사다리를
@@ -262,6 +269,11 @@ export async function fetchWithRetry(
       if (error instanceof ExecutionLimitError) throw error
       // 확인 재시도까지 마친 미스 판정 — 네트워크 오류로 오인해 사다리를 다시 열면 안 된다.
       if (error instanceof UpstreamRecordMissingError) throw error
+      if (error instanceof UpstreamUnavailableError) {
+        console.error(`[upstream] ${error.message} - ${host}`)
+        throw error
+      }
+      noteUpstreamFailure(host, error)
 
       // Timeout or network error — URL에서 API 키 제거 후 에러 생성
       if (error instanceof Error) {

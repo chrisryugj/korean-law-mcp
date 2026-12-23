@@ -29,6 +29,22 @@ export function isHtmlPage(text: string): boolean {
 }
 
 /**
+ * XML/JSON 자리에 `<script>` 로 시작하는 안내 페이지가 온 것인가. 접속을 제한할 때 법제처가 200 으로 준다
+ * (2026-12-23 #248, `<script>al…`). 이걸 못 걸러 판례·해석례 검색이 "0건"으로 답했다.
+ * type=HTML 조회는 정상 응답도 스크립트로 시작할 수 있어 alert 로 시작하는 것만 안내로 본다.
+ */
+export function isScriptNotice(text: string, allowHtml = false): boolean {
+  const t = text.trimStart()
+  return (allowHtml ? /^<script[^>]*>\s*alert\s*\(/i : /^<script[\s>]/i).test(t)
+}
+
+/** 안내 페이지의 alert 문구. 바깥에서 온 글이라 한 줄 120자로 자르고 꺾쇠와 제어문자는 뺀다 */
+export function scriptNoticeText(text: string): string {
+  const m = /alert\s*\(\s*(["'])([^"']{1,600})\1/i.exec(text)
+  return m ? m[2].replace(/\\[nrt]/g, " ").replace(/[<>\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) : ""
+}
+
+/**
  * 키 인증 실패 봉투인가. 키에 등록하지 않은 서버 IP·도메인에서 부르면 법제처는 200 으로
  * `{"Response": {"result": "사용자 정보 검증에 실패하였습니다.", ...}}` 를 준다(2026-12-20 실측, lawService.do).
  * 뿌리가 Response 인 봉투만 본다. 법령 본문 안에 같은 문구가 있어도 오류가 아니다.

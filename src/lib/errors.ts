@@ -4,7 +4,7 @@
 
 import type { ToolResponse } from "./types.js"
 import { maskSensitiveUrl } from "./fetch-with-retry.js"
-import { UpstreamRecordMissingError } from "./upstream-miss.js"
+import { UpstreamRecordMissingError, UpstreamUnavailableError } from "./upstream-miss.js"
 
 /**
  * 에러 코드
@@ -145,6 +145,13 @@ export function formatToolError(error: unknown, context?: string): ToolResponse 
       error.kind === "html"
         ? "잠시 후 재시도해도 같으면 open.law.go.kr에서 이 OC 키의 API 신청·승인 상태를 확인하세요 — (c)는 재시도로 낫지 않습니다. ID/MST는 search_* 결과에서 재확인하세요 (임의 생성 금지)."
         : "잠시 후 재시도해 보고, 그래도 같으면 ID/MST를 search_* 결과에서 재확인하세요 (임의 생성 금지).",
+    ]
+  } else if (error instanceof UpstreamUnavailableError) {
+    code = ErrorCodes.UPSTREAM_NO_DATA
+    msg = error.message
+    suggestions = [
+      "⚠️ 자료가 없다는 뜻이 아닙니다. 사용자에게 '조회 실패'로 알리고, '그런 법령·판례는 없다'고 단정하거나 내용을 지어내지 마세요.",
+      "잠시 후 다시 시도하세요. 계속 같으면 이 서버의 접속이 제한된 것일 수 있습니다. 원문은 www.law.go.kr 에서 직접 확인할 수 있습니다.",
     ]
   } else if (error instanceof Error) {
     // Zod validation 에러 감지

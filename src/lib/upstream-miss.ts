@@ -18,7 +18,7 @@
 import { ExecutionLimitError } from "./execution-limits.js"
 import { readBodyPrefix, UpstreamBodyStallError } from "./response-body.js"
 import { getRequestSignal } from "./session-state.js"
-import { isBlankBody, isHtmlPage } from "./body-shape.js"
+import { isBlankBody, isHtmlPage, isScriptNotice, scriptNoticeText } from "./body-shape.js"
 
 export type BadBodyKind = "empty" | "html"
 
@@ -45,21 +45,24 @@ const PROBE_BYTES = 1024
  * 200 응답의 앞부분을 (취소를 지키며) 훔쳐봐 미스/장애 표시인지 판정한다.
  * 본문을 읽지 못하면(clone 실패 등) 정상 응답으로 보고 `null`을 돌려주고,
  * 취소·예산 초과는 호출부가 요청을 중단하도록 그대로 던진다.
+ * `<script>` 안내 페이지는 다시 물어도 같은 답이라 여기서 바로 `UpstreamUnavailableError` 를 던진다.
  */
 export async function classifyOkBody(
   response: Response,
   externalSignal?: AbortSignal,
+  allowHtml = false,
 ): Promise<BadBodyKind | null> {
   const inspection = response.clone()
   try {
     const { text, complete } = await readBodyPrefix(inspection, PROBE_BYTES)
+    throwIfScriptNotice(text, allowHtml)
     const bad = detectBadBody(text)
     // 프로브 구간이 전부 공백인데 본문이 더 남아 있다면 "빈 본문"이라 단정할 수 없다.
     return bad === "empty" && !complete ? null : bad
   } catch (error) {
     // 본문이 멈춘 응답은 원본을 읽어도 같은 자리에서 멈춘다. 정상으로 넘기지 말고 던져서
     // fetchWithRetry 가 다음 시도로 가게 한다(2026-09-23 리뷰 A5).
-    if (error instanceof ExecutionLimitError || error instanceof UpstreamBodyStallError || getRequestSignal()?.aborted || externalSignal?.aborted) {
+    if (error instanceof ExecutionLimitError || error instanceof UpstreamBodyStallError || error instanceof UpstreamUnavailableError || getRequestSignal()?.aborted || externalSignal?.aborted) {
       // 요청 자체가 끝난다 — 아무도 원본을 읽지 않으므로 여기서 같이 버려야 소켓이 돈다.
       void response.body?.cancel().catch(() => {})
       throw error
@@ -69,6 +72,24 @@ export async function classifyOkBody(
     // 훔쳐본 가지는 언제나 버린다. await 금지 — tee 한쪽만 취소하면 settle되지 않는다(#115).
     void inspection.body?.cancel().catch(() => {})
   }
+}
+
+/**
+ * 업스트림에 닿지 못했거나 자료 대신 접속 제한 안내를 받은 경우. 자료의 유무는 알 수 없다.
+ * `NOT_FOUND` 로 표면화하면 실재하는 판례를 없다고 답하게 된다(#248).
+ */
+export class UpstreamUnavailableError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = "UpstreamUnavailableError"
+  }
+}
+
+/** 본문이 접속 제한 안내 스크립트면 던진다. 재시도 판정과 본문을 다 읽은 자리(마지막 시도)가 함께 쓴다 */
+export function throwIfScriptNotice(text: string, allowHtml = false): void {
+  if (!isScriptNotice(text, allowHtml)) return
+  const notice = scriptNoticeText(text)
+  throw new UpstreamUnavailableError(`법제처가 자료 대신 안내 페이지를 보냈습니다${notice ? `("${notice}")` : ""}. 접속 제한이나 점검일 수 있고, 자료가 있는지 확인하지 못했습니다.`)
 }
 
 /** 미스 확인 재시도 간격 — 업스트림 p50 왕복(0.4~1.1초)보다 짧게 잡아 한 번만 되묻는다. */
