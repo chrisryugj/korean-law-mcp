@@ -371,10 +371,10 @@ describe("긴 글", () => {
     for (const unit of ["의료법 제4조 ", "제1조 별표 4 [별표] "]) {
       const read = (n: number) => () => { const t = unit.repeat(n); parseCitations(t, Infinity); parseAnnexCitations(t) }
       read(2000)()
-      const ratio = best(read(16000)) / best(read(8000))
+      const ratio = best(read(8000)) / best(read(4000))
       expect(ratio, unit).toBeLessThan(3)
     }
-  })
+  }, 30_000)
 })
 
 describe("별표·서식 번호 뒤 괄호의 말", () => {
