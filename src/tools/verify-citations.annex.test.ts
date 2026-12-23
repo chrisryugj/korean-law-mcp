@@ -365,16 +365,18 @@ describe("나열·범위·하이픈 판정 줄", () => {
 
 describe("긴 글", () => {
   // 인용마다 줄 시작을 처음부터 되짚으면 시간이 글 길이의 제곱으로 늘었다(줄바꿈 없는 16만 자, 조 인용 2만 개 1.8초).
-  // CI 가 느려 절대 시간 대신 두 배 길이에서 걸린 시간의 비를 본다(선형이면 2 안팎, 제곱이면 4 안팎)
-  const best = (f: () => void) => Math.min(...[0, 1, 2].map(() => { const t0 = performance.now(); f(); return performance.now() - t0 }))
-  it("인용이 많아도 읽는 시간이 글 길이에 비례한다", () => {
+  // CI 가 느려 절대 시간 대신 네 배 길이에서 걸린 시간의 비를 본다(선형이면 4, 제곱이면 16 안팎).
+  // 두 배 비교는 기준과 잡음이 가까워 Node 20 CI 에서 3.03 으로 실패했다(2026-12-23).
+  // 바쁜 기계에서는 9 까지 튀므로 다시 잰다. 제곱이면 다시 재도 매번 넘는다
+  const best = (f: () => void) => Math.min(...[0, 1, 2, 3, 4].map(() => { const t0 = performance.now(); f(); return performance.now() - t0 }))
+  it("인용이 많아도 읽는 시간이 글 길이에 비례한다", { retry: 3, timeout: 30_000 }, () => {
     for (const unit of ["의료법 제4조 ", "제1조 별표 4 [별표] "]) {
       const read = (n: number) => () => { const t = unit.repeat(n); parseCitations(t, Infinity); parseAnnexCitations(t) }
       read(2000)()
-      const ratio = best(read(8000)) / best(read(4000))
-      expect(ratio, unit).toBeLessThan(3)
+      const ratio = best(read(8000)) / best(read(2000))
+      expect(ratio, unit).toBeLessThan(8)
     }
-  }, 30_000)
+  })
 })
 
 describe("별표·서식 번호 뒤 괄호의 말", () => {
