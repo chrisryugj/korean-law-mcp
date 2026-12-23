@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { LawApiClient } from "../lib/api-client.js";
 import { truncateResponse } from "../lib/schemas.js";
 import { parseSearchXML, extractTag } from "../lib/xml-parser.js";
-import { formatToolError, noResultHint, notFoundResponse } from "../lib/errors.js";
+import { dateFilterNote, formatToolError, noResultHint, notFoundResponse } from "../lib/errors.js";
 import { decisionFields } from "../lib/decision-fields.js";
 import { rethrowIfFatal } from "../lib/fatal-errors.js";
 import { extractTaxlawEditorBody, fetchTaxlawAction, normalizeHtmlText } from "./precedents.js";
@@ -121,7 +121,7 @@ export async function searchCgmExpcByTarget(
     const totalCount = totalCnt;
 
     if (totalCount === 0) {
-      return noResultHint(args.query || "", `${orgLabel} 법령해석`)
+      return noResultHint(args.query || "", `${orgLabel} 법령해석`, false, dateFilterNote({ explYd: args.explYd }))
     }
 
     let output = `${orgLabel} 법령해석 검색 결과 (총 ${totalCount}건, ${currentPage}페이지):\n\n`;

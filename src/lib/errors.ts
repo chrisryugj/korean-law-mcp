@@ -78,7 +78,7 @@ export class LawApiError extends Error {
  *
  * [NOT_FOUND] 프리픽스로 LLM이 기계적으로 실패를 감지하게 함 (환각 방지 v3.5.4)
  */
-export function noResultHint(query: string, label?: string, emptyConfirmed = false): ToolResponse {
+export function noResultHint(query: string, label?: string, emptyConfirmed = false, notes: string[] = []): ToolResponse {
   const prefix = label ? `${label} ` : ""
   const keywords = query.trim().split(/\s+/)
   const lines = [`[NOT_FOUND] ${prefix}'${query}' 검색 결과가 없습니다.`]
@@ -92,12 +92,24 @@ export function noResultHint(query: string, label?: string, emptyConfirmed = fal
   } else {
     lines.push("다른 키워드로 재시도하세요.")
   }
+  lines.push(...notes)
 
   return {
     content: [{ type: "text", text: lines.join("\n") }],
     isError: true,
     ...(emptyConfirmed ? { _meta: { emptyConfirmed: true as const } } : {}),
   }
+}
+
+/** 날짜 조건을 준 검색이 0건일 때 덧붙이는 안내. 기간 밖에 자료가 있을 수 있는데 종전에는 기간 이야기 없이 결과가 없다고만 했다 (#249) */
+export function dateFilterNote(filters: Record<string, string | undefined>): string[] {
+  const used = Object.entries(filters).filter(([, value]) => value).map(([name, value]) => `${name}=${value}`)
+  if (used.length === 0) return []
+  return [
+    "",
+    `ℹ️ 날짜 조건(${used.join(", ")}) 안에서만 찾았습니다. 그 기간 밖에는 자료가 있을 수 있으니 자료가 없다고 답하지 마세요.`,
+    "다음: 이 날짜 조건만 빼고 같은 검색을 다시 하세요. 그렇게 찾은 자료는 요청한 기간 밖의 것이라고 밝히세요.",
+  ]
 }
 
 /**

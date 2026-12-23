@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { LawApiClient } from "../lib/api-client.js";
 import { parseTaxTribunalXML } from "../lib/xml-parser.js";
 import { truncateResponse } from "../lib/schemas.js";
-import { formatToolError, noResultHint } from "../lib/errors.js";
+import { dateFilterNote, formatToolError, noResultHint } from "../lib/errors.js";
 import { decisionFields } from "../lib/decision-fields.js";
 
 // Tax tribunal decision search tool - Search for special administrative appeals decisions
@@ -51,7 +51,7 @@ export async function searchTaxTribunalDecisions(
     const deccs = result.items;
 
     if (totalCount === 0) {
-      return noResultHint(args.query || "", "조세심판원 재결례", result.emptyConfirmed && (args.page || 1) === 1)
+      return noResultHint(args.query || "", "조세심판원 재결례", result.emptyConfirmed && (args.page || 1) === 1, dateFilterNote({ dpaYd: args.dpaYd, rslYd: args.rslYd }))
     }
 
     let output = `조세심판원 재결례 검색 결과 (총 ${totalCount}건, ${currentPage}페이지):\n\n`;

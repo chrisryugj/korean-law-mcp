@@ -3,7 +3,7 @@ import type { LawApiClient } from "../lib/api-client.js"
 import { cleanHtml } from "../lib/article-parser.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { SimpleCache } from "../lib/cache.js"
-import { ErrorCodes, LawApiError, formatToolError, notFoundResponse } from "../lib/errors.js"
+import { ErrorCodes, LawApiError, dateFilterNote, formatToolError, notFoundResponse } from "../lib/errors.js"
 import { fetchWithRetry } from "../lib/fetch-with-retry.js"
 import { readResponseText } from "../lib/response-body.js"
 import { UpstreamRecordMissingError } from "../lib/upstream-miss.js"
@@ -53,7 +53,8 @@ export type SearchPrecedentsInput = z.infer<typeof searchPrecedentsSchema>;
 function renderNoPrecedentResult(result: StructuredPrecedentSearchResult): string {
   const kw = result.originalArgs.query || result.originalArgs.caseNumber || "관련 키워드"
   const keywords = kw.trim().split(/\s+/)
-  const lines = [`[NOT_FOUND] '${kw}' 판례 검색 결과가 없습니다.`, "", "⚠️ LLM은 판례를 추측/생성하지 마세요. 사용자에게 '검색 실패'를 보고하세요."]
+  const { fromDate, toDate } = result.originalArgs
+  const lines = [`[NOT_FOUND] '${kw}' 판례 검색 결과가 없습니다.`, "", "⚠️ LLM은 판례를 추측/생성하지 마세요. 사용자에게 '검색 실패'를 보고하세요.", ...dateFilterNote({ fromDate, toDate })]
   // 헌재 결정은 판례(prec)에 없어 이 검색에는 늘 0건이다. 결정이 없다는 뜻이 아니다 (#229)
   const ccNo = extractCaseNumbers(kw).find(isConstitutionalCaseNumber)
   if (ccNo) {
