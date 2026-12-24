@@ -21,6 +21,17 @@ import { VERSION } from "../version.js"
 import { readHttpServerConfig } from "./http-config.js"
 import { heavyCallLine, heavyThresholdMb } from "../lib/heavy-call-log.js"
 
+// Exempt only operations that cannot fetch from the public API, including wrappers.
+function localCall(name: unknown, args: unknown): boolean {
+  if (typeof name !== "string") return false
+  if (name === "discover_tools" || LOCAL_TOOLS.has(name)) return true
+  if (!args || typeof args !== "object") return false
+  const { mode, amendments } = args as { mode?: unknown; amendments?: unknown }
+  if (name !== "amendment_table" && !(name === "legal_analysis" && mode === "amendment_table")) return false
+  return Array.isArray(amendments) && amendments.length > 0 &&
+    amendments.every(a => typeof a?.currentText === "string")
+}
+
 /** 타이밍 공격 내성 문자열 비교 (길이가 달라도 throw하지 않음) */
 function safeEqual(a: string, b: string): boolean {
   const bufA = Buffer.from(a)
@@ -345,8 +356,10 @@ export async function startHTTPServer(
     // Local transformations still count toward batch and IP limits.
     const messages = Array.isArray(req.body) ? req.body : [req.body]
     const fallbackCallCount = messages.filter((m: unknown) => {
-      const call = m as { method?: string; params?: { name?: string } } | null
-      return call?.method === "tools/call" && !LOCAL_TOOLS.has(call.params?.name ?? "")
+      const call = m as { method?: string; params?: { name?: string; arguments?: { tool_name?: unknown; params?: unknown } } } | null
+      if (call?.method !== "tools/call") return false
+      const { name, arguments: args } = call.params ?? {}
+      return name === "execute_tool" ? !localCall(args?.tool_name, args?.params) : !localCall(name, args)
     }).length
     if (!apiKey && fallbackCallCount > 0) {
       const verdict = await takeWithGrace(fallbackGate, req.ip || req.socket.remoteAddress || "unknown",

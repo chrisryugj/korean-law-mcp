@@ -140,6 +140,18 @@ it("keeps directory calls on the shared quota and does not forward a personal ke
     body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "analyze_document", arguments: {} } }),
   })
   expect(local.status).toBe(200)
+  const invoke = (name: string, args: object) => fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name, arguments: args } }),
+  })
+  const table = { mode: "amendment_table", amendments: [{ currentText: "", text: "제1조 신설" }] }
+  expect((await invoke("discover_tools", {})).status).toBe(200)
+  expect((await invoke("execute_tool", { tool_name: "parse_jo_code", params: {} })).status).toBe(200)
+  expect((await invoke("legal_analysis", table)).status).toBe(200)
+  expect((await invoke("execute_tool", { tool_name: "amendment_table", params: table })).status).toBe(200)
+  expect((await invoke("legal_analysis", { ...table, amendments: [...table.amendments, { text: "제2조" }] })).status).toBe(429)
+  expect((await invoke("execute_tool", { tool_name: "search_law", params: table })).status).toBe(429)
   const standard = await call()
   expect(standard.status).toBe(429)
   expect((await standard.json()).error.message).toContain("apiKey")
