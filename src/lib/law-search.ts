@@ -6,6 +6,7 @@
  * 첫 결과 신뢰 가능하게 만든다.
  */
 
+import { UpstreamQueueFullError } from "./upstream-pace.js"
 import type { LawApiClient } from "./api-client.js"
 import { lawCache } from "./cache.js"
 import { extractTag } from "./xml-parser.js"
@@ -220,6 +221,7 @@ async function searchAndRankLaws(
     } catch (e) {
       // 예산 소진·요청 취소는 다음 검색어 변형으로 넘어가 봐야 같은 결과다. 곧바로 올린다 (B#11)
       rethrowIfFatal(e)
+      if (e instanceof UpstreamQueueFullError) throw e
       if (e instanceof Error && /429|401|403|API 키/.test(e.message)) throw e
       lastInfraError = e
       return []

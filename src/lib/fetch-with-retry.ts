@@ -9,7 +9,7 @@ import { ExecutionLimitError } from "./execution-limits.js"
 import { classifyOkBody, MISS_CONFIRM_DELAY_MS, UpstreamRecordMissingError, UpstreamUnavailableError } from "./upstream-miss.js"
 import { clearAccessRestriction, noteAccessRestriction, assertUpstreamReachable, noteUpstreamFailure, noteUpstreamResponse } from "./upstream-circuit.js"
 import { noteReused, waitForUpstreamSlot } from "./upstream-pace.js"
-import { keepResponse, reuseResponse } from "./response-cache.js"
+import { joinResponseFill, keepResponse, reuseResponse } from "./response-cache.js"
 import { BODY_IDLE_TIMEOUT_MS, UpstreamBodyStallError } from "./response-body.js"
 import { combineAbortSignals, getRequestSignal, requestCancelledError, requestContext, runWithRequestContext, throwIfRequestCancelled } from "./session-state.js"
 import { bindResponseContext } from "./response-body-context.js"
@@ -142,9 +142,45 @@ export async function fetchWithRetry(
   url: string,
   options: FetchWithRetryOptions = {}
 ): Promise<Response> {
+  const deadlineAt = Date.now() + (options.deadline ?? DEFAULT_DEADLINE)
+  const reusable = !options.allowHtmlBody && (options.method ?? "GET") === "GET"
+  if (!reusable) return fetchNetwork(url, options, deadlineAt)
+
+  throwIfRequestCancelled()
+  const signal = combineAbortSignals(options.signal ?? undefined, getRequestSignal())
+  if (signal?.aborted) throw requestCancelledError(signal.reason)
+  let kept = await reuseResponse(url)
+  const fill = kept ? undefined : joinResponseFill(url, signal, deadlineAt - Date.now() - MIN_ATTEMPT_MS)
+  if (fill?.ready) {
+    await fill.ready
+    kept = await reuseResponse(url)
+  }
+  if (kept) {
+    noteReused()
+    requestContext.getStore()?.budget?.noteCacheHit()
+    return bindResponseContext(kept, signal, deadlineAt)
+  }
+
+  try {
+    const response = await fetchNetwork(url, options, deadlineAt)
+    if (response.status !== 200) {
+      fill?.release?.()
+      return response
+    }
+    return bindResponseContext(response, signal, deadlineAt, body => {
+      if (body) void keepResponse(url, body).finally(fill?.release)
+      else fill?.release?.()
+    })
+  } catch (error) {
+    fill?.release?.()
+    throw error
+  }
+}
+
+async function fetchNetwork(url: string, options: FetchWithRetryOptions, deadlineAt: number): Promise<Response> {
   const {
     timeout = DEFAULT_TIMEOUT,
-    deadline = DEFAULT_DEADLINE,
+    deadline: _deadline,
     retries = DEFAULT_RETRIES,
     retryDelay = DEFAULT_RETRY_DELAY,
     retryOn = DEFAULT_RETRY_ON,
@@ -158,22 +194,10 @@ export async function fetchWithRetry(
   let lastError: Error | null = null
   // 단건 조회의 미스 확정용: 빈 본문/HTML 관측 이력 (시도 순번과 무관)
   let sawBadBody = false
-  const deadlineAt = Date.now() + deadline
   const host = hostOf(url)
   /** 대기 뒤에도 한 번 더 시도할 시간이 남는가 */
   const hasTimeFor = (delayMs: number) => Date.now() + delayMs + MIN_ATTEMPT_MS <= deadlineAt
   let attempts = 0
-
-  // type=HTML 은 정상 본문과 안내 페이지를 가르기 어려워 재사용하지 않는다
-  const reusable = !allowHtmlBody && (fetchOptions.method ?? "GET") === "GET"
-  if (reusable) {
-    throwIfRequestCancelled()
-    const kept = await reuseResponse(url)
-    if (kept) {
-      noteReused()
-      return bindResponseContext(kept, externalSignal, deadlineAt)
-    }
-  }
 
   for (let attempt = 0; attempt <= retries; attempt++) {
     throwIfRequestCancelled()
@@ -260,8 +284,7 @@ export async function fetchWithRetry(
             continue
           }
         }
-        const keep = reusable && response.status === 200 ? (body: Uint8Array) => keepResponse(url, body) : undefined
-        return bindResponseContext(response, externalSignal, deadlineAt, keep)
+        return bindResponseContext(response, externalSignal, deadlineAt)
       }
 
       // Retryable error - check if we have retries left

@@ -104,6 +104,12 @@ export function readExecutionLimits(env: NodeJS.ProcessEnv = process.env): Execu
 /** Mutable per-request accounting; this object is intentionally shared by a JSON-RPC batch. */
 export class RequestExecutionBudget {
   private upstreamRequests = 0
+  private cacheHit = false
+
+  noteCacheHit(): void { this.cacheHit = true }
+
+  cacheOnly(): boolean { return this.cacheHit && this.upstreamRequests === 0 }
+
   private upstreamBodyBytes = 0
 
   constructor(readonly limits: ExecutionLimits) {}

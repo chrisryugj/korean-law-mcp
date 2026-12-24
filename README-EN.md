@@ -365,10 +365,11 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.71**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.72**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.72 | Share concurrent reads and protect queued cloud calls. | Unchanged upstream ceiling, cancelled slots reclaimed |
 | 4.15.71 | Allow ordinary calls to wait through a directory burst. | Shared queue up to 16 requests, up to 3 seconds |
 | 4.15.70 | Hold upcoming shared tokens for queued directory calls and show direct tool names in follow-ups. | Up to 10 calls for up to 2 seconds |
 | 4.15.69 | **Reuse source responses for one hour for identical lookups.** Fewer requests reach the public source, and kept data stays available while access is blocked. | 10 identical lookups: 10 requests → 1 |

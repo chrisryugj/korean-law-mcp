@@ -187,6 +187,12 @@ export async function startHTTPServer(
 
   // Rate Limiting (RATE_LIMIT_RPM 환경변수, 기본: 60 req/min per IP)
   const rateLimitRpm = config.rateLimitRpm
+  const denied = { minute: 0, client: 0, daily: 0, "client-daily": 0, batch: 0 }
+  let ipDenied = 0
+  let returned = 0
+  setInterval(() => {
+    console.error(`[admission] sinceBoot ip=${ipDenied} cacheCredits=${returned} fallback=${JSON.stringify(denied)}`)
+  }, 60_000).unref()
   const rateBuckets = new Map<string, { count: number; resetAt: number }>()
 
   // 단일 POST에 담을 수 있는 tools/call 상한. JSON-RPC 배치는 배열의 요청을
@@ -208,6 +214,7 @@ export async function startHTTPServer(
     if (callCount === 0) return next()
 
     if (exceedsBatchLimit(req.body, maxBatchCalls)) {
+      ipDenied++
       res.status(429).json({ error: `Too many tool calls in one request (max ${maxBatchCalls}).` })
       return
     }
@@ -216,6 +223,7 @@ export async function startHTTPServer(
 
     // 한도보다 큰 배치는 창이 새로 열려도 통과하지 못한다: 창을 쓰지 않고 Retry-After 없이 나눠 보내라고 거부한다
     if (callCount > rateLimitRpm) {
+      ipDenied++
       res.status(429).json({
         jsonrpc: "2.0",
         error: { code: -32000, message: `This request has ${callCount} tool calls, more than this server accepts from one client per minute (at most ${rateLimitRpm}). Waiting will not help: split the batch into requests of at most ${rateLimitRpm} calls.` },
@@ -233,11 +241,10 @@ export async function startHTTPServer(
       rateBuckets.set(ip, bucket)
     }
 
-    bucket.count += callCount
-
-    if (bucket.count > rateLimitRpm) {
+    if (bucket.count + callCount > rateLimitRpm) {
       const retryAfterSec = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000))
       res.setHeader("Retry-After", String(retryAfterSec))
+      ipDenied++
       res.status(429).json({
         jsonrpc: "2.0",
         error: { code: -32000, message: `Too many requests — retry in ${retryAfterSec}s.` },
@@ -245,6 +252,7 @@ export async function startHTTPServer(
       })
       return
     }
+    bucket.count += callCount
     next()
   })
 
@@ -311,7 +319,6 @@ export async function startHTTPServer(
     perClientDaily: config.fallbackPerIpDaily,
     isShared: config.isSharedEgress,
   })
-  const denied = { minute: 0, client: 0, daily: 0, "client-daily": 0, batch: 0 }
   setInterval(() => fallbackGate.sweep(), 5 * 60 * 1000).unref()
   // 서버 키를 많이 쓰는 클라이언트를 한 시간마다 남긴다 (몫을 정할 근거)
   setInterval(() => {
@@ -427,10 +434,21 @@ export async function startHTTPServer(
       // ALS로 요청 단위 API 키 격리 (동시 요청 안전)
       const rssBefore = process.memoryUsage.rss()
       const startedAt = Date.now()
+      const budget = new RequestExecutionBudget(config.executionLimits)
+      // Return only the shared minute token for a cache-only call. Never
+      // discount IP, daily, batch or actual network usage.
+      if (!apiKey && fallbackCallCount === 1 && messages.length === 1) {
+        res.once("finish", () => {
+          if (res.statusCode === 200 && budget.cacheOnly()) {
+            fallbackGate.refundCachedCall()
+            returned++
+          }
+        })
+      }
       await requestContext.run({
         apiKey,
         signal: connectionAbort.signal,
-        budget: new RequestExecutionBudget(config.executionLimits),
+        budget,
       }, async () => {
         await transport!.handleRequest(req, res, req.body)
       })

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [4.15.72] - 2026-12-24
+
+- Reuse complete, positive DRF responses for concurrent identical reads. Keep cancellation, deadlines, response budgets and key redaction independent for each reader.
+- Pace actual agency dispatches, release cancelled queue positions and stop duplicate searches on overload. Look up current law before sending the optional future-law query. Keep the 5-second queue limit and the configured agency cap.
+- Give ordinary cloud callers a turn in refill order within the existing 16-request, three-second bound. Return shared minute quota on single cache-only calls, retain client and daily accounting and avoid charging IP quota for rejected batches. Add aggregate admission counters.
+
 ## [4.15.71] - 2026-12-24
 
 - Let up to 16 ordinary waiters recheck the shared minute quota for up to three seconds, enough to outlast a directory burst. Stop on disconnect, IP, daily or batch limits. Only admission is retried. Each admitted request executes once.

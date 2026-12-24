@@ -15,28 +15,77 @@ import { UpstreamUnavailableError } from "./upstream-miss.js"
 /** 상한을 계속 넘는 동안에는 길게 기다려도 보낼 수 있는 양이 같다. 10초로 두었을 때 조회마다 10초씩 늦어졌다(2026-12-24) */
 export const MAX_WAIT_MS = 5_000
 
-export interface UpstreamPacer {
-  /** 이 요청이 기다릴 ms. 차례가 maxWaitMs 안에 오지 않으면 undefined 이고 자리를 쓰지 않는다 */
-  reserve(maxWaitMs: number, now?: number): number | undefined
+export class UpstreamQueueFullError extends UpstreamUnavailableError {}
+
+interface UpstreamPacer {
+  acquire(maxWaitMs: number, signal?: AbortSignal): Promise<boolean | undefined>
 }
 
-export function createUpstreamPacer(rpm: number, burst = Math.max(1, Math.floor(rpm / 50))): UpstreamPacer {
+export function createUpstreamPacer(rpm: number, burst = Math.max(1, Math.floor(rpm / 50))) {
   const interval = 60_000 / Math.max(1, rpm - burst)
   const slack = (burst - 1) * interval
   let next = 0
-  return {
-    reserve(maxWaitMs, now = Date.now()) {
-      const wait = Math.max(0, next - slack - now)
-      if (wait > maxWaitMs) return undefined
-      next = Math.max(next, now) + interval
-      return wait
-    },
+  const delay = (now: number, ahead = 0) => Math.max(0, next + ahead * interval - slack - now)
+  function reserve(maxWaitMs: number, now = Date.now()) {
+    const wait = delay(now)
+    if (wait > maxWaitMs) return undefined
+    next = Math.max(next, now) + interval
+    return wait
   }
+
+  // Charge at dispatch. One timer owns the next refill, so cancellation
+  // removes only the waiter and delayed timers cannot release a backlog.
+  const queue = new Set<{ deadline: number; finish: (sent: boolean) => void }>()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  function drain() {
+    timer = undefined
+    for (const entry of queue) {
+      const now = Date.now()
+      const wait = Math.ceil(delay(now))
+      if (now + wait > entry.deadline) entry.finish(false)
+      else if (wait > 0) {
+        timer = setTimeout(drain, wait)
+        break
+      } else {
+        reserve(0, now)
+        entry.finish(true)
+      }
+    }
+  }
+
+  async function acquire(maxWaitMs: number, signal?: AbortSignal): Promise<boolean | undefined> {
+    if (signal?.aborted) throw requestCancelledError(signal.reason)
+    const now = Date.now()
+    if (Math.ceil(delay(now, queue.size)) > maxWaitMs) return undefined
+    if (!queue.size && reserve(0, now) === 0) return false
+    return new Promise((resolve, reject) => {
+      const onAbort = () => {
+        queue.delete(entry)
+        if (!queue.size) {
+          clearTimeout(timer)
+          timer = undefined
+        }
+        reject(requestCancelledError(signal?.reason))
+      }
+      const entry = {
+        deadline: now + maxWaitMs,
+        finish(sent: boolean) {
+          queue.delete(entry)
+          signal?.removeEventListener("abort", onAbort)
+          resolve(sent ? true : undefined)
+        },
+      }
+      queue.add(entry)
+      signal?.addEventListener("abort", onAbort, { once: true })
+      if (!timer) drain()
+    })
+  }
+  return { reserve, acquire }
 }
 
 /** 0 이나 빈 값이면 제한하지 않는다 */
 const RPM = Number(process.env.LAW_UPSTREAM_RPM) || 0
-let pacer = RPM > 0 ? createUpstreamPacer(RPM) : undefined
+let pacer: UpstreamPacer | undefined = RPM > 0 ? createUpstreamPacer(RPM) : undefined
 
 /** 테스트 전용 */
 export function setUpstreamPacer(next: UpstreamPacer | undefined): void {
@@ -79,27 +128,11 @@ export function noteReused(): void {
 /** 법제처로 요청을 보내기 직전에 부른다. 기다렸으면 true. 다른 호스트와 제한이 꺼진 경우는 바로 돌아온다 */
 export async function waitForUpstreamSlot(url: string, signal?: AbortSignal, maxWaitMs = MAX_WAIT_MS): Promise<boolean> {
   if (!pacer || !isAgencyHost(url)) return false
-  const wait = pacer.reserve(Math.min(MAX_WAIT_MS, maxWaitMs))
-  if (wait === undefined) {
+  const waited = await pacer.acquire(Math.min(MAX_WAIT_MS, maxWaitMs), signal)
+  if (waited === undefined) {
     record("refused")
-    throw new UpstreamUnavailableError("법제처로 보내는 요청이 많아 이 서버의 분당 한도에 이르렀습니다. 이번 조회는 보내지 않았고 자료가 있는지 확인하지 못했습니다. 1분쯤 뒤 다시 조회하세요.")
+    throw new UpstreamQueueFullError("법제처로 보내는 요청이 많아 이 서버의 분당 한도에 이르렀습니다. 이번 조회는 보내지 않았고 자료가 있는지 확인하지 못했습니다. 1분쯤 뒤 다시 조회하세요.")
   }
-  if (wait === 0) {
-    record("sent")
-    return false
-  }
-  await new Promise<void>((resolve, reject) => {
-    const onAbort = () => {
-      clearTimeout(timer)
-      reject(requestCancelledError(signal?.reason))
-    }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort)
-      resolve()
-    }, wait)
-    if (signal?.aborted) onAbort()
-    else signal?.addEventListener("abort", onAbort, { once: true })
-  })
-  record("waited")
-  return true
+  record(waited ? "waited" : "sent")
+  return waited
 }

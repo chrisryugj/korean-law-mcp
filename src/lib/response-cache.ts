@@ -10,6 +10,7 @@
 
 import { gunzip, gzip } from "node:zlib"
 import { promisify } from "node:util"
+import { requestCancelledError } from "./session-state.js"
 
 const TTL_MS = 60 * 60 * 1000
 const zip = promisify(gzip)
@@ -68,9 +69,10 @@ function keyOf(url: string): string | undefined {
   try {
     const parsed = new URL(url)
     if (!/(^|\.)law\.go\.kr$/i.test(parsed.hostname) || !parsed.pathname.startsWith("/DRF/")) return undefined
+    if (parsed.searchParams.getAll("OC").length > 1) return undefined
     parsed.searchParams.delete("OC")
     parsed.searchParams.sort()
-    return parsed.pathname + parsed.search
+    return parsed.origin + parsed.pathname + parsed.search
   } catch {
     return undefined
   }
@@ -92,12 +94,49 @@ export async function reuseResponse(url: string): Promise<Response | undefined> 
 }
 
 /** 응답을 끝까지 읽은 뒤에 부른다. 응답 안 링크에 든 요청자의 인증키는 가리고 둔다 */
-export function keepResponse(url: string, body: Uint8Array): void {
+export async function keepResponse(url: string, body: Uint8Array): Promise<void> {
   const key = keyOf(url)
   if (!key) return
   const text = new TextDecoder().decode(body)
   if (!hasReusableData(url, text)) return
-  const oc = new URL(url).searchParams.get("OC")
-  const safe = oc ? text.split(`OC=${oc}`).join("OC=***") : text
-  void cache?.set(key, new TextEncoder().encode(safe)).catch(() => {})
+  const safe = text.replace(/(^|[^A-Za-z0-9_])OC=[^&\s"'<>]+/gi, "$1OC=***")
+  await cache?.set(key, new TextEncoder().encode(safe)).catch(() => {})
+}
+
+// Followers only re-read the ordinary cache. Never share a live stream,
+// a rejection, an empty result or the leading caller's unredacted bytes.
+const fills = new Map<string, Promise<void>>()
+
+export function joinResponseFill(url: string, signal: AbortSignal | undefined, remaining: number) {
+  const key = keyOf(url)
+  if (!key || remaining <= 0) return
+  const active = fills.get(key)
+  if (active) {
+    const ready = new Promise<void>((resolve, reject) => {
+      const finish = () => {
+        clearTimeout(timer)
+        signal?.removeEventListener("abort", finish)
+        if (signal?.aborted) reject(requestCancelledError(signal.reason))
+        else resolve()
+      }
+      const timer = setTimeout(finish, Math.min(remaining, 6000))
+      if (signal?.aborted) finish()
+      else signal?.addEventListener("abort", finish, { once: true })
+      active.then(finish)
+    })
+    return { ready }
+  }
+  if (fills.size >= 256) return
+  let done!: () => void
+  const promise = new Promise<void>(resolve => { done = resolve })
+  fills.set(key, promise)
+  const release = () => {
+    clearTimeout(expiry)
+    if (fills.get(key) === promise) fills.delete(key)
+    done()
+  }
+  // Also bound the lifetime of a response abandoned without reading its body.
+  const expiry = setTimeout(release, Math.min(remaining, 6000))
+  expiry.unref()
+  return { release }
 }

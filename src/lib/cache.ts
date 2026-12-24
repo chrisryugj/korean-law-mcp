@@ -3,6 +3,8 @@
  * 자주 조회되는 법령 데이터를 캐싱하여 API 호출 절약
  */
 
+import { requestContext } from "./session-state.js"
+
 interface CacheEntry<T> {
   data: T
   timestamp: number
@@ -70,6 +72,7 @@ export class SimpleCache {
     this.cache.delete(key)
     this.cache.set(key, entry)
 
+    if (this === lawCache) requestContext.getStore()?.budget?.noteCacheHit()
     return entry.data as T
   }
 
