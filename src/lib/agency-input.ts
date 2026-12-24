@@ -1,7 +1,7 @@
 import { dateSchema } from "./schemas.js"
 
 // No user-supplied values, identifiers, URL or header data in counters or errors.
-const rejected = { date: 0, range: 0, selector: 0, query: 0, pagination: 0, credential: 0, syntax: 0 }
+const rejected = { date: 0, range: 0, selector: 0, query: 0, pagination: 0, credential: 0, fields: 0, syntax: 0 }
 export const rejectedAgencyInputs = () => ({ ...rejected })
 export class AgencyInputError extends Error {
   constructor(reason: keyof typeof rejected, message: string) {
@@ -26,7 +26,8 @@ function articleDates(day: unknown, start: unknown, end: unknown) {
   date(end)
 }
 
-function pageSize(page: unknown, display: unknown, max = 100) {
+function pageSize(page: unknown, display: unknown) {
+  const max = 100
   const valid = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 1
   if ((page != null && !valid(page)) || (display != null && (!valid(display) || display > max))) {
     throw new AgencyInputError("pagination", `페이지는 양의 정수, 표시 건수는 1부터 ${max} 사이의 정수로 입력하세요.`)
@@ -86,7 +87,7 @@ export function checkAgencyUrl(url: string): void {
     const term = params.get("query")
     if (term != null) query(term)
     pageSize(params.has("page") ? Number(params.get("page")) : null,
-      params.has("display") ? Number(params.get("display")) : null, target === "lsHistory" ? 500 : 100)
+      params.has("display") ? Number(params.get("display")) : null)
     if (target === "lsHstInf") date(params.get("regDt"))
     if (target === "lsJoHstInf") articleDates(params.get("regDt"), params.get("fromRegDt"), params.get("toRegDt"))
   }

@@ -66,7 +66,9 @@ async function fetchOnce(url: string, headers: Headers, timeout: number): Promis
   const timeoutId = setTimeout(() => controller.abort(), timeout)
   try {
     requestContext.getStore()?.budget?.consumeUpstreamRequest()
-    return await fetch(url, { headers, signal: combineAbortSignals(controller.signal, getRequestSignal()) })
+    const outgoing = new Headers(headers)
+    if (outgoing.has("date")) outgoing.set("date", new Date().toUTCString())
+    return await fetch(url, { headers: outgoing, signal: combineAbortSignals(controller.signal, getRequestSignal()) })
   } finally {
     clearTimeout(timeoutId)
   }

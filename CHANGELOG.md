@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [4.15.74] - 2026-12-24
+
+- Send explicit DRF response types, including XML for generic calls that previously relied on defaults. Reject overrides of common parameters. Set a matching Accept header unless supplied and stamp the HTTP Date after pacing on every send.
+- Keep legal effective dates separate from the request time. Request at most 100 rows per lsHistory page and calculate pagination using the transmitted size.
+- Retain the agency request budget, client quotas and tool catalog. Includes the 4.15.73 input checks.
+
 ## [4.15.73] - 2026-12-24
 
 - Validate law change dates and article-history ranges before transmission, including direct and nested tool calls. Keep the established default article-history range in the client. Only require an effective date for the effective-law detail selector that needs it. Preserve current ID lookups and list searches.

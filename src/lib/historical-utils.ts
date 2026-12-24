@@ -83,8 +83,9 @@ export async function fetchHistoricalVersionsFull(
   apiClient: LawApiClient,
   lawName: string,
   apiKey?: string,
-  pageSize = 500
+  requestedPageSize = 100
 ): Promise<HistoricalFetchResult> {
+  const pageSize = Math.min(100, requestedPageSize)
   const normalizedTarget = lawName.replace(/\s/g, "")
   const targetHasDecree = lawName.includes("시행령") || lawName.includes("시행규칙")
 
@@ -93,7 +94,7 @@ export async function fetchHistoricalVersionsFull(
   let fetchedPages = 0
   let page = 1
 
-  while (page <= 20) {  // 안전 상한: 페이지당 500 × 20 = 10,000개
+  while (page <= 20) {  // 안전 상한: 페이지당 최대 100건씩 20페이지
     const html = await apiClient.fetchApi({
       endpoint: "lawSearch.do",
       target: "lsHistory",
@@ -114,7 +115,7 @@ export async function fetchHistoricalVersionsFull(
 
     // 종료 판정은 원시 총계(totalCount) 기준이어야 한다. pageRows는 대상 법령명으로
     // 필터링된 부분집합이라 "filtered < pageSize" 비교는 원시 행이 다음 페이지에
-    // 남아 있어도 1페이지에서 끊는다 — 본법+시행령·규칙 연혁 합계가 500행을 넘는
+    // 남아 있어도 1페이지에서 끊는다. 본법과 시행령·규칙 연혁 합계가 한 페이지를 넘는
     // 법령(소득세법류)에서 옛 본법 버전이 통째로 누락되어 applicable_law의
     // 행위시법 버전 특정이 최신 쪽으로 어긋나던 원인.
     if (totalCount > 0) {
@@ -223,7 +224,7 @@ export async function fetchHistoricalVersionsRaw(
   apiClient: LawApiClient,
   lawName: string,
   apiKey?: string,
-  display = 500
+  display = 100
 ): Promise<HistoricalVersion[]> {
   const r = await fetchHistoricalVersionsFull(apiClient, lawName, apiKey, display)
   return r.versions
