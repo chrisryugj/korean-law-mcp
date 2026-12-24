@@ -105,16 +105,16 @@ export async function runActionPlanScenario(ctx: ScenarioContext): Promise<Scena
 
   // STEP 1: 상황 진단
   const step1 = lawName
-    ? `🔍 적용 법령: ${lawName}\n   (이 사안은 ${lawName}의 적용을 받습니다. 상세 조문은 위 '${lawName} 본문' 섹션 참조)`
+    ? `🔍 관련 법령 후보: ${lawName}\n   적용 요건과 시행일을 원문에서 확인하세요.`
     : `⚠️ 적용 법령을 자동 식별하지 못했습니다. 키워드를 더 구체적으로 입력하세요. (예: '전세금 못 받았어' → '주택 임대차 보증금 반환')`
-  sections.push({ title: "STEP 1 ─ 상황 진단", content: step1 })
+  sections.push({ title: "STEP 1 ─ 관련 법령 확인", content: `일반적인 법령 정보이며 개별 사건에 대한 법률 자문이 아닙니다.\n${step1}` })
 
   // STEP 2: 권리 / 구제 수단 (핵심 판례에서 추출)
   if (!precR.isError && precR.text.trim()) {
     const lines = precR.text.split("\n").filter(l => l.trim()).slice(0, 6)
     sections.push({
       title: "STEP 2 ─ 권리·구제 수단 (실제 판례 시그널)",
-      content: lines.join("\n") + "\n\n💡 위 판례들의 '패소 사유'를 역으로 보면 '승소 조건'이 됩니다.",
+      content: lines.join("\n") + "\n\n판례 원문에서 사실관계와 판단 근거를 확인하세요.",
     })
   } else {
     sections.push({
@@ -126,7 +126,7 @@ export async function runActionPlanScenario(ctx: ScenarioContext): Promise<Scena
   // STEP 3: 신청 기관 / 기한
   const interpText = !interpR.isError && interpR.text.trim()
     ? interpR.text.split("\n").slice(0, 8).join("\n")
-    : "기한 관련 해석례 없음 — 일반 시효(민법상 채권 10년, 손해배상 3년) 확인 필요"
+    : "해석례에서 기한을 확인하지 못했습니다. 관련 법령과 해당 절차의 안내를 확인하세요."
   const adminText = !adminR.isError && adminR.text.trim()
     ? adminR.text.split("\n").slice(0, 5).join("\n")
     : "관할 행정규칙 자동 추출 실패"
@@ -152,7 +152,7 @@ export async function runActionPlanScenario(ctx: ScenarioContext): Promise<Scena
   // STEP 5: 함정 / 주의
   let cautions: string[] = []
   if (lawName) cautions.push(`• 법령은 자주 개정됩니다. ${lawName} 최신 시행일 확인 필수.`)
-  cautions.push(`• 시효(권리 행사 기간)를 놓치면 권리 자체가 소멸합니다. STEP 3 기한 반드시 확인.`)
+  cautions.push(`• 절차마다 기한과 계산을 시작하는 날이 다를 수 있습니다. 담당 기관에 확인하세요.`)
   cautions.push(`• 위 판례·해석례는 사실관계 차이로 본인 사안과 결론이 달라질 수 있습니다.`)
   cautions.push(`• 금전 청구·소송은 변호사 상담을 권장합니다 (법률구조공단 ☎132).`)
   sections.push({

@@ -164,12 +164,23 @@ describe("public directory tools", () => {
         "search_tax_tribunal_decisions", "search_english_law", "applicable_law", "cite_check", "verify_citations"]) {
         expect(names).toContain(name)
       }
+      const internal = ["discover_tools", "execute_tool", "legal_analysis", "legal_research"]
+      expect(names.sort()).toEqual(allTools.map(t => t.name).filter(n => !internal.includes(n)).sort())
       for (const t of tools) {
+        expect(t.title).toBeTruthy()
+        expect(t.inputSchema.properties).not.toHaveProperty("outputPath")
+        expect(t.description).not.toContain("outputPath")
         expect(t.description).toBeTruthy()
         expect(t.inputSchema.properties).not.toHaveProperty("apiKey")
-        expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: true })
+        expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: !["parse_jo_code", "get_external_links", "analyze_document"].includes(t.name) })
       }
-      for (const name of ["execute_tool", "discover_tools", "parse_jo_code", "legal_analysis", "search_decisions"]) {
+      const save = await client.callTool({ name: "amendment_table", arguments: { outputPath: "x.hwpx" } })
+      expect(textOf(save)).toContain("Unexpected argument")
+      const nested = await client.callTool({ name: "search_decisions", arguments: { domain: "precedent", options: { apiKey: "example" } } })
+      expect(nested.isError).toBe(true)
+      const local = await client.callTool({ name: "analyze_document", arguments: { text: "제1조 발주기관은 계약 기간을 연장할 수 있다. 제2조 계약은 서면으로 한다." } })
+      expect(local.isError).not.toBe(true)
+      for (const name of internal) {
         expect(names).not.toContain(name)
         expect(textOf(await client.callTool({ name, arguments: {} }))).toContain("Unknown tool")
       }

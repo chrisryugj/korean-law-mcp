@@ -1,5 +1,7 @@
 # Korean Law MCP
 
+> **Scope** This tool provides general information about Korean law. Search results and citation checks are not professional legal advice. For advice about a specific case, check the original sources and consult a qualified lawyer.
+
 **42 APIs compressed into 10 tools.** Search and retrieve Korean statutes, precedents, administrative rules, ordinances, treaties and legal interpretations (including the National Tax Service) from your AI assistant or terminal, and **check the legal citations in AI answers against the original text**.
 
 [![npm version](https://img.shields.io/npm/v/korean-law-mcp.svg)](https://www.npmjs.com/package/korean-law-mcp)
@@ -75,7 +77,7 @@ Run these two commands in [Claude Code](https://claude.com/claude-code). The plu
 /plugin install korean-law@korean-law-marketplace
 ```
 
-Then ask in natural language (`"근로기준법 제74조 알려줘"`, `"민법 제750조 판례 검증해줘"`) and the `korean-law` tools are called automatically. Update with `/plugin marketplace update korean-law-marketplace`.
+Try asking for Article 74 of the Labor Standards Act. At each permission prompt, review the tool name and the data it will send. Approve only the call needed for your request. Update with `/plugin marketplace update korean-law-marketplace`.
 
 > The plugin connects to `https://mcp.gomdori.app/law`. To run locally with your own key, see [Option 4](#option-4-local-install).
 
@@ -108,8 +110,8 @@ Requires a Claude Pro/Max/Team/Enterprise plan (Free allows only one connector).
    https://mcp.gomdori.app/law?oc=honggildong
    ```
 
-3. **Add** → open the connector's **Configure** and set every tool to **Always allow** (important: no approval prompt each time)
-4. Ask "근로기준법 제74조 알려줘" in a chat
+3. Select **Add**, then ask for Article 74 of the Labor Standards Act in a chat.
+4. At each permission prompt, check the query and article number. This example uses `search_law` to find the statute and `get_law_text` to read the article. Decline unrelated calls.
 
 > To change the connector URL, delete it and add it again. No profile selection needed (10 tools cover all 42 APIs); an existing `?profile=lite&oc=...` URL keeps working.
 
@@ -265,7 +267,7 @@ Every result ends with suggested follow-up queries.
 | `impact_map` | "민법 제103조 인용한 판례" | Reverse search across precedents, constitutional decisions, interpretations, admin appeals and ordinances + forward citations + a mermaid graph |
 | `amendment_table` | Paste the proposed article text | Amendment comparison table (신·구조문대비표): the current text is fetched and compared, changes underlined, unchanged runs `----`, `(생  략)`, `<신  설>`; local runs save a Hangul (.hwpx) file |
 | `time_travel` | "개인정보보호법 2020-01-01 vs 2025-11-01" | Article-level diff between two points in time: added (+) / removed (-) / changed (△). With only `date`, compares the versions before and after the amendment that took effect that day |
-| `action_plan` | "전세금 못 받았어" | Five steps: situation → rights and remedies → where and by when to file → documents and forms → pitfalls |
+| `action_plan` | "전세금 못 받았어" | General information on common issues, remedies, agencies and deadlines, forms, and precautions |
 | `ordinance_radar` | "광진구 주차장 조례" | Extracts the parent statutes from the ordinance's Article 1 (Purpose), compares their current enforcement dates with the ordinance's, and flags ones to review |
 
 Actual `verify_citations` output:
@@ -363,10 +365,11 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.64**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.65**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.65 | The OpenAI endpoint now offers ordinance comparisons, amendment tables and document review. | Hosted tools 28 → 106 |
 | 4.15.64 | When a search limited to a date range (precedents, tax tribunal, customs interpretations, treaties) finds nothing, the reply names the range and says how to search again without it. | Search tools that mention the date range: **0 → 4 of 4** |
 | 4.15.63 | When the source restricts access and returns a notice page instead of data, tools report a failed lookup (`[UPSTREAM_NO_DATA]`) instead of "not found". While the source cannot be reached, calls answer at once instead of waiting more than 40 seconds each. | 29 lookups given the notice page, reported as "not found": **27 → 0** · third call while the source is unreachable: **45.0 s → 0.0 s** |
 | 4.15.62 | Searches whose keywords contain a middle dot (·) now find ordinances, precedents, interpretations, committee decisions, annexes, terms and treaties (the source returns zero rows for that character, which was reported as "not found"). `verify_citations` checks cited ordinances and administrative rules (훈령·예규·고시) against their text, and cited annexes and forms against the annex list of the law. Long law names are no longer cut at the front. | 13 tool calls with a middle dot, answered "not found": **12 → 1** · Article 1 of 40 real ordinances: ✗ 31, ⚠ 9 → **✓ 40** · `「name」 제1조` for all 5,655 laws in force, resolved to the right law: **4,633 → 5,655** · 13 annex citations in the answer key: unread → **✓ 10, ⚠ 3** |

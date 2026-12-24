@@ -45,6 +45,7 @@ export type FallbackVerdict =
 export interface FallbackGate {
   /** n = 이 요청이 소모하는 tools/call 개수 (배치는 개수만큼 서버 키를 쓴다) */
   take(client: string, n: number, now?: number): FallbackVerdict
+  used(now?: number): number
   sweep(now?: number): void
   /** 24시간 창 안에서 서버 키를 많이 쓴 클라이언트 (많은 순) */
   top(n: number, now?: number): Array<{ client: string; count: number; shared: boolean }>
@@ -99,6 +100,7 @@ export function createFallbackGate(opts: FallbackGateOptions): FallbackGate {
       }
       return { ok: true }
     },
+    used: day.used,
     sweep(now = Date.now()) {
       perClient.sweep(now)
       for (const [client, u] of used) if (now >= u.resetAt) used.delete(client)
@@ -107,6 +109,24 @@ export function createFallbackGate(opts: FallbackGateOptions): FallbackGate {
       return [...used].filter(([, u]) => now < u.resetAt).sort((a, b) => b[1].count - a[1].count).slice(0, n)
         .map(([client, u]) => ({ client, count: u.count, shared: isShared(client) }))
     },
+  }
+}
+
+/** One bounded retry for a momentarily empty shared bucket. No SDK work has started yet. */
+let pending = 0
+export async function takeWithGrace(
+  gate: FallbackGate, client: string, count: number, disconnected: () => boolean,
+  wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)),
+  now = Date.now,
+): Promise<FallbackVerdict> {
+  const first = gate.take(client, count, now())
+  if (first.ok || first.scope !== "minute" || first.retryAfterSec !== 1 || pending >= 16) return first
+  pending++
+  try {
+    await wait(1000)
+    return disconnected() ? first : gate.take(client, count, now())
+  } finally {
+    pending--
   }
 }
 
