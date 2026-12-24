@@ -7,7 +7,7 @@
 import { followLawAntibot } from "./law-antibot.js"
 import { ExecutionLimitError } from "./execution-limits.js"
 import { classifyOkBody, MISS_CONFIRM_DELAY_MS, UpstreamRecordMissingError, UpstreamUnavailableError } from "./upstream-miss.js"
-import { assertUpstreamReachable, noteUpstreamFailure, noteUpstreamResponse } from "./upstream-circuit.js"
+import { clearAccessRestriction, noteAccessRestriction, assertUpstreamReachable, noteUpstreamFailure, noteUpstreamResponse } from "./upstream-circuit.js"
 import { BODY_IDLE_TIMEOUT_MS, UpstreamBodyStallError } from "./response-body.js"
 import { combineAbortSignals, getRequestSignal, requestCancelledError, requestContext, runWithRequestContext, throwIfRequestCancelled } from "./session-state.js"
 import { bindResponseContext } from "./response-body-context.js"
@@ -165,7 +165,7 @@ export async function fetchWithRetry(
   for (let attempt = 0; attempt <= retries; attempt++) {
     throwIfRequestCancelled()
     if (externalSignal?.aborted) throw requestCancelledError(externalSignal.reason)
-    assertUpstreamReachable(host)
+    const probeUntil = assertUpstreamReachable(host)
     attempts = attempt + 1
     const attemptTimeout = Math.max(1, Math.min(timeout, deadlineAt - Date.now()))
     const controller = new AbortController()
@@ -216,9 +216,11 @@ export async function fetchWithRetry(
         // 200인데 빈 본문/HTML이면 그대로 흘려보내지 않는다 — 파서가 "missing root element"로
         // 터지기 때문이다. 검색 계열에선 점검·과부하로 보고 재시도하고, 단건 조회에선
         // 아래 `singleRecordLookup` 분기가 확인 1회 뒤 미스로 확정한다.
-        if (response.ok && (attempt < retries || (singleRecordLookup && sawBadBody))) {
+        if (response.ok && (isLawGoKrHost(url) || attempt < retries || (singleRecordLookup && sawBadBody))) {
           const bad = await runWithRequestContext({ signal }, () => classifyOkBody(response, externalSignal, allowHtmlBody))
-          if (bad === "empty" || (bad === "html" && !allowHtmlBody)) {
+          if (probeUntil !== undefined && !bad) clearAccessRestriction(host, probeUntil)
+          if ((attempt < retries || (singleRecordLookup && sawBadBody)) &&
+            (bad === "empty" || (bad === "html" && !allowHtmlBody))) {
             // 단건 조회에서 이 본문은 대개 "그 레코드 없음"이다. 본문만으로는 미스와
             // 일시 장애를 가를 수 없으므로 짧게 한 번 더 확인하고, 같은 답이면 사다리를
             // 마저 태우지 않고 미스로 표면화한다(빈 결과를 성공으로 반환하지 않는다).
@@ -270,6 +272,9 @@ export async function fetchWithRetry(
       // 확인 재시도까지 마친 미스 판정 — 네트워크 오류로 오인해 사다리를 다시 열면 안 된다.
       if (error instanceof UpstreamRecordMissingError) throw error
       if (error instanceof UpstreamUnavailableError) {
+        if (isLawGoKrHost(url) && /접근\s*제한된\s*IP|IP\s*접근\s*제한/i.test(error.message)) {
+          noteAccessRestriction(host)
+        }
         console.error(`[upstream] ${error.message} - ${host}`)
         throw error
       }
