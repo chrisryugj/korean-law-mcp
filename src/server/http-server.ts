@@ -6,6 +6,7 @@
  * 참고: @modelcontextprotocol/sdk/examples/server/simpleStatelessStreamableHttp.js
  */
 
+import { rejectedAgencyInputs } from "../lib/agency-input.js"
 import express from "express"
 import type { ToolProfile } from "../lib/tool-profiles.js"
 import { timingSafeEqual } from "node:crypto"
@@ -191,6 +192,8 @@ export async function startHTTPServer(
   let ipDenied = 0
   let returned = 0
   setInterval(() => {
+    const invalid = rejectedAgencyInputs()
+    if (Object.values(invalid).some(Boolean)) console.error(`[agency-input] sinceBoot rejected=${JSON.stringify(invalid)}`)
     console.error(`[admission] sinceBoot ip=${ipDenied} cacheCredits=${returned} fallback=${JSON.stringify(denied)}`)
   }, 60_000).unref()
   const rateBuckets = new Map<string, { count: number; resetAt: number }>()

@@ -487,7 +487,11 @@ export class LawApiClient {
 
     if (params.lawId) apiParams.append("ID", String(params.lawId))
     if (params.jo) apiParams.append("JO", String(params.jo))
-    if (params.regDt) apiParams.append("regDt", String(params.regDt))
+    if (params.regDt == null && params.fromRegDt == null && params.toRegDt == null) {
+      apiParams.set("fromRegDt", "19480101")
+      apiParams.set("toRegDt", "20991231")
+    }
+    if (params.regDt != null) apiParams.append("regDt", String(params.regDt))
     if (params.fromRegDt) apiParams.append("fromRegDt", String(params.fromRegDt))
     if (params.toRegDt) apiParams.append("toRegDt", String(params.toRegDt))
     if (params.org) apiParams.append("org", String(params.org))

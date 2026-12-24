@@ -4,6 +4,7 @@
  * - AbortController for timeout
  */
 
+import { AgencyInputError, checkAgencyUrl } from "./agency-input.js"
 import { followLawAntibot } from "./law-antibot.js"
 import { ExecutionLimitError } from "./execution-limits.js"
 import { classifyOkBody, MISS_CONFIRM_DELAY_MS, UpstreamRecordMissingError, UpstreamUnavailableError } from "./upstream-miss.js"
@@ -142,6 +143,7 @@ export async function fetchWithRetry(
   url: string,
   options: FetchWithRetryOptions = {}
 ): Promise<Response> {
+  checkAgencyUrl(url)
   const deadlineAt = Date.now() + (options.deadline ?? DEFAULT_DEADLINE)
   const reusable = !options.allowHtmlBody && (options.method ?? "GET") === "GET"
   if (!reusable) return fetchNetwork(url, options, deadlineAt)
@@ -244,7 +246,7 @@ async function fetchNetwork(url: string, options: FetchWithRetryOptions, deadlin
           // than silently falling through to more work.
           // 본문 정지도 원본으로 진행하지 않는다: 같은 본문이라 판정 프로브에서 다시 20초를 멈춘다
           // 분당 한도로 보내지 못한 것도 마찬가지다. 원본은 자료가 아니라 챌린지 페이지다
-          if (error instanceof ExecutionLimitError || error instanceof UpstreamBodyStallError || error instanceof UpstreamUnavailableError || signal?.aborted) {
+          if (error instanceof AgencyInputError || error instanceof ExecutionLimitError || error instanceof UpstreamBodyStallError || error instanceof UpstreamUnavailableError || signal?.aborted) {
             void response.body?.cancel().catch(() => {})
             throw error
           }
@@ -309,7 +311,7 @@ async function fetchNetwork(url: string, options: FetchWithRetryOptions, deadlin
         if (lastError) console.error(`[upstream] 취소 전 ${attempts}회 시도 실패: ${lastError.message}`)
         throw requestCancelledError(getRequestSignal()?.reason ?? externalSignal?.reason)
       }
-      if (error instanceof ExecutionLimitError) throw error
+      if (error instanceof AgencyInputError || error instanceof ExecutionLimitError) throw error
       // 확인 재시도까지 마친 미스 판정 — 네트워크 오류로 오인해 사다리를 다시 열면 안 된다.
       if (error instanceof UpstreamRecordMissingError) throw error
       if (error instanceof UpstreamUnavailableError) {

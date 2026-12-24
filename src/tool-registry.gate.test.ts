@@ -206,3 +206,24 @@ describe("public directory tools", () => {
     }
   })
 })
+
+it("rejects malformed dates and pagination before dispatch, including execute_tool", async () => {
+  const client = await connect({})
+  try {
+    for (const args of [
+      { name: "get_law_history", arguments: { regDt: "20260231" } },
+      { name: "get_law_text", arguments: { lawId: "   " } },
+      { name: "search_law", arguments: { query: "민법", page: 1.5 } },
+      { name: "search_law", arguments: { query: "민법", display: 1500 } },
+      { name: "search_admin_rule", arguments: { query: "훈령", display: -1 } },
+      { name: "get_article_history", arguments: { lawName: "민법", fromRegDt: "20260202" } },
+      { name: "execute_tool", arguments: { tool_name: "get_law_history", params: { regDt: " " } } },
+    ]) {
+      const result = await client.callTool(args)
+      expect(result.isError).toBe(true)
+      expect(textOf(result)).toContain("INVALID_PARAMETER")
+    }
+  } finally {
+    await client.close()
+  }
+})
