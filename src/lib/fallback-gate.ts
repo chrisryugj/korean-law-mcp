@@ -123,7 +123,7 @@ export function createFallbackGate(opts: FallbackGateOptions): FallbackGate {
   }
 }
 
-/** One bounded retry for a momentarily empty shared bucket. No SDK work has started yet. */
+/** Wait only for shared refills. No SDK work has started yet. */
 let pending = 0
 export async function takeWithGrace(
   gate: FallbackGate, client: string | { ip: string; directory: boolean }, count: number, disconnected: () => boolean,
@@ -146,11 +146,19 @@ export async function takeWithGrace(
       }
     }
   }
-  if (first.retryAfterSec !== 1 || pending >= 16) return first
+  // A protected burst can occupy up to two seconds of refills. Allow an
+  // ordinary waiter to compete for the next one without growing the queue.
+  if (first.retryAfterSec > 2 || pending >= 16) return first
   pending++
   try {
-    await wait(1000)
-    return disconnected() ? first : gate.take(ip, count, now())
+    let verdict: FallbackVerdict = first
+    for (let remaining = 3; remaining > 0; remaining--) {
+      await wait(1000)
+      if (disconnected()) return verdict
+      verdict = gate.take(ip, count, now())
+      if (verdict.ok || verdict.scope !== "minute" || verdict.retryAfterSec > remaining - 1) break
+    }
+    return verdict
   } finally {
     pending--
   }

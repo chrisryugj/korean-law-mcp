@@ -226,3 +226,36 @@ it("serves a directory burst in refill order, without increasing 300 RPM or star
   expect(g.take("cloud", 1, T0 + 2200).ok).toBe(true)
   expect(g.used(T0 + 2200)).toBe(31)
 })
+
+it("lets an ordinary caller wait through a directory burst without dispatching twice", async () => {
+  const g = gate({ rpm: 300, burst: 20, dailyCap: 216_000, perClientRpm: 60, perClientBurst: 60 })
+  let now = T0
+  g.take("cloud", 20, now)
+  let resume!: () => void
+  const directory = takeWithGrace(g, { ip: "gpt", directory: true }, 8, () => false,
+    () => new Promise<void>(done => { resume = done }), () => now)
+  const ordinary = await takeWithGrace(g, "cloud", 1, () => false, async ms => {
+    now += ms
+    if (now - T0 >= 1602) { resume(); await directory }
+  }, () => now)
+  expect(ordinary.ok).toBe(true)
+  expect((await directory).ok).toBe(true)
+  expect(now - T0).toBeLessThanOrEqual(3000)
+  expect(g.used(now)).toBe(29)
+})
+
+it("bounds repeated contention and cancels before another shared retry", async () => {
+  const run = async (cancel: boolean) => {
+    const g = gate({ rpm: 60, burst: 1, perClientRpm: 0 })
+    let now = T0
+    g.take("cloud", 1, now)
+    const result = await takeWithGrace(g, "user", 1, () => cancel && now >= T0 + 2000, async ms => {
+      now += ms
+      g.take("fresh", 1, now)
+    }, () => now)
+    expect(result).toMatchObject({ scope: "minute" })
+    return now - T0
+  }
+  expect(await run(false)).toBe(3000)
+  expect(await run(true)).toBe(2000)
+})
