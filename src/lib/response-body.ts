@@ -1,7 +1,7 @@
 /** Bounded, cancellable readers for upstream Fetch responses. */
 
 import { getRequestSignal, requestCancelledError, requestContext, throwIfRequestCancelled } from "./session-state.js"
-import { withResponseContext } from "./response-body-context.js"
+import { noteBodyRead, withResponseContext } from "./response-body-context.js"
 
 function contentLength(response: Response): number | undefined {
   const raw = response.headers.get("content-length")
@@ -85,7 +85,9 @@ async function readChunk(
  * using a reader is what lets cancellation and limits stop work in flight.
  */
 export async function readResponseBytes(response: Response): Promise<Uint8Array> {
-  return withResponseContext(response, () => readBoundedResponseBytes(response))
+  const bytes = await withResponseContext(response, () => readBoundedResponseBytes(response))
+  noteBodyRead(response, bytes)
+  return bytes
 }
 
 async function readBoundedResponseBytes(response: Response): Promise<Uint8Array> {

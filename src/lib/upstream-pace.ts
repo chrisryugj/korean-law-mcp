@@ -12,7 +12,8 @@
 import { requestCancelledError } from "./session-state.js"
 import { UpstreamUnavailableError } from "./upstream-miss.js"
 
-export const MAX_WAIT_MS = 10_000
+/** 상한을 계속 넘는 동안에는 길게 기다려도 보낼 수 있는 양이 같다. 10초로 두었을 때 조회마다 10초씩 늦어졌다(2026-12-24) */
+export const MAX_WAIT_MS = 5_000
 
 export interface UpstreamPacer {
   /** 이 요청이 기다릴 ms. 차례가 maxWaitMs 안에 오지 않으면 undefined 이고 자리를 쓰지 않는다 */
@@ -55,18 +56,24 @@ let minute = 0
 let sent = 0
 let waited = 0
 let refused = 0
-function record(kind: "sent" | "waited" | "refused", now = Date.now()): void {
+let reused = 0
+function record(kind: "sent" | "waited" | "refused" | "reused", now = Date.now()): void {
   const current = Math.floor(now / 60_000)
   if (current !== minute) {
-    if (sent + refused > 0) console.error(`[upstream] 법제처 요청 1분 합계: 전송 ${sent}건(대기 ${waited}건) · 한도 초과로 보내지 않음 ${refused}건`)
+    if (sent + refused + reused > 0) console.error(`[upstream] 법제처 요청 1분 합계: 전송 ${sent}건(대기 ${waited}건) · 한도 초과로 보내지 않음 ${refused}건 · 받아 둔 응답 사용 ${reused}건`)
     minute = current
-    sent = waited = refused = 0
+    sent = waited = refused = reused = 0
   }
   if (kind === "refused") refused++
+  else if (kind === "reused") reused++
   else {
     sent++
     if (kind === "waited") waited++
   }
+}
+
+export function noteReused(): void {
+  record("reused")
 }
 
 /** 법제처로 요청을 보내기 직전에 부른다. 기다렸으면 true. 다른 호스트와 제한이 꺼진 경우는 바로 돌아온다 */

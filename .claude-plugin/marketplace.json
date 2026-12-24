@@ -16,7 +16,7 @@
         "ref": "main"
       },
       "description": "Search Korean statutes, precedents and ordinances and verify citations. General information only. Results are not professional legal advice. 법제처 법령·판례·조례를 조회하고 인용을 확인합니다. 결과는 법률 자문이 아닙니다.",
-      "version": "4.15.68",
+      "version": "4.15.69",
       "author": {
         "name": "Chris"
       },

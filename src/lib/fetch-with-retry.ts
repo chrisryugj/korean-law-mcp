@@ -8,7 +8,8 @@ import { followLawAntibot } from "./law-antibot.js"
 import { ExecutionLimitError } from "./execution-limits.js"
 import { classifyOkBody, MISS_CONFIRM_DELAY_MS, UpstreamRecordMissingError, UpstreamUnavailableError } from "./upstream-miss.js"
 import { clearAccessRestriction, noteAccessRestriction, assertUpstreamReachable, noteUpstreamFailure, noteUpstreamResponse } from "./upstream-circuit.js"
-import { waitForUpstreamSlot } from "./upstream-pace.js"
+import { noteReused, waitForUpstreamSlot } from "./upstream-pace.js"
+import { keepResponse, reuseResponse } from "./response-cache.js"
 import { BODY_IDLE_TIMEOUT_MS, UpstreamBodyStallError } from "./response-body.js"
 import { combineAbortSignals, getRequestSignal, requestCancelledError, requestContext, runWithRequestContext, throwIfRequestCancelled } from "./session-state.js"
 import { bindResponseContext } from "./response-body-context.js"
@@ -163,6 +164,17 @@ export async function fetchWithRetry(
   const hasTimeFor = (delayMs: number) => Date.now() + delayMs + MIN_ATTEMPT_MS <= deadlineAt
   let attempts = 0
 
+  // type=HTML 은 정상 본문과 안내 페이지를 가르기 어려워 재사용하지 않는다
+  const reusable = !allowHtmlBody && (fetchOptions.method ?? "GET") === "GET"
+  if (reusable) {
+    throwIfRequestCancelled()
+    const kept = await reuseResponse(url)
+    if (kept) {
+      noteReused()
+      return bindResponseContext(kept, externalSignal, deadlineAt)
+    }
+  }
+
   for (let attempt = 0; attempt <= retries; attempt++) {
     throwIfRequestCancelled()
     if (externalSignal?.aborted) throw requestCancelledError(externalSignal.reason)
@@ -248,7 +260,8 @@ export async function fetchWithRetry(
             continue
           }
         }
-        return bindResponseContext(response, externalSignal, deadlineAt)
+        const keep = reusable && response.status === 200 ? (body: Uint8Array) => keepResponse(url, body) : undefined
+        return bindResponseContext(response, externalSignal, deadlineAt, keep)
       }
 
       // Retryable error - check if we have retries left

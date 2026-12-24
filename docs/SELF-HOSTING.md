@@ -105,7 +105,8 @@ MCP_HTTP_HOST=0.0.0.0 TRUST_PROXY=1 MCP_AUTH_TOKEN=replace-with-a-secret \
 | `FALLBACK_PER_IP_BURST` | 아니요 | `FALLBACK_PER_IP_RPM`과 같음 | 위 IP별 토큰버킷 용량 |
 | `FALLBACK_PER_IP_DAILY` | 아니요 | `0` | 서버 키 대체 사용의 접속 IP별 24시간 몫. 한 IP가 일일 총량을 혼자 다 쓰지 못하게 함. `0`이면 끔 |
 | `FALLBACK_SHARED_EGRESS` | 아니요 | 없음 | 위 24시간 몫에서 뺄 공용 출구 IPv4 대역(쉼표 구분 CIDR). 사용자 여럿이 같은 IP로 오는 곳(claude.ai 커넥터 `160.79.104.0/21,153.61.208.0/20`) |
-| `LAW_UPSTREAM_RPM` | 아니요 | `0` | 법제처로 나가는 HTTP 요청의 서버 전체 분당 상한(자체 키 호출·재시도 포함). 넘치면 최대 10초 차례를 기다리고, 그래도 안 되면 보내지 않고 조회 실패로 답함. `0`이면 끔. 공개 서버는 1000 이하 권장 |
+| `LAW_UPSTREAM_RPM` | 아니요 | `0` | 법제처로 나가는 HTTP 요청의 서버 전체 분당 상한(자체 키 호출·재시도 포함). 넘치면 최대 5초 차례를 기다리고, 그래도 안 되면 보내지 않고 조회 실패로 답함. `0`이면 끔. 공개 서버는 1000 이하 권장 |
+| `LAW_RESPONSE_CACHE_MB` | 아니요 | `0` | 법제처 응답을 압축해 1시간 두고 같은 조회에 다시 쓰는 메모리 상한(MB). 0건·없음·인증 실패는 두지 않음. `0`이면 끔. 공개 서버는 64 권장 |
 | `MCP_MAX_BATCH_CALLS` | 아니요 | 20 | JSON-RPC HTTP 요청 하나에 담을 수 있는 `tools/call` 최대 개수 |
 | `MCP_MAX_BODY_BYTES` | 아니요 | 102400 | 받는 JSON 요청 최대 크기. 옛 `MCP_BODY_LIMIT`(`100kb` 등)도 받음 |
 | `MCP_MAX_UPSTREAM_REQUESTS` | 아니요 | 48 | 요청 하나의 upstream 시도 예산(재시도·안티봇 hop 포함) |
