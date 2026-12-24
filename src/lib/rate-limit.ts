@@ -18,7 +18,7 @@ export interface Verdict {
 const OK: Verdict = { ok: true, retryAfterSec: 0 }
 
 export interface TokenBucket {
-  take(n: number, now?: number): Verdict
+  take(n: number, now?: number, held?: number): Verdict
 }
 
 /**
@@ -30,19 +30,19 @@ export function createTokenBucket(ratePerMin: number, burst = ratePerMin): Token
   let last = 0
 
   return {
-    take(n: number, now = Date.now()): Verdict {
+    take(n: number, now = Date.now(), held = 0): Verdict {
       if (ratePerMin <= 0) return { ok: false, retryAfterSec: 60 }
       if (last === 0) last = now
       tokens = Math.min(burst, tokens + ((now - last) / 60_000) * ratePerMin)
       last = now
 
-      if (tokens >= n) {
+      if (tokens >= n + held) {
         tokens -= n
         return OK
       }
       // 부족분이 채워질 때까지 걸리는 시간. 버킷 용량보다 큰 요청은 영원히 못 받으므로
       // 그 경우도 대기 초는 유한하게 안내하고 거부한다.
-      const deficit = Math.min(n, burst) - tokens
+      const deficit = Math.min(n + held, burst) - tokens
       return { ok: false, retryAfterSec: Math.max(1, Math.ceil((deficit / ratePerMin) * 60)) }
     },
   }

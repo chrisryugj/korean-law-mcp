@@ -15,6 +15,7 @@
  * 차별점: time_travel은 두 시점 diff. 이 도구는 "특정 시점의 적용 법령 버전 특정 + 경과규정".
  * 한계: 경과조치 '해석'은 하지 않음 — 발췌와 경고까지만 (해석은 사람/LLM 몫).
  */
+import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { truncateResponse, formatDateDot } from "../lib/schemas.js"
@@ -342,7 +343,7 @@ export async function applicableLaw(
             lines.push(`▶ 현행과 비교: ✅ 동일 (기준일 이후 이 조문은 개정되지 않음)`)
           } else {
             lines.push(`▶ 현행과 비교: △ 변경됨 — 현행 본문과 다릅니다. 인용 시 반드시 기준일 버전을 사용하세요.`)
-            lines.push(`  상세 diff: legal_research(task="amendment_track", query="${lawName}", scenario="time_travel", fromDate="${date}", toDate="${today}")`)
+            lines.push(`  상세 diff: ${toolHint("chain_amendment_track", `query="${lawName}", scenario="time_travel", fromDate="${date}", toDate="${today}"`)}`)
           }
         } else {
           lines.push(`▶ 현행과 비교: 비교 불가 (한쪽 본문 조회 실패)`)

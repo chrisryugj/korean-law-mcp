@@ -16,6 +16,7 @@
  *   ⚠ 법령명 불명확 / 부분 매칭 / API 실패
  */
 
+import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { buildJO } from "../lib/law-parser.js"
@@ -1048,7 +1049,7 @@ export async function verifyCitations(
     }
     const renamedCount = results.filter((r) => r.includes("[RENAMED]")).length
     if (renamedCount > 0) {
-      output += `\n⟳ [RENAMED_REFERENCE] ${renamedCount}건은 제명이 바뀐 법령의 옛 이름 인용입니다. 폐지가 아니라 같은 법령이 이름을 바꿨으니 현행 명칭으로 고치고, 조문 번호는 legal_analysis(mode="applicable_law", lawName, date)로 시점별로 확인하세요.\n`
+      output += `\n⟳ [RENAMED_REFERENCE] ${renamedCount}건은 제명이 바뀐 법령의 옛 이름 인용입니다. 폐지가 아니라 같은 법령이 이름을 바꿨으니 현행 명칭으로 고치고, 조문 번호는 ${toolHint("applicable_law", "lawName, date")}로 시점별로 확인하세요.\n`
     }
     if (warnCount + annexWarn > renamedCount + annexResults.filter((r) => r.includes("[RENAMED]")).length) {
       output += `\n💡 ⚠ 항목은 법령명 불명확/부분 매칭/API 일시 실패 등. 법령명을 명시하거나 재시도하세요.\n`

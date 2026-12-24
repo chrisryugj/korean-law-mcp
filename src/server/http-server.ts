@@ -362,9 +362,14 @@ export async function startHTTPServer(
       return name === "execute_tool" ? !localCall(args?.tool_name, args?.params) : !localCall(name, args)
     }).length
     if (!apiKey && fallbackCallCount > 0) {
-      const verdict = await takeWithGrace(fallbackGate, req.ip || req.socket.remoteAddress || "unknown",
+      const ip = req.ip || req.socket.remoteAddress || "unknown"
+      const started = Date.now()
+      const verdict = await takeWithGrace(fallbackGate, { ip, directory: profile === "directory" },
         fallbackCallCount, () => res.destroyed)
       if (res.destroyed) return
+      if (profile === "directory" && (!verdict.ok || Date.now() - started >= 50)) {
+        console.error(`[fallback-directory] outcome=${verdict.ok ? "admitted" : verdict.scope} waitMs=${Date.now() - started}`)
+      }
       if (!verdict.ok) {
         denied[verdict.scope]++
         // 한도 용량보다 큰 배치(batch)는 기다려도 통과하지 못하므로 Retry-After 를 붙이지 않는다

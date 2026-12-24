@@ -187,6 +187,9 @@ describe("public directory tools", () => {
       expect(nested.isError).toBe(true)
       const local = await client.callTool({ name: "analyze_document", arguments: { text: "제1조 발주기관은 계약 기간을 연장할 수 있다. 제2조 계약은 서면으로 한다." } })
       expect(local.isError).not.toBe(true)
+      expect(textOf(local)).toContain("chain_document_review(")
+      expect(textOf(local)).not.toContain("legal_research(")
+      expect(JSON.stringify(tools)).not.toMatch(/\b(?:execute_tool|legal_research|legal_analysis|discover_tools)\b/)
       for (const name of internal) {
         expect(names).not.toContain(name)
         expect(textOf(await client.callTool({ name, arguments: {} }))).toContain("Unknown tool")

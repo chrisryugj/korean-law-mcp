@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [4.15.70] - 2026-12-24
+
+- Protect up to 10 upcoming shared tokens for waiting directory calls for up to 2 seconds. Priority refills at 20% of the shared rate. Keep IP, batch, daily and upstream caps in force and recheck before execution.
+- Use direct directory tool names in follow-up examples and remove an unavailable wrapper from the administrative rule history description. Preserve source text and the standard tool interface.
+
 ## [4.15.69] - 2026-12-24
 
 | 항목 | 4.15.68 | 4.15.69 |

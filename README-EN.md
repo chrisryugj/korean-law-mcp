@@ -365,10 +365,11 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.69**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.70**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.70 | Hold upcoming shared tokens for queued directory calls and show direct tool names in follow-ups. | Up to 10 calls for up to 2 seconds |
 | 4.15.69 | **Reuse source responses for one hour for identical lookups.** Fewer requests reach the public source, and kept data stays available while access is blocked. | 10 identical lookups: 10 requests → 1 |
 | 4.15.68 | **Limit all requests sent to the public source per minute, server-wide.** Own-key calls and retries count too; extra requests wait their turn. | No limit → 1,000 per minute |
 | 4.15.67 | Exclude discovery and comparisons with supplied text from the source quota. | Clarify seven public tool definitions |

@@ -1,3 +1,4 @@
+import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { cleanHtml } from "../lib/article-parser.js"
@@ -60,7 +61,7 @@ function renderNoPrecedentResult(result: StructuredPrecedentSearchResult): strin
   if (ccNo) {
     lines.push("")
     lines.push(`ℹ️ '${ccNo}'은 헌재 사건번호입니다. 헌재 결정은 판례가 아니라 헌재결정례에 수록돼 판례 검색에는 나오지 않습니다. 이 결과로 결정이 없다고 하지 마세요.`)
-    lines.push(`다음: search_decisions(domain="constitutional", options={caseNumber:"${ccNo}"}, sort="nasc") 또는 execute_tool(tool_name="get_precedent_text", params={caseNumber:"${ccNo}"}) 로 결정 본문`)
+    lines.push(`다음: search_decisions(domain="constitutional", options={caseNumber:"${ccNo}"}, sort="nasc") 또는 ${toolHint("get_precedent_text", `caseNumber:"${ccNo}"`)} 로 결정 본문`)
   }
   // 보정 검색이 고른 사건번호의 쪽 번호가 어긋났으면 그 사건번호는 다 보지 못했다 (#241)
   for (const attempt of result.attempts) {
@@ -172,7 +173,7 @@ export function renderPrecedentSearchResult(result: StructuredPrecedentSearchRes
   // 안내는 직접 노출 도구(V3_EXPOSED)로 적는다. get_precedent_text·find_similar_precedents 는
   // 목록에 없어서 이름 그대로 부르면 클라이언트가 막는다.
   if (result.hits[0]?.id) {
-    output += `💡 다음: get_decision_text(domain="precedent", id="${result.hits[0].id}") 로 판결문 전문. full=true 로 축약 해제. 유사판례 원하면 execute_tool(tool_name="find_similar_precedents", params={query:"…"}) 사용.\n`
+    output += `💡 다음: get_decision_text(domain="precedent", id="${result.hits[0].id}") 로 판결문 전문. full=true 로 축약 해제. 유사판례 원하면 ${toolHint("find_similar_precedents", `query:"…"`)} 사용.\n`
   }
 
   // 제목에 우연히 맞은 몇 건으로 끝났을 수 있다 (#167). 법리 탐색이면 본문검색 쪽이 훨씬 넓다.
@@ -585,7 +586,7 @@ export async function getPrecedentText(
       const compact = rawArgs.caseNumber.replace(/\s+/g, "")
       const inProse = extractCaseNumbers(rawArgs.caseNumber)
       if (inProse.length > 1) {
-        return multipleCaseNumbersResponse(inProse, cn => `execute_tool(tool_name="get_precedent_text", params={caseNumber:"${cn}"})`)
+        return multipleCaseNumbersResponse(inProse, cn => `${toolHint("get_precedent_text", `caseNumber:"${cn}"`)}`)
       }
       const nb = inProse.length === 1 ? inProse[0] : compact
       // 헌재 결정은 판례(prec)에 없다. 헌재결정례에서 찾아 결정 본문을 준다 (#229)

@@ -6,6 +6,7 @@
  * - get_linked_laws_from_ordinance: 법령과 연계된 자치법규 식별 목록
  */
 
+import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { truncateResponse } from "../lib/schemas.js"
@@ -125,7 +126,7 @@ async function handleLinkage(apiClient: LawApiClient, input: LinkageInput, cfg: 
         : result.items
 
       const scopeNote = `⚠️ 법제처가 이 목록(서버 전체 ${result.totalCnt}건)의 검색 필터를 지원하지 않아, 조회한 ${result.page}페이지(${fetched}건) 안에서만 '${input.query}'를 필터했습니다 — 전수 결과가 아닙니다.\n` +
-        `💡 법령 기준 자치법규 연계는 서버 필터가 지원되는 execute_tool(tool_name="get_linked_ordinance_articles", params={query:"법령명"})를 사용하세요.`
+        `💡 법령 기준 자치법규 연계는 서버 필터가 지원되는 ${toolHint("get_linked_ordinance_articles", `query:"법령명"`)}를 사용하세요.`
 
       if (matched.length === 0) {
         return {
@@ -156,7 +157,7 @@ export const getLinkedOrdinances = (apiClient: LawApiClient, input: LinkageInput
   handleLinkage(apiClient, input, {
     target: "lnkLs", primaryRoot: "LawSearch", fallbackRoot: "LnkLsSearch",
     title: "자치법규와 연계된 법령 목록", emptyMsg: "연계 법령 목록이 없습니다.",
-    scopeNote: "ℹ️ 이 목록은 연계된 법령의 식별정보입니다. 조례명·조문 대응은 execute_tool(tool_name=\"get_linked_ordinance_articles\", params={query:\"법령명\"})로 확인하세요."
+    scopeNote: `ℹ️ 이 목록은 연계된 법령의 식별정보입니다. 조례명·조문 대응은 ${toolHint("get_linked_ordinance_articles", `query:"법령명"`)}로 확인하세요.`
   })
 
 export const getLinkedOrdinanceArticles = (apiClient: LawApiClient, input: LinkageInput) =>
@@ -179,5 +180,5 @@ export const getLinkedLawsFromOrdinance = (apiClient: LawApiClient, input: Linka
     // 실측 루트는 OrdinSearch (LnkOrdSearch 아님)
     target: "lnkOrd", primaryRoot: "OrdinSearch", fallbackRoot: "LawSearch",
     title: "법령과 연계된 자치법규 목록", emptyMsg: "연계 자치법규 목록이 없습니다.",
-    scopeNote: "ℹ️ 이 목록은 연계된 자치법규의 식별정보입니다. 근거 법령은 execute_tool(tool_name=\"get_ordinance\", params={ordinSeq:\"자치법규일련번호\"}) 본문에서 확인하세요."
+    scopeNote: `ℹ️ 이 목록은 연계된 자치법규의 식별정보입니다. 근거 법령은 ${toolHint("get_ordinance", `ordinSeq:"자치법규일련번호"`)} 본문에서 확인하세요.`
   })

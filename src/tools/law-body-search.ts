@@ -4,6 +4,7 @@
  * - search_articles_in_law: 한 법령 안에서 낱말이 나오는 조문 (제목·본문·항·호·목)
  */
 
+import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { truncateResponse } from "../lib/schemas.js"
@@ -36,7 +37,7 @@ export async function searchLawText(apiClient: LawApiClient, input: SearchLawTex
     }
     let out = `본문 검색 '${input.query}': ${total}건 (법령명 가나다순이라 관련도 순이 아니다. 페이지 ${input.page ?? 1})\n\n`
     hits.forEach((h, i) => { out += formatHit((Number(input.page ?? 1) - 1) * Number(input.display ?? 20) + i + 1, h) })
-    out += `조문은 execute_tool(tool_name="search_articles_in_law", params={lawId, query}) 로 그 법령 안에서 찾는다.\n`
+    out += `조문은 ${toolHint("search_articles_in_law", "lawId, query")} 로 그 법령 안에서 찾는다.\n`
     return { content: [{ type: "text", text: truncateResponse(out) }] }
   } catch (error) {
     return formatToolError(error, "search_law_text")

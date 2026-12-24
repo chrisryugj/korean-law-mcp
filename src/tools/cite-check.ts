@@ -10,6 +10,7 @@
  * 차별점: impact_map은 조문→판례 방향만 다룸. 판례→판례 인용 관계는 이 도구가 유일.
  * 한계: 법제처 수록 판례(대법원 중심) 범위 — 출력에 명시하여 과신 방지.
  */
+import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { truncateResponse } from "../lib/schemas.js"
@@ -70,7 +71,7 @@ export async function citeCheck(
     }
     // 첫 번호만 말없이 보면 사용자가 뜻한 판례와 다른 판정을 낸다 (#229 리뷰)
     if (candidates.length > 1) {
-      return multipleCaseNumbersResponse(candidates, cn => `legal_analysis(mode="cite_check", caseNumber="${cn}")`)
+      return multipleCaseNumbersResponse(candidates, cn => `${toolHint("cite_check", `caseNumber="${cn}"`)}`)
     }
     const caseNo = candidates[0]
     // 헌재 결정은 판례(prec)에 없고, 아래 역추적·변경 감지는 판례 기준이다. 이 경로로 보내면
@@ -114,7 +115,7 @@ export async function citeCheck(
           ? [`전방 일치 후보가 있으나 입력과 다른 사건번호라 추적하지 않았습니다: ${shown.join(", ")}` +
               `${total > shown.length ? ` (후보 ${total}건 중 ${shown.length}건만 적었습니다)` : ""}. ` +
               `후보 판례의 생사를 입력 번호의 것으로 답하지 마세요. 사용자가 그 번호를 뜻했다면 아래 호출로 다시 조회하세요.`,
-            ...shown.map(c => `${c}: legal_analysis(mode="cite_check", caseNumber="${c}")`)]
+            ...shown.map(c => `${c}: ${toolHint("cite_check", `caseNumber="${c}"`)}`)]
           : []),
       ])
     }
@@ -232,7 +233,7 @@ export async function citeCheck(
       lines.push("")
       lines.push(`▶ 이 판례가 인용한 판례 (참조판례 ${refCases.length}건)`)
       lines.push(`  ${refCases.join(", ")}`)
-      lines.push(`  ↳ 각 판례의 생사 확인: legal_analysis(mode="cite_check", caseNumber="...")`)
+      lines.push(`  ↳ 각 판례의 생사 확인: ${toolHint("cite_check", `caseNumber="..."`)}`)
     }
 
     lines.push("")

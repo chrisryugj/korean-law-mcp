@@ -2,6 +2,7 @@
  * search_ordinance Tool - 자치법규 검색
  */
 
+import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { normalizeLawSearchText, expandOrdinanceQuery } from "../lib/search-normalizer.js"
@@ -212,7 +213,7 @@ export async function searchOrdinance(
 
     // 다음 단계 힌트 — 자치법규 ID로 본문 조회 유도
     if (ordinances.length > 0 && ordinances[0].자치법규일련번호) {
-      output += `💡 다음: execute_tool(tool_name="get_ordinance", params={id:"${ordinances[0].자치법규일련번호}"}) 로 본문 조회. 원하는 규정 없으면 상위 법령 검색도 고려 (예: 휴직·복무·징계 → 지방공무원법).\n`
+      output += `💡 다음: ${toolHint("get_ordinance", `id:"${ordinances[0].자치법규일련번호}"`)} 로 본문 조회. 원하는 규정 없으면 상위 법령 검색도 고려 (예: 휴직·복무·징계 → 지방공무원법).\n`
     }
 
     return {

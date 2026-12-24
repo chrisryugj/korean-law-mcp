@@ -10,6 +10,7 @@
  * 인용이 한국 법령 표준 표기라 훨씬 안정적.
  */
 
+import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
 import { DOMParser } from "@xmldom/xmldom"
 import type { LawApiClient } from "../lib/api-client.js"
@@ -239,7 +240,7 @@ export async function ordinanceRadar(
     if (needReview > 0 || citeNote) {
       out += citeNote
       if (needReview > 0) out += `근거 상위법 ${parentNames.length}건 중 ${needReview}건이 조례 시행 이후 개정됨 → 정비 검토 대상.\n`
-      out += `개정 내용이 조례 위임사항과 관련되는지 확인 권장 — get_law_text(mst=...)로 개정 조문을, execute_tool(tool_name="compare_old_new", params={mst:"…"})로 신구 대조를 확인하세요.\n`
+      out += `개정 내용이 조례 위임사항과 관련되는지 확인 권장 — get_law_text(mst=...)로 개정 조문을, ${toolHint("compare_old_new", `mst:"…"`)}로 신구 대조를 확인하세요.\n`
     } else if (!validOrdDate) {
       out += `조례 시행일을 확인하지 못해 상위법과의 시행일 선후 비교를 할 수 없습니다. 조례 본문에서 시행일을 확인하세요.\n`
     } else if (unknown === parentNames.length) {

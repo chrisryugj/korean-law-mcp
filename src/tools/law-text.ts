@@ -2,6 +2,7 @@
  * get_law_text Tool - 법령 조문 조회
  */
 
+import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { lawJoCode } from "../lib/law-jo.js"
@@ -137,7 +138,7 @@ async function renderLawText(apiClient: LawApiClient, input: GetLawTextInput, re
       // (#160: search_law 가 준 mst/lawId 그대로인데 efYd 에 오늘 날짜를 넣어 NOT_FOUND).
       const retryArg = input.mst ? `mst="${input.mst}"` : `lawId="${input.lawId || ""}"`
       const hint = input.efYd
-        ? `⚠️ efYd=${input.efYd} 에 시행 중이던 버전을 찾지 못했습니다 (그 법령의 최초 시행일보다 앞선 날짜이거나 연혁 조회가 실패했을 수 있습니다).\n→ 현행 본문: get_law_text(${retryArg}) 로 efYd 없이 재조회\n→ 시행예정본: search_law 가 안내한 efYd 를 그대로 사용\n→ 그 시점 적용 법령 판단: legal_analysis(mode="applicable_law")\nmst/lawId 자체는 유효할 수 있습니다.`
+        ? `⚠️ efYd=${input.efYd} 에 시행 중이던 버전을 찾지 못했습니다 (그 법령의 최초 시행일보다 앞선 날짜이거나 연혁 조회가 실패했을 수 있습니다).\n→ 현행 본문: get_law_text(${retryArg}) 로 efYd 없이 재조회\n→ 시행예정본: search_law 가 안내한 efYd 를 그대로 사용\n→ 그 시점 적용 법령 판단: ${toolHint("applicable_law", "")}\nmst/lawId 자체는 유효할 수 있습니다.`
         : `⚠️ 법제처 API가 해당 mst/lawId에 대해 데이터를 반환하지 않았습니다. search_law로 유효한 mst를 먼저 확인하세요.`
       return {
         content: [{
@@ -272,7 +273,7 @@ async function renderLawText(apiClient: LawApiClient, input: GetLawTextInput, re
             errorMsg += `\n      get_law_text(lawId="${input.lawId}", jo="제${suggestJo}조")`
           }
           errorMsg += `\n\n   3. 키워드 검색:`
-          errorMsg += `\n      execute_tool(tool_name="search_all", params={query:"${lawName.replace(/\s+(시행령|시행규칙)/, '')}"})`
+          errorMsg += `\n      ${toolHint("search_all", `query:"${lawName.replace(/\s+(시행령|시행규칙)/, '')}"`)}`
         } else {
           errorMsg += `\n\n[NOT_FOUND] 조문을 찾을 수 없습니다. 다음을 시도해보세요:`
           errorMsg += `\n   - 전체 법령 조회 (jo 파라미터 생략)`
