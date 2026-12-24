@@ -220,7 +220,21 @@ async function fetchNetwork(url: string, options: FetchWithRetryOptions, deadlin
 
     const headers = new Headers(fetchOptions.headers)
     if (!headers.has("user-agent")) headers.set("user-agent", DEFAULT_USER_AGENT)
-    if (!headers.has("referer") && isLawGoKrHost(url)) headers.set("referer", DEFAULT_REFERER)
+    if (isLawGoKrHost(url)) {
+      if (!headers.has("referer")) headers.set("referer", DEFAULT_REFERER)
+      const agency = new URL(url)
+      if (agency.pathname.startsWith("/DRF/")) {
+        // Set after pacing on each attempt. This is independent of legal effective dates.
+        headers.set("date", new Date().toUTCString())
+        if (!headers.has("accept")) {
+          switch (agency.searchParams.get("type")) {
+            case "XML": headers.set("accept", "application/xml, text/xml;q=0.9, */*;q=0.1"); break
+            case "JSON": headers.set("accept", "application/json, */*;q=0.1"); break
+            case "HTML": headers.set("accept", "text/html, */*;q=0.1"); break
+          }
+        }
+      }
+    }
 
     try {
       // This is intentionally charged per *attempt*: retry and anti-bot work

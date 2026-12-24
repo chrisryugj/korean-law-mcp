@@ -79,7 +79,7 @@ describe("fetchHistoricalVersionsFull — 페이징 종료 판정", () => {
     } as unknown as LawApiClient
 
     const r = await fetchHistoricalVersionsFull(client, "소득세법", undefined, 1000)
-    expect(served).toEqual(["1", "2"])                   // 콤마 미파싱이면 1페이지에서 끊겨 "2" 없음
+    expect(served).toEqual(Array.from({ length: 17 }, (_, index) => String(index + 1)))
     expect(r.versions.map(v => v.mst)).toContain("800")  // 옛 본법 버전 도달
   })
 

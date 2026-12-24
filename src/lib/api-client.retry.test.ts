@@ -32,7 +32,7 @@ describe("LawApiClient — DRF 간헐 404 재시도", () => {
       endpoint: "lawSearch.do",
       target: "lsHistory",
       type: "HTML",
-      extraParams: { query: "소득세법", display: "500", sort: "efdes", page: "1" },
+      extraParams: { query: "소득세법", display: "100", sort: "efdes", page: "1" },
     }))
 
     expect(calls.length).toBe(2)          // 1차 404 → 재시도 성공 (HTML 정상 응답에 추가 재시도 없음)

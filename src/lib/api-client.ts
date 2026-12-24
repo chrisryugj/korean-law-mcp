@@ -3,6 +3,7 @@
  */
 
 import { normalizeLawSearchText, resolveLawAlias } from "./search-normalizer.js"
+import { AgencyInputError } from "./agency-input.js"
 import { fetchWithRetry } from "./fetch-with-retry.js"
 import { readResponseText } from "./response-body.js"
 import { isAuthFailureBody, isBlankBody, isHtmlPage } from "./body-shape.js"
@@ -515,15 +516,18 @@ export class LawApiClient {
     extraParams?: Record<string, string>
     apiKey?: string
   }): Promise<string> {
-    const init: Record<string, string> = {
+    if (!params.target?.trim()) throw new AgencyInputError("fields", "법제처 조회 대상을 지정하세요.")
+    const apiParams = new URLSearchParams({
       OC: this.getApiKey(params.apiKey),
       target: params.target,
-    }
-    if (params.type) init.type = params.type
-    const apiParams = new URLSearchParams(init)
+      type: params.type ?? "XML",
+    })
 
     if (params.extraParams) {
       for (const [key, value] of Object.entries(params.extraParams)) {
+        if (/^(OC|target|type)$/i.test(key)) {
+          throw new AgencyInputError("fields", "법제처 공통 요청 항목은 중복 지정할 수 없습니다.")
+        }
         apiParams.append(key, key === "query" && params.endpoint === "lawSearch.do" ? searchTerm(String(value)) : String(value))
       }
     }

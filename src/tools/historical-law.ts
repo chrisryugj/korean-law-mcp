@@ -70,9 +70,8 @@ export async function searchHistoricalLaw(
       };
     }
 
-    // 안전 상한에 걸려 못 받은 행이 남은 경우만 미완으로 적는다 (계보는 100행, lsHistory는 500행 단위 페이지)
-    const pageSize = source === "lineage" ? 100 : 500;
-    const incomplete = totalCount > 0 && fetchedPages * pageSize < totalCount;
+    // 안전 상한에 걸려 못 받은 행이 남은 경우만 미완으로 적는다 (두 API 모두 페이지당 100행)
+    const incomplete = totalCount > 0 && fetchedPages * 100 < totalCount;
     let capNote = versions.length > displayCap ? `, 전체 ${versions.length}개 중 최근 ${displayCap}개 표시` : "";
     if (incomplete) capNote += `. 법제처 연혁 ${totalCount}행 중 일부만 수집해 이전 연혁이 더 있을 수 있음`;
     const today = todayKst();

@@ -36,6 +36,7 @@ it.each([
   "lawSearch.do?target=law&OC=fixture&OC=other",
   "lawSearch.do?target=law&page=1.5",
   "lawSearch.do?target=law&display=1500",
+  "lawSearch.do?target=lsHistory&display=500&query=test",
 ])("stops an invalid request before pacing or sending %s", async path => {
   await expect(fetchWithRetry(root + path)).rejects.toMatchObject({ name: "AgencyInputError" })
   expect(acquire).not.toHaveBeenCalled()
@@ -50,7 +51,7 @@ it.each([
   "lawService.do?target=law&MST=123",
   "lawSearch.do?target=eflaw&LID=123&nw=2&display=100",
   "lawSearch.do?target=prec&prncYd=20260101~20260201",
-  "lawSearch.do?target=lsHistory&display=500&query=test",
+  "lawSearch.do?target=lsHistory&display=100&query=test",
   "lawSearch.do?target=law&query=개인정보보호법%20제3조",
 ])("keeps legitimate lookups %s", async path => {
   await fetchWithRetry(root + path)
