@@ -84,10 +84,6 @@ export async function getArticleHistory(
       }
     }
 
-    // lsJoHstInf는 날짜 범위가 없으면 lawId를 줘도 항상 0건 반환 → 날짜 미지정 시 전체 기간 자동 적용
-    const noDateFilter = !input.regDt && !input.fromRegDt && !input.toRegDt
-    const dateDefaults = noDateFilter ? { fromRegDt: "19480101", toRegDt: "20991231" } : {}
-
     // 업스트림 JO는 6자리 코드만 알아듣는다. 스키마 예시 그대로 '제38조'를 보내면 조문 필터가 안 걸려
     // 법령 버전만 오고 조문 기록은 0건이라, 실존 개정 이력에 거짓 NOT_FOUND가 났다
     // (2026-09-23 리뷰 D5, 실측 관세법: JO=제38조 → jo 0건, JO=003800 → 6건). 이미 코드면 그대로 둔다:
@@ -99,7 +95,7 @@ export async function getArticleHistory(
     // 보이고 2012·2015·2016·2022 변경이 2~3쪽에 묻혔다(2026-09-28). 조문 지정 시 100행 단위로 전 버전을 받는다.
     const wholeJo = Boolean(jo) && (input.page ?? 1) === 1
     const fetchPage = (page?: number) => apiClient.getArticleHistory({
-      ...input, ...dateDefaults, lawId, jo, apiKey: input.apiKey,
+      ...input, lawId, jo, apiKey: input.apiKey,
       ...(wholeJo ? { display: 100, page } : {}),
     })
     const parser = new DOMParser()

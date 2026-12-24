@@ -3,6 +3,7 @@
  * 모든 도구 등록 및 핸들러 관리
  */
 
+import { checkToolInput } from "./lib/agency-input.js"
 import { Server } from "@modelcontextprotocol/sdk/server/index.js"
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js"
 import { z } from "zod"
@@ -1034,6 +1035,7 @@ export function registerTools(
           }
         }
         const input = tool.schema.parse(args)
+        checkToolInput(name, input)
         const result = await tool.handler(apiClient, input)
         throwIfRequestCancelled()
         const text = finalizeText(

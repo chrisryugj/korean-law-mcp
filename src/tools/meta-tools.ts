@@ -8,6 +8,7 @@
  * 여기는 그 결과를 어떻게 보여주고 어떻게 실행하느냐만 본다.
  */
 
+import { checkToolInput } from "../lib/agency-input.js"
 import { z } from "zod"
 import { MAX_CHAIN_QUERY } from "./chains.js"
 import { TOOL_CATEGORIES, V3_EXPOSED, describeCallPath } from "../lib/tool-profiles.js"
@@ -117,6 +118,7 @@ export async function executeTool(
 
   try {
     const parsed = tool.schema.parse(input.params)
+    checkToolInput(input.tool_name, parsed)
     return await tool.handler(apiClient, parsed) as ToolResponse
   } catch (error) {
     return formatToolError(error as Error, input.tool_name)

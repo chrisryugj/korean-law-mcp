@@ -2,6 +2,7 @@
  * 통일된 에러 처리 모듈
  */
 
+import { AgencyInputError } from "./agency-input.js"
 import type { ToolResponse } from "./types.js"
 import { maskSensitiveUrl } from "./fetch-with-retry.js"
 import { UpstreamRecordMissingError, UpstreamUnavailableError } from "./upstream-miss.js"
@@ -136,7 +137,11 @@ export function formatToolError(error: unknown, context?: string): ToolResponse 
   let msg: string
   let suggestions: string[]
 
-  if (error instanceof LawApiError) {
+  if (error instanceof AgencyInputError) {
+    code = ErrorCodes.INVALID_PARAM
+    msg = error.message
+    suggestions = []
+  } else if (error instanceof LawApiError) {
     code = error.code || ErrorCodes.API_ERROR
     msg = error.message
     suggestions = error.suggestions || []

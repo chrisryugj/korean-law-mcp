@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [4.15.73] - 2026-12-24
+
+- Validate law change dates and article-history ranges before transmission, including direct and nested tool calls. Keep the established default article-history range in the client. Only require an effective date for the effective-law detail selector that needs it. Preserve current ID lookups and list searches.
+- Reject blank selectors, invalid page sizes, malformed credentials, control characters and inappropriate query values before reserving agency capacity. Count rejection reasons without recording content or keys.
+- Preserve the agency pacing limit, per-client quotas, shared refill and tool catalog.
+
 ## [4.15.72] - 2026-12-24
 
 - Reuse complete, positive DRF responses for concurrent identical reads. Keep cancellation, deadlines, response budgets and key redaction independent for each reader.
