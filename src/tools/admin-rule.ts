@@ -2,6 +2,7 @@
  * 행정규칙 관련 Tools
  */
 
+import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
 import { DOMParser } from "@xmldom/xmldom"
 import { collapseCdataRuns } from "../lib/xml-parser.js"
@@ -119,7 +120,7 @@ async function formatAdminRuleHistory(
       text += `  시행 ${formatDateDot(v.efYd || v.issuedYd)} | 발령 ${formatDateDot(v.issuedYd)} 제${v.issuedNo}호 ${v.rrCls} | ${v.serial}${mark}${v.name !== current.name ? ` | ${v.name}` : ""}\n`
     }
   }
-  text += `\n본문: execute_tool(tool_name="get_admin_rule", params={id:"일련번호", jo:"제N조"}) · 기준일 시행 버전 판단: legal_analysis(mode="applicable_law", lawName, date)`
+  text += `\n본문: ${toolHint("get_admin_rule", `id:"일련번호", jo:"제N조"`)} · 기준일 시행 버전 판단: ${toolHint("applicable_law", "lawName, date")}`
   return { content: [{ type: "text", text: truncateResponse(text) }] }
 }
 

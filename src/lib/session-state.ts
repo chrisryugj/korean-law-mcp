@@ -9,6 +9,7 @@ import { AsyncLocalStorage } from "node:async_hooks"
 import type { RequestExecutionBudget } from "./execution-limits.js"
 
 export interface RequestContext {
+  directory?: boolean
   apiKey?: string
   /** HTTP disconnect signal, optionally combined with one MCP item's cancellation signal. */
   signal?: AbortSignal

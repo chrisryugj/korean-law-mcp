@@ -889,6 +889,10 @@ export const TOOL_COUNTS = { exposed: exposedTools.length, total: allTools.lengt
 const option = z.string().optional()
 const directoryTools = allTools.filter(tool => Object.prototype.hasOwnProperty.call(DIRECTORY_TITLES, tool.name)).map(tool => {
   switch (tool.name) {
+    case "search_admin_rule":
+      return { ...tool, schema: SearchAdminRuleSchema.extend({
+        history: SearchAdminRuleSchema.shape.history.describe("행정규칙 ID별로 옛 명칭을 포함해 시행일과 발령번호, 일련번호를 조회합니다."),
+      }) }
     case "advanced_search":
       return { ...tool, schema: AdvancedSearchSchema.omit({ org: true }),
         description: "검색어로 법령, 행정규칙, 자치법규 목록을 조회합니다. 받은 목록을 공포일(행정규칙은 발령일) 범위로 거릅니다." }
@@ -1004,7 +1008,7 @@ export function registerTools(
     // here.  `extra.signal` is item-specific: cancelling one batch item does
     // not cancel siblings that only share the budget.
     const budget = requestContext.getStore()?.budget ?? new RequestExecutionBudget(executionLimits)
-    return runWithRequestContext({ budget, signal: extra.signal }, async () => {
+    return runWithRequestContext({ budget, signal: extra.signal, directory: profile === "directory" }, async () => {
       const { name, arguments: args } = request.params
       const tool = (profile === "directory" ? directoryMap : toolMap).get(name)
       if (!tool) {

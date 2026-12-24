@@ -1,6 +1,7 @@
 /**
  * 체인 출력 조립 -- 섹션 머리, 실패·NOT_FOUND 마커, 갈래 싣기, 응답 래핑
  */
+import { requestContext } from "../../lib/session-state.js"
 import { truncateSections } from "../../lib/schemas.js"
 import { formatToolError } from "../../lib/errors.js"
 import type { ToolResponse } from "../../lib/types.js"
@@ -96,7 +97,7 @@ export function pushScenarioLeg(
   scenario: ScenarioType | null
 ): void {
   if (!outcome.ok) {
-    if (scenario) parts.push(timedOutSection(`시나리오(${scenario})`, "legal_research"))
+    if (scenario) parts.push(timedOutSection(`시나리오(${scenario})`, requestContext.getStore()?.directory ? "chain_full_research" : "legal_research"))
     return
   }
   if (outcome.value) {

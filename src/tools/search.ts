@@ -2,6 +2,7 @@
  * search_law Tool - 법령 검색
  */
 
+import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { lawCache } from "../lib/cache.js"
@@ -136,12 +137,12 @@ export async function searchLaw(
       if (former && renamedTo) {
         primary = renamedTo
         resultText += `📛 「${former.matchedName}」은(는) 옛 법령명입니다 — 제명이 바뀌어 현행은 「${renamedTo.name}」(법령ID ${renamedTo.lawId}, MST ${renamedTo.mst})입니다. ` +
-          `옛 이름 시절 조문은 legal_analysis(mode="applicable_law", lawName, date), 별표는 get_annexes(date)로 봅니다.\n`
+          `옛 이름 시절 조문은 ${toolHint("applicable_law", "lawName, date")}, 별표는 get_annexes(date)로 봅니다.\n`
       } else if (former?.abolished) {
         const a = former.abolished
         primary = undefined
         resultText += `[폐지] 「${a.name}」은 폐지된 법령입니다. ${a.revisionType}, 최종 시행 ${formatDateDot(a.effDate)} (MST ${a.mst}). 위 부분매칭은 다른 법령입니다.\n` +
-          `과거 조문은 legal_analysis(mode="applicable_law", lawName="${a.name}", date="YYYY-MM-DD")로 확인하세요.\n`
+          `과거 조문은 ${toolHint("applicable_law", `lawName="${a.name}", date="YYYY-MM-DD"`)}로 확인하세요.\n`
       } else {
         resultText += `⚠️ 정확매칭 없음 — 법제처 API의 부분 LIKE 검색 특성상 위 결과는 법령명에 "${input.query}"가 포함된 모든 법령입니다. 의도한 법령이 없으면 정식 법령명으로 재검색하세요.\n`
       }

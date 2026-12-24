@@ -2,6 +2,7 @@
  * get_ordinance Tool - 자치법규 조회
  */
 
+import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { cleanHtml } from "../lib/article-parser.js"
@@ -117,7 +118,7 @@ export async function getOrdinance(
         }
         resultText += `목차 (총 ${articles.length}개 조문)\n\n`
         resultText += tocItems.join("\n")
-        resultText += `\n\n특정 조문 조회: execute_tool(tool_name="get_ordinance", params={ordinSeq:"${ordinSeq}", jo:"제XX조"}) · 전 조문: params 에 full:true`
+        resultText += `\n\n특정 조문 조회: ${toolHint("get_ordinance", `ordinSeq:"${ordinSeq}", jo:"제XX조"`)} · 전 조문: full=true`
       } else {
         for (const article of articles) {
           if (article.조제목) {

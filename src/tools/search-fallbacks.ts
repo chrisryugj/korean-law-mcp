@@ -7,6 +7,7 @@
  * 알려주는 것이 0건 응답보다 언제나 낫다.
  */
 
+import { toolHint } from "../lib/tool-hint.js"
 import type { LawApiClient } from "../lib/api-client.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { noResultHint } from "../lib/errors.js"
@@ -96,7 +97,7 @@ export async function searchLawFallbacks(
     if (ordinFallback && !ordinFallback.isError) {
       return asText(
         `[FALLBACK] 법령 '${input.query}' 0건 → 자치법규로 자동 폴백.\n` +
-        `💡 조례·규칙(지자체)은 자치법규이며 execute_tool(tool_name="search_ordinance", params={query:"…"})가 본 도구입니다.\n\n` +
+        `💡 조례·규칙(지자체)은 자치법규이며 ${toolHint("search_ordinance", `query:"…"`)}가 본 도구입니다.\n\n` +
         (ordinFallback.content[0]?.text || "")
       )
     }

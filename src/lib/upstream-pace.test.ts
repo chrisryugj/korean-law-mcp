@@ -25,8 +25,8 @@ afterEach(() => {
 
 describe("createUpstreamPacer", () => {
   /** 도착 시각 목록을 넣고 실제로 보낸 시각과 거절 수를 돌려준다 */
-  const run = (arrivals: number[]) => {
-    const pacer = createUpstreamPacer(1000)
+  const run = (arrivals: number[], rpm = 1000) => {
+    const pacer = createUpstreamPacer(rpm)
     const sent: number[] = []
     let refused = 0
     for (const at of arrivals) {
@@ -44,6 +44,12 @@ describe("createUpstreamPacer", () => {
     }
     return { sent, refused, most }
   }
+
+  it("caps combined directory and cloud traffic at 1200 in every rolling minute", () => {
+    const { most, refused } = run(Array.from({ length: 25_000 }, (_, i) => 1e12 + i * 12), 1200)
+    expect(most).toBeLessThanOrEqual(1200)
+    expect(refused).toBeGreaterThan(0)
+  })
 
   it("분당 5,000건이 5분 동안 와도 어느 60초에도 1,000건을 넘기지 않는다", () => {
     const { sent, refused, most } = run(Array.from({ length: 25_000 }, (_, i) => 1e12 + i * 12))

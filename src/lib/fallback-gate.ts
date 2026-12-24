@@ -44,7 +44,8 @@ export type FallbackVerdict =
 
 export interface FallbackGate {
   /** n = 이 요청이 소모하는 tools/call 개수 (배치는 개수만큼 서버 키를 쓴다) */
-  take(client: string, n: number, now?: number): FallbackVerdict
+  take(client: string, n: number, now?: number, redeem?: boolean): FallbackVerdict
+  holdRefill(n: number, now: number): { ms: number; release: () => void } | undefined
   used(now?: number): number
   sweep(now?: number): void
   /** 24시간 창 안에서 서버 키를 많이 쓴 클라이언트 (많은 순) */
@@ -54,6 +55,11 @@ export interface FallbackGate {
 export function createFallbackGate(opts: FallbackGateOptions): FallbackGate {
   const perClient = createKeyedTokenBuckets(opts.perClientRpm, opts.perClientBurst)
   const minute = createTokenBucket(opts.rpm, opts.burst)
+  // A directory call cannot bring its own key. Protect its next refill only
+  // while waiting. Limit priority to 20% of sustained refills under contention.
+  const maxHeld = Math.min(10, opts.burst, Math.floor(opts.rpm / 30))
+  const priority = createTokenBucket(opts.rpm / 5, maxHeld)
+  let held = 0
   const day = createDailyCap(opts.dailyCap)
   const perDay = opts.perClientDaily ?? 0
   const isShared = opts.isShared ?? (() => false)
@@ -71,7 +77,12 @@ export function createFallbackGate(opts: FallbackGateOptions): FallbackGate {
   )
 
   return {
-    take(client, n, now = Date.now()) {
+    holdRefill(n, now) {
+      if (held + n > maxHeld || !priority.take(n, now).ok) return
+      held += n
+      return { ms: Math.min(2000, Math.ceil(held * 60_000 / opts.rpm) + 2), release: () => { held -= n } }
+    },
+    take(client, n, now = Date.now(), redeem = false) {
       const maxBatch = Math.min(capacity, perDay > 0 && !isShared(client) ? perDay : Infinity)
       if (n > maxBatch) return { ok: false, scope: "batch", calls: n, maxBatch }
       const today = usage(client, now)
@@ -81,7 +92,7 @@ export function createFallbackGate(opts: FallbackGateOptions): FallbackGate {
       }
       const mine = perClient.take(client, n, now)
       if (!mine.ok) return { ok: false, scope: "client", retryAfterSec: mine.retryAfterSec }
-      const shared = minute.take(n, now)
+      const shared = minute.take(n, now, redeem ? 0 : held)
       if (!shared.ok) {
         perClient.refund(client, n)
         return { ok: false, scope: "minute", retryAfterSec: shared.retryAfterSec }
@@ -115,16 +126,31 @@ export function createFallbackGate(opts: FallbackGateOptions): FallbackGate {
 /** One bounded retry for a momentarily empty shared bucket. No SDK work has started yet. */
 let pending = 0
 export async function takeWithGrace(
-  gate: FallbackGate, client: string, count: number, disconnected: () => boolean,
+  gate: FallbackGate, client: string | { ip: string; directory: boolean }, count: number, disconnected: () => boolean,
   wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)),
   now = Date.now,
 ): Promise<FallbackVerdict> {
-  const first = gate.take(client, count, now())
-  if (first.ok || first.scope !== "minute" || first.retryAfterSec !== 1 || pending >= 16) return first
+  const ip = typeof client === "string" ? client : client.ip
+  const first = gate.take(ip, count, now())
+  if (first.ok || first.scope !== "minute") return first
+  // The ordinary retry pool may already be full. Reservations have their own
+  // bound (at most 10 calls and 2 seconds), and never grant a token by themselves.
+  if (typeof client !== "string" && client.directory) {
+    const hold = gate.holdRefill(count, now())
+    if (hold) {
+      try {
+        await wait(hold.ms)
+        return disconnected() ? first : gate.take(ip, count, now(), true)
+      } finally {
+        hold.release()
+      }
+    }
+  }
+  if (first.retryAfterSec !== 1 || pending >= 16) return first
   pending++
   try {
     await wait(1000)
-    return disconnected() ? first : gate.take(client, count, now())
+    return disconnected() ? first : gate.take(ip, count, now())
   } finally {
     pending--
   }

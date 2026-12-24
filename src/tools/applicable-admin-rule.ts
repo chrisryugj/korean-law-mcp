@@ -4,6 +4,7 @@
  * 소방시설 설치기준(화재안전기준)처럼 실무 기준이 고시에 있는 분야는 "건축허가 당시 기준"을 묻는 일이 많다.
  * 법령과 같은 출력 틀(기준일 버전 → 조문 → 현행 비교 → 연혁)로 답한다. 호출부는 법령 식별이 실패했을 때만 부른다.
  */
+import { toolHint } from "../lib/tool-hint.js"
 import type { LawApiClient } from "../lib/api-client.js"
 import { truncateResponse, formatDateDot } from "../lib/schemas.js"
 import {
@@ -110,7 +111,7 @@ export async function applicableAdminRule(
   // 설치 위치·수치 같은 세부 기준은 NFTC 쪽에 있다. NFSC·NFPC 계보만 보면 그 부분을 놓친다.
   const code = nfCode(version.name)
   if (code?.family === "performance" && /NFPC/i.test(version.name)) {
-    lines.push(`  ℹ️ 2022.12.1. 개편 뒤 세부 기술기준은 「화재안전기술기준(NFTC ${code.code})」(국립소방연구원 공고)에 있습니다 — 함께 확인: legal_analysis(mode="applicable_law", lawName="NFTC ${code.code}", date="${date}")`)
+    lines.push(`  ℹ️ 2022.12.1. 개편 뒤 세부 기술기준은 「화재안전기술기준(NFTC ${code.code})」(국립소방연구원 공고)에 있습니다 — 함께 확인: ${toolHint("applicable_law", `lawName="NFTC ${code.code}", date="${date}"`)}`)
   }
 
   if (input.jo) {
@@ -122,16 +123,16 @@ export async function applicableAdminRule(
     ])
     lines.push("", `▶ 기준일 시점 조문: ${input.jo}`)
     lines.push(thenText
-      ? (thenText.length > 3000 ? `${thenText.slice(0, 3000)}\n…(생략 — execute_tool(tool_name="get_admin_rule", params={id:"${version.serial}", jo:"${input.jo}"})로 전체)` : thenText)
-      : `  [NOT_FOUND] 해당 버전에서 ${input.jo}를 찾지 못했습니다 (당시 미신설이거나 조문 체계가 다름). execute_tool(tool_name="get_admin_rule", params={id:"${version.serial}", keyword:"…"})로 본문을 검색하세요. LLM은 본문을 추측하지 마세요.`)
+      ? (thenText.length > 3000 ? `${thenText.slice(0, 3000)}\n…(생략 — ${toolHint("get_admin_rule", `id:"${version.serial}", jo:"${input.jo}"`)}로 전체)` : thenText)
+      : `  [NOT_FOUND] 해당 버전에서 ${input.jo}를 찾지 못했습니다 (당시 미신설이거나 조문 체계가 다름). ${toolHint("get_admin_rule", `id:"${version.serial}", keyword:"…"`)}로 본문을 검색하세요. LLM은 본문을 추측하지 마세요.`)
     if (thenText && nowText) {
       const norm = (s: string) => s.replace(/\s+/g, "")
       lines.push("", norm(thenText) === norm(nowText)
         ? "▶ 현행과 비교: ✅ 동일 (기준일 이후 이 조문은 바뀌지 않음)"
-        : `▶ 현행과 비교: △ 변경됨 — 현행 본문과 다릅니다. 기준일 사안에는 위 기준일 버전을 쓰세요. 현행: execute_tool(tool_name="get_admin_rule", params={id:"${current.serial}", jo:"${input.jo}"})`)
+        : `▶ 현행과 비교: △ 변경됨 — 현행 본문과 다릅니다. 기준일 사안에는 위 기준일 버전을 쓰세요. 현행: ${toolHint("get_admin_rule", `id:"${current.serial}", jo:"${input.jo}"`)}`)
     }
   } else {
-    lines.push("", `▶ 본문: execute_tool(tool_name="get_admin_rule", params={id:"${version.serial}", jo:"제N조"}) — 조문을 모르면 jo 대신 keyword:"…"`)
+    lines.push("", `▶ 본문: ${toolHint("get_admin_rule", `id:"${version.serial}", jo:"제N조"`)} — 조문을 모르면 jo 대신 keyword:"…"`)
   }
 
   lines.push("", `▶ 발령 연혁 (${group.length}개 버전, 최신순${group.length > 15 ? " — 상위 15개" : ""})`)
