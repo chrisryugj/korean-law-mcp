@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [4.15.71] - 2026-12-24
+
+- Let up to 16 ordinary waiters recheck the shared minute quota for up to three seconds, enough to outlast a directory burst. Stop on disconnect, IP, daily or batch limits. Only admission is retried. Each admitted request executes once.
+
 ## [4.15.70] - 2026-12-24
 
 - Protect up to 10 upcoming shared tokens for waiting directory calls for up to 2 seconds. Priority refills at 20% of the shared rate. Keep IP, batch, daily and upstream caps in force and recheck before execution.
