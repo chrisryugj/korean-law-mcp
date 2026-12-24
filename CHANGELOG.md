@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [4.15.68] - 2026-12-24
+
+| 항목 | 4.15.67 | 4.15.68 |
+| --- | ---: | ---: |
+| 분당 5,000건이 몰릴 때 법제처로 나가는 요청(모의 시험, 가장 많은 60초) | 상한 없음 | **1,000건 이하** |
+
+### Added
+
+- `LAW_UPSTREAM_RPM`: 법제처(law.go.kr·easylaw.go.kr)로 나가는 HTTP 요청의 서버 전체 분당 상한. 기본은 끔이고 운영 서버는 1,000 이다. 종전 한도는 서버 키를 쓴 도구 호출만 제한해, 자체 키 호출과 도구 하나가 내는 여러 요청·재시도에는 상한이 없었다. 이제 키와 도구를 가리지 않고 나가는 요청마다 자리를 하나씩 쓰고, 1분에 고르게 나눠 보낸다. 자리가 없으면 최대 10초 차례를 기다리고, 그래도 없으면 보내지 않고 `[UPSTREAM_NO_DATA]` 로 답한다
+- 상한을 켠 서버는 1분마다 보낸 요청 수, 기다린 수, 보내지 않은 수를 로그에 한 줄 남긴다
+
 ## [4.15.67] - 2026-12-24
 
 - Align seven directory tool definitions with actual searches and rule-based text checks. Remove unsupported directory filters.

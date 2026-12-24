@@ -15,6 +15,7 @@
 
 import { readBodyPrefix, UpstreamBodyStallError } from "./response-body.js"
 import { ExecutionLimitError } from "./execution-limits.js"
+import { waitForUpstreamSlot } from "./upstream-pace.js"
 import { combineAbortSignals, getRequestSignal, requestContext, throwIfRequestCancelled } from "./session-state.js"
 
 /**
@@ -58,6 +59,7 @@ export function parseAntibotUrl(html: string): string | null {
 /** timeout이 걸린 단발 fetch */
 async function fetchOnce(url: string, headers: Headers, timeout: number): Promise<Response> {
   throwIfRequestCancelled()
+  await waitForUpstreamSlot(url, getRequestSignal())
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), timeout)
   try {

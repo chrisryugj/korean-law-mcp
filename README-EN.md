@@ -365,10 +365,11 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.67**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.68**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.68 | **Limit all requests sent to the public source per minute, server-wide.** Own-key calls and retries count too; extra requests wait their turn. | No limit → 1,000 per minute |
 | 4.15.67 | Exclude discovery and comparisons with supplied text from the source quota. | Clarify seven public tool definitions |
 | 4.15.66 | Pause requests when the public source explicitly restricts access. | One recovery probe after 60 seconds |
 | 4.15.65 | The OpenAI endpoint now offers ordinance comparisons, amendment tables and document review. | Hosted tools 28 → 106 |

@@ -105,6 +105,7 @@ MCP_HTTP_HOST=0.0.0.0 TRUST_PROXY=1 MCP_AUTH_TOKEN=replace-with-a-secret \
 | `FALLBACK_PER_IP_BURST` | No | same as `FALLBACK_PER_IP_RPM` | Capacity of that per-IP token bucket |
 | `FALLBACK_PER_IP_DAILY` | No | `0` | Per-IP 24-hour share of the server key, so one IP cannot use up the daily cap alone. `0` disables |
 | `FALLBACK_SHARED_EGRESS` | No | none | IPv4 CIDRs (comma-separated) exempt from that 24-hour share: shared egress where many users arrive from one IP (claude.ai connectors: `160.79.104.0/21,153.61.208.0/20`) |
+| `LAW_UPSTREAM_RPM` | No | `0` | Server-wide limit on HTTP requests sent to the Ministry of Government Legislation per minute, including own-key calls and retries. Extra requests wait up to 10 seconds, then fail without being sent. `0` disables. 1000 or less is recommended for a public server |
 | `MCP_MAX_BATCH_CALLS` | No | 20 | Maximum `tools/call` items in one JSON-RPC HTTP envelope |
 | `MCP_MAX_BODY_BYTES` | No | 102400 | Maximum incoming JSON request size. The older `MCP_BODY_LIMIT` (`100kb`, etc.) is accepted for compatibility |
 | `MCP_MAX_UPSTREAM_REQUESTS` | No | 48 | Request-wide upstream attempt budget, including retries and anti-bot hops |

@@ -8,6 +8,7 @@ import { followLawAntibot } from "./law-antibot.js"
 import { ExecutionLimitError } from "./execution-limits.js"
 import { classifyOkBody, MISS_CONFIRM_DELAY_MS, UpstreamRecordMissingError, UpstreamUnavailableError } from "./upstream-miss.js"
 import { clearAccessRestriction, noteAccessRestriction, assertUpstreamReachable, noteUpstreamFailure, noteUpstreamResponse } from "./upstream-circuit.js"
+import { waitForUpstreamSlot } from "./upstream-pace.js"
 import { BODY_IDLE_TIMEOUT_MS, UpstreamBodyStallError } from "./response-body.js"
 import { combineAbortSignals, getRequestSignal, requestCancelledError, requestContext, runWithRequestContext, throwIfRequestCancelled } from "./session-state.js"
 import { bindResponseContext } from "./response-body-context.js"
@@ -165,7 +166,10 @@ export async function fetchWithRetry(
   for (let attempt = 0; attempt <= retries; attempt++) {
     throwIfRequestCancelled()
     if (externalSignal?.aborted) throw requestCancelledError(externalSignal.reason)
-    const probeUntil = assertUpstreamReachable(host)
+    let probeUntil = assertUpstreamReachable(host)
+    // 차례를 기다리는 사이 접속이 막혔을 수 있어 보내기 전에 다시 본다
+    const queued = await waitForUpstreamSlot(url, combineAbortSignals(externalSignal, getRequestSignal()), deadlineAt - Date.now() - MIN_ATTEMPT_MS)
+    if (queued && probeUntil === undefined) probeUntil = assertUpstreamReachable(host)
     attempts = attempt + 1
     const attemptTimeout = Math.max(1, Math.min(timeout, deadlineAt - Date.now()))
     const controller = new AbortController()
@@ -203,7 +207,8 @@ export async function fetchWithRetry(
           // Cancellation and budget exhaustion must stop the request rather
           // than silently falling through to more work.
           // 본문 정지도 원본으로 진행하지 않는다: 같은 본문이라 판정 프로브에서 다시 20초를 멈춘다
-          if (error instanceof ExecutionLimitError || error instanceof UpstreamBodyStallError || signal?.aborted) {
+          // 분당 한도로 보내지 못한 것도 마찬가지다. 원본은 자료가 아니라 챌린지 페이지다
+          if (error instanceof ExecutionLimitError || error instanceof UpstreamBodyStallError || error instanceof UpstreamUnavailableError || signal?.aborted) {
             void response.body?.cancel().catch(() => {})
             throw error
           }
