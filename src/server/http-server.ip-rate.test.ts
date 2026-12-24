@@ -72,3 +72,11 @@ describe("IP별 분당 한도", () => {
     expect((await denied.json()).error.message).toMatch(/^Too many requests .* retry in \d+s\.$/)
   })
 })
+
+it("leaves the last IP slot available after a refused batch", async () => {
+  const ip = "203.0.113.33"
+  expect((await post(ip, 2)).status).toBe(200)
+  expect((await post(ip, 2)).status).toBe(429)
+  expect((await post(ip, 1)).status).toBe(200)
+  expect((await post(ip, 1)).status).toBe(429)
+})

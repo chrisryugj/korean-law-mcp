@@ -18,6 +18,8 @@ export interface Verdict {
 const OK: Verdict = { ok: true, retryAfterSec: 0 }
 
 export interface TokenBucket {
+  refund(): void
+  waitMs(n: number): number
   take(n: number, now?: number, held?: number): Verdict
 }
 
@@ -30,6 +32,9 @@ export function createTokenBucket(ratePerMin: number, burst = ratePerMin): Token
   let last = 0
 
   return {
+    refund() { tokens = Math.min(burst, tokens + 1) },
+    // Called right after take, so tokens already reflect the current clock.
+    waitMs: n => Math.ceil(Math.max(0, n - tokens) * 60_000 / ratePerMin),
     take(n: number, now = Date.now(), held = 0): Verdict {
       if (ratePerMin <= 0) return { ok: false, retryAfterSec: 60 }
       if (last === 0) last = now

@@ -139,3 +139,34 @@ it("JSON 검색은 totalCnt 위치와 따옴표에 상관없이 1건 이상을 �
   expect(hasReusableData(search("k"), `{"LawSearch": {"law": {"법령명한글": "주차장법"}, "totalCnt": "1"}}`)).toBe(true)
   expect(hasReusableData(search("k"), `{"PrecSearch":{"totalCnt":12}}`)).toBe(true)
 })
+
+it("shares one complete public response across concurrent misses, without copying the first key", async () => {
+  reply(url => found(new URL(url).searchParams.get("OC")!))
+  const values = await Promise.all(Array.from({ length: 12 }, (_, i) => get(search("test-key-" + i))))
+  expect(upstream).toHaveBeenCalledTimes(1)
+  expect(values.slice(1)).toEqual(Array(11).fill(found("***")))
+})
+
+it("never shares a failed response, a miss, or data from another host", async () => {
+  reply(url => url.includes("OC=bad") ? "<LawSearch><totalCnt>0</totalCnt></LawSearch>" : found("okay"))
+  const results = await Promise.all([get(search("bad")), get(search("okay"))])
+  expect(results[1]).toContain("totalCnt>3")
+  await get(search("okay").replace("www.", "other."))
+  expect(upstream).toHaveBeenCalledTimes(3)
+})
+
+it("lets a waiting reader leave without cancelling the original request", async () => {
+  const ac = new AbortController()
+  let send!: (r: Response) => void
+  const fetch = vi.fn(() => new Promise<Response>(resolve => { send = resolve }))
+  vi.stubGlobal("fetch", fetch)
+  const first = get(search("a"))
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
+  const other = get(search("b"), { signal: ac.signal })
+  await new Promise(resolve => setTimeout(resolve, 5))
+  ac.abort()
+  await expect(other).rejects.toThrow()
+  send(new Response(found("a")))
+  expect(await first).toContain("totalCnt>3")
+  expect(fetch).toHaveBeenCalledOnce()
+})

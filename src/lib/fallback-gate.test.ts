@@ -244,18 +244,66 @@ it("lets an ordinary caller wait through a directory burst without dispatching t
   expect(g.used(now)).toBe(29)
 })
 
-it("bounds repeated contention and cancels before another shared retry", async () => {
-  const run = async (cancel: boolean) => {
-    const g = gate({ rpm: 60, burst: 1, perClientRpm: 0 })
-    let now = T0
-    g.take("cloud", 1, now)
-    const result = await takeWithGrace(g, "user", 1, () => cancel && now >= T0 + 2000, async ms => {
-      now += ms
-      g.take("fresh", 1, now)
-    }, () => now)
-    expect(result).toMatchObject({ scope: "minute" })
-    return now - T0
+it("releases the ordinary reservation on disconnect without charging or starving the next caller", async () => {
+  const g = gate({ rpm: 60, burst: 1, perClientRpm: 0, dailyCap: 10 })
+  let now = T0
+  g.take("cloud", 1, now)
+  const result = await takeWithGrace(g, "user", 1, () => true, async ms => {
+    now += ms
+    expect(g.take("fresh", 1, now).ok).toBe(false)
+  }, () => now)
+  expect(result).toMatchObject({ scope: "minute" })
+  expect(now - T0).toBe(1000)
+  expect(g.used(now)).toBe(1)
+  expect(g.take("fresh", 1, now).ok).toBe(true)
+})
+
+it("does not hold an ordinary caller past three seconds", async () => {
+  const g = gate({ rpm: 60, burst: 4, perClientRpm: 0 })
+  g.take("cloud", 4, T0)
+  const wait = async () => { throw new Error("must not wait for four refills") }
+  const result = await takeWithGrace(g, "user", 4, () => false, wait, () => T0)
+  expect(result).toMatchObject({ scope: "minute", retryAfterSec: 4 })
+})
+
+it("protects ordinary refills in arrival order at 300 RPM, even with traffic between wakes", async () => {
+  const g = gate({ rpm: 300, burst: 20, perClientRpm: 0 })
+  let now = T0
+  g.take("first", 20, now)
+  const waiting: { ms: number; wake: () => void }[] = []
+  const wait = (ms: number) => new Promise<void>(wake => waiting.push({ ms, wake }))
+  const calls = Array.from({ length: 5 }, (_, i) => takeWithGrace(g, String(i), 1, () => false, wait, () => now))
+  for (const [i, item] of waiting.entries()) {
+    expect(item.ms).toBeLessThanOrEqual((i + 1) * 200 + 2)
+    now = T0 + item.ms
+    expect(g.take("fresh", 1, now).ok).toBe(false)
+    item.wake()
+    expect((await calls[i]).ok).toBe(true)
   }
-  expect(await run(false)).toBe(3000)
-  expect(await run(true)).toBe(2000)
+  expect(g.used(now)).toBe(0) // Disabled daily cap.
+  expect(g.take("fresh", 1, T0 + 1201).ok).toBe(true)
+})
+
+it("returns only the shared minute token on a local hit and retains client and daily accounting", () => {
+  const g = gate({ rpm: 300, burst: 1, perClientRpm: 1, perClientBurst: 1, dailyCap: 2 })
+  expect(g.take("a", 1, T0).ok).toBe(true)
+  g.refundCachedCall()
+  expect(g.take("a", 1, T0)).toMatchObject({ scope: "client" })
+  expect(g.take("b", 1, T0).ok).toBe(true)
+  g.refundCachedCall()
+  expect(g.take("c", 1, T0)).toMatchObject({ scope: "daily" })
+  expect(g.used(T0)).toBe(2)
+})
+
+it("rechecks client quota after waiting and never spends the same refill twice", async () => {
+  const g = gate({ rpm: 300, burst: 1, perClientRpm: 1, perClientBurst: 1, dailyCap: 5 })
+  g.take("fill", 1, T0)
+  let now = T0
+  const verdict = await takeWithGrace(g, "user", 1, () => false, async ms => {
+    now += ms
+    expect(g.take("user", 1, now, true).ok).toBe(true)
+  }, () => now)
+  expect(verdict).toMatchObject({ scope: "client" })
+  expect(g.used(now)).toBe(2)
+  expect(g.take("next", 1, now)).toMatchObject({ scope: "minute" })
 })

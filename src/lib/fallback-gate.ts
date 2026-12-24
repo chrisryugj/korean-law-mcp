@@ -42,9 +42,13 @@ export type FallbackVerdict =
   /** 켜진 한도의 용량(maxBatch)보다 큰 배치. 기다려도 통과하지 못하므로 재시도 초가 없다 */
   | { ok: false; scope: "batch"; calls: number; maxBatch: number }
 
+interface Ticket { count: number }
+
 export interface FallbackGate {
+  refundCachedCall(): void
+  enqueue(count: number): { ticket: Ticket; delay: () => number; leave: () => void } | undefined
   /** n = 이 요청이 소모하는 tools/call 개수 (배치는 개수만큼 서버 키를 쓴다) */
-  take(client: string, n: number, now?: number, redeem?: boolean): FallbackVerdict
+  take(client: string, n: number, now?: number, redeem?: boolean | Ticket): FallbackVerdict
   holdRefill(n: number, now: number): { ms: number; release: () => void } | undefined
   used(now?: number): number
   sweep(now?: number): void
@@ -60,6 +64,15 @@ export function createFallbackGate(opts: FallbackGateOptions): FallbackGate {
   const maxHeld = Math.min(10, opts.burst, Math.floor(opts.rpm / 30))
   const priority = createTokenBucket(opts.rpm / 5, maxHeld)
   let held = 0
+  const queue = new Set<Ticket>()
+  function aheadOf(ticket?: Ticket): number {
+    let ahead = held
+    for (const entry of queue) {
+      if (entry === ticket) break
+      ahead += entry.count
+    }
+    return ahead
+  }
   const day = createDailyCap(opts.dailyCap)
   const perDay = opts.perClientDaily ?? 0
   const isShared = opts.isShared ?? (() => false)
@@ -77,6 +90,17 @@ export function createFallbackGate(opts: FallbackGateOptions): FallbackGate {
   )
 
   return {
+    refundCachedCall: minute.refund,
+    enqueue(count) {
+      if (queue.size >= 16 || opts.rpm <= 0) return
+      const ticket = { count }
+      queue.add(ticket)
+      return {
+        ticket,
+        delay: () => minute.waitMs(aheadOf(ticket) + count),
+        leave: () => queue.delete(ticket),
+      }
+    },
     holdRefill(n, now) {
       if (held + n > maxHeld || !priority.take(n, now).ok) return
       held += n
@@ -92,7 +116,7 @@ export function createFallbackGate(opts: FallbackGateOptions): FallbackGate {
       }
       const mine = perClient.take(client, n, now)
       if (!mine.ok) return { ok: false, scope: "client", retryAfterSec: mine.retryAfterSec }
-      const shared = minute.take(n, now, redeem ? 0 : held)
+      const shared = minute.take(n, now, redeem === true ? 0 : aheadOf(redeem || undefined))
       if (!shared.ok) {
         perClient.refund(client, n)
         return { ok: false, scope: "minute", retryAfterSec: shared.retryAfterSec }
@@ -124,7 +148,6 @@ export function createFallbackGate(opts: FallbackGateOptions): FallbackGate {
 }
 
 /** Wait only for shared refills. No SDK work has started yet. */
-let pending = 0
 export async function takeWithGrace(
   gate: FallbackGate, client: string | { ip: string; directory: boolean }, count: number, disconnected: () => boolean,
   wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)),
@@ -146,21 +169,24 @@ export async function takeWithGrace(
       }
     }
   }
-  // A protected burst can occupy up to two seconds of refills. Allow an
-  // ordinary waiter to compete for the next one without growing the queue.
-  if (first.retryAfterSec > 2 || pending >= 16) return first
-  pending++
+  // Reserve only the refills ahead of this caller. A ticket is not a grant:
+  // check all quotas again after a wake, including any new directory holds.
+  if (first.retryAfterSec > 3) return first
+  const slot = gate.enqueue(count)
+  if (!slot) return first
+  const deadline = now() + 3000
   try {
     let verdict: FallbackVerdict = first
-    for (let remaining = 3; remaining > 0; remaining--) {
-      await wait(1000)
-      if (disconnected()) return verdict
-      verdict = gate.take(ip, count, now())
-      if (verdict.ok || verdict.scope !== "minute" || verdict.retryAfterSec > remaining - 1) break
+    while (!verdict.ok && verdict.scope === "minute") {
+      const delay = Math.max(10, slot.delay())
+      if (now() + delay > deadline) break
+      await wait(delay)
+      if (disconnected()) break
+      verdict = gate.take(ip, count, now(), slot.ticket)
     }
     return verdict
   } finally {
-    pending--
+    slot.leave()
   }
 }
 

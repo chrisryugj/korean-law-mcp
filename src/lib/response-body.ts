@@ -85,9 +85,13 @@ async function readChunk(
  * using a reader is what lets cancellation and limits stop work in flight.
  */
 export async function readResponseBytes(response: Response): Promise<Uint8Array> {
-  const bytes = await withResponseContext(response, () => readBoundedResponseBytes(response))
-  noteBodyRead(response, bytes)
-  return bytes
+  let bytes: Uint8Array | undefined
+  try {
+    bytes = await withResponseContext(response, () => readBoundedResponseBytes(response))
+    return bytes
+  } finally {
+    noteBodyRead(response, bytes)
+  }
 }
 
 async function readBoundedResponseBytes(response: Response): Promise<Uint8Array> {
@@ -162,6 +166,7 @@ export async function readBodyPrefix(
   response: Response,
   maxBytes: number,
 ): Promise<{ text: string; complete: boolean }> {
+  noteBodyRead(response)
   throwIfRequestCancelled()
   if (!response.body) return { text: "", complete: true }
 

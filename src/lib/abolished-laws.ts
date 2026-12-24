@@ -10,6 +10,7 @@
  */
 
 import { toolHint } from "./tool-hint.js"
+import { UpstreamQueueFullError } from "./upstream-pace.js"
 import type { LawApiClient } from "./api-client.js"
 import { lawCache } from "./cache.js"
 import { extractTag } from "./xml-parser.js"
@@ -81,6 +82,7 @@ export async function findAbolishedLaws(
   } catch (error) {
     // 예산 소진·취소까지 "폐지 이력 없음"으로 삼키지 않는다(2026-09-23 리뷰)
     rethrowIfFatal(error)
+    if (error instanceof UpstreamQueueFullError) throw error
     return []
   }
 }
