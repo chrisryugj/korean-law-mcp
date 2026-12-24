@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [4.15.66] - 2026-12-24
+
+- Pause queries to a restricted law host when it returns an explicit IP denial in an HTTP 200 notice. After 60 seconds only one request may check recovery. Other callers receive a source-unavailable result during the pause.
+
 ## [4.15.65] - 2026-12-24
 
 - Expose 106 named read-only operations on the OpenAI endpoint. Keep the standard 10-tool interface. Restrict nested options and keep local file paths and personal keys out of directory calls.

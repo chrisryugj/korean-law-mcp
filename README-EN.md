@@ -365,10 +365,11 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.65**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.66**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.66 | Pause requests when the public source explicitly restricts access. | One recovery probe after 60 seconds |
 | 4.15.65 | The OpenAI endpoint now offers ordinance comparisons, amendment tables and document review. | Hosted tools 28 → 106 |
 | 4.15.64 | When a search limited to a date range (precedents, tax tribunal, customs interpretations, treaties) finds nothing, the reply names the range and says how to search again without it. | Search tools that mention the date range: **0 → 4 of 4** |
 | 4.15.63 | When the source restricts access and returns a notice page instead of data, tools report a failed lookup (`[UPSTREAM_NO_DATA]`) instead of "not found". While the source cannot be reached, calls answer at once instead of waiting more than 40 seconds each. | 29 lookups given the notice page, reported as "not found": **27 → 0** · third call while the source is unreachable: **45.0 s → 0.0 s** |

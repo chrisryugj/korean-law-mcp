@@ -115,3 +115,20 @@ describe("접속되지 않는 업스트림", () => {
     expect(() => assertUpstreamReachable("h", 0)).toThrow(UpstreamUnavailableError)
   })
 })
+
+it("pauses the affected host on an explicit IP restriction and allows one recovery probe", async () => {
+  let time = Date.now()
+  vi.spyOn(Date, "now").mockImplementation(() => time)
+  const seen = vi.fn(async () => new Response("<script>alert('접근제한된 IP 입니다.');</script>"))
+  vi.stubGlobal("fetch", seen)
+  await expect(fetchWithRetry(LAW, { retries: 0 })).rejects.toBeInstanceOf(UpstreamUnavailableError)
+  await expect(fetchWithRetry(LAW)).rejects.toBeInstanceOf(UpstreamUnavailableError)
+  expect(seen).toHaveBeenCalledTimes(1)
+  time += 60_001
+  seen.mockImplementation(async () => new Response("<LawSearch/>"))
+  const probe = fetchWithRetry(LAW)
+  await expect(fetchWithRetry(LAW)).rejects.toBeInstanceOf(UpstreamUnavailableError)
+  await expect(probe).resolves.toBeInstanceOf(Response)
+  expect((await fetchWithRetry(LAW)).ok).toBe(true)
+  expect(seen).toHaveBeenCalledTimes(3)
+})

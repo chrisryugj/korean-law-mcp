@@ -15,10 +15,32 @@ const CONNECT_CODES = new Set(["UND_ERR_CONNECT_TIMEOUT", "ETIMEDOUT", "ECONNREF
 const OPEN_AFTER = 5
 export const OPEN_MS = 15_000
 
+const restrictedUntil = new Map<string, number>()
+const ACCESS_PAUSE_MS = 60_000
+
+/** The agency can return an explicit IP denial as HTTP 200. Only a successful
+ * recovery probe may clear it, never a response already in flight. */
+export function noteAccessRestriction(host: string, now = Date.now()): void {
+  restrictedUntil.set(host, now + ACCESS_PAUSE_MS)
+}
+
+export function clearAccessRestriction(host: string, probeUntil: number): void {
+  if (restrictedUntil.get(host) === probeUntil) restrictedUntil.delete(host)
+}
+
 const hosts = new Map<string, { failures: number; openUntil: number }>()
 
 /** 차단 중이면 던진다. 쉬는 시간이 끝났으면 이 요청 하나만 통과시키고 나머지는 결과가 나올 때까지 계속 막는다 */
-export function assertUpstreamReachable(host: string, now = Date.now()): void {
+export function assertUpstreamReachable(host: string, now = Date.now()): number | undefined {
+  const until = restrictedUntil.get(host)
+  if (until !== undefined) {
+    if (now < until) {
+      throw new UpstreamUnavailableError("법제처에서 접근을 제한해 조회를 잠시 중단했습니다. 자료의 유무를 확인하지 못했습니다.")
+    }
+    const probeUntil = now + ACCESS_PAUSE_MS
+    restrictedUntil.set(host, probeUntil)
+    return probeUntil
+  }
   const state = hosts.get(host)
   if (!state || state.failures < OPEN_AFTER) return
   if (now < state.openUntil) {
@@ -46,4 +68,5 @@ export function noteUpstreamFailure(host: string, error: unknown, now = Date.now
 /** 테스트 전용 */
 export function resetUpstreamCircuit(): void {
   hosts.clear()
+  restrictedUntil.clear()
 }
