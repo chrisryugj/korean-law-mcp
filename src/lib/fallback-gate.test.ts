@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { createFallbackGate, fallbackDeniedMessage } from "./fallback-gate.js"
+import { createFallbackGate, fallbackDeniedMessage, takeWithGrace } from "./fallback-gate.js"
 
 const T0 = 1_700_000_000_000
 const gate = (o: Partial<Parameters<typeof createFallbackGate>[0]> = {}) =>
@@ -151,4 +151,21 @@ describe("fallbackDeniedMessage", () => {
     expect(fallbackDeniedMessage({ ok: false, scope: "client-daily", retryAfterSec: 9 }, 60, 3000))
       .toMatch(/3000 tool calls per 24h per client.*Retry in 9s.*own key/)
   })
+})
+
+it("waits briefly for a shared token without bypassing the daily or client limit", async () => {
+  const g = gate({ rpm: 120, burst: 1, dailyCap: 2 })
+  let now = T0
+  let waits = 0
+  const wait = async (ms: number) => { now += ms; waits++ }
+  const take = () => takeWithGrace(g, "user", 1, () => false, wait, () => now)
+  expect((await take()).ok).toBe(true)
+  expect((await take()).ok).toBe(true)
+  expect(waits).toBe(1)
+  expect(await take()).toMatchObject({ ok: false, scope: "daily" })
+  expect(g.used(now)).toBe(2)
+  const slow = gate({ rpm: 5, burst: 1 })
+  slow.take("user", 1, now)
+  expect(await takeWithGrace(slow, "user", 1, () => false, wait, () => now)).toMatchObject({ scope: "minute" })
+  expect(waits).toBe(2)
 })

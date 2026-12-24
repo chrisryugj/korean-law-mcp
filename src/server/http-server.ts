@@ -12,7 +12,8 @@ import { timingSafeEqual } from "node:crypto"
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js"
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js"
 import { requestContext } from "../lib/session-state.js"
-import { createFallbackGate, fallbackDeniedMessage } from "../lib/fallback-gate.js"
+import { LOCAL_TOOLS } from "../lib/tool-profiles.js"
+import { createFallbackGate, fallbackDeniedMessage, takeWithGrace } from "../lib/fallback-gate.js"
 import { RequestExecutionBudget, type ExecutionLimits } from "../lib/execution-limits.js"
 import { maskSensitiveUrl } from "../lib/fetch-with-retry.js"
 import { TOOL_COUNTS } from "../tool-registry.js"
@@ -299,9 +300,11 @@ export async function startHTTPServer(
     perClientDaily: config.fallbackPerIpDaily,
     isShared: config.isSharedEgress,
   })
+  const denied = { minute: 0, client: 0, daily: 0, "client-daily": 0, batch: 0 }
   setInterval(() => fallbackGate.sweep(), 5 * 60 * 1000).unref()
   // 서버 키를 많이 쓰는 클라이언트를 한 시간마다 남긴다 (몫을 정할 근거)
   setInterval(() => {
+    console.error(`[fallback] daily=${fallbackGate.used()}/${config.fallbackDailyCap} rejectedSinceBoot=${JSON.stringify(denied)}`)
     const top = fallbackGate.top(10)
     if (top.length) console.error(`[fallback] 24h top: ${top.map(t => `${t.client}=${t.count}${t.shared ? "(shared)" : ""}`).join(" ")}`)
   }, 60 * 60 * 1000).unref()
@@ -339,15 +342,29 @@ export async function startHTTPServer(
     // 자체 키 없는 요청은 서버 LAW_OC로 폴백 — 전역 상한 적용
     // initialize/tools/list 등 핸드셰이크는 법제처 쿼터를 안 쓰므로 tools/call만 게이트
     // (핸드셰이크까지 429로 막으면 claude.ai 커넥터가 도구 목록 자체를 못 싣는다)
-    const fallbackCallCount = countToolCalls(req.body)
+    // Local transformations still count toward batch and IP limits.
+    const messages = Array.isArray(req.body) ? req.body : [req.body]
+    const fallbackCallCount = messages.filter((m: unknown) => {
+      const call = m as { method?: string; params?: { name?: string } } | null
+      return call?.method === "tools/call" && !LOCAL_TOOLS.has(call.params?.name ?? "")
+    }).length
     if (!apiKey && fallbackCallCount > 0) {
-      const verdict = fallbackGate.take(req.ip || req.socket.remoteAddress || "unknown", fallbackCallCount)
+      const verdict = await takeWithGrace(fallbackGate, req.ip || req.socket.remoteAddress || "unknown",
+        fallbackCallCount, () => res.destroyed)
+      if (res.destroyed) return
       if (!verdict.ok) {
+        denied[verdict.scope]++
         // 한도 용량보다 큰 배치(batch)는 기다려도 통과하지 못하므로 Retry-After 를 붙이지 않는다
         if (verdict.scope !== "batch") res.setHeader("Retry-After", String(verdict.retryAfterSec))
+        // The directory profile ignores personal keys, so do not ask users to supply one.
+        const message = profile !== "directory"
+          ? fallbackDeniedMessage(verdict, config.fallbackPerIpRpm, config.fallbackPerIpDaily)
+          : verdict.scope === "batch"
+            ? `Split this request into batches of at most ${verdict.maxBatch} tool calls.`
+            : `Shared API quota exceeded. Retry in ${verdict.retryAfterSec}s.`
         res.status(429).json({
           jsonrpc: "2.0",
-          error: { code: -32000, message: fallbackDeniedMessage(verdict, config.fallbackPerIpRpm, config.fallbackPerIpDaily) },
+          error: { code: -32000, message },
           id: null,
         })
         return

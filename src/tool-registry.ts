@@ -14,7 +14,7 @@ import { RequestExecutionBudget, readExecutionLimits, type ExecutionLimits } fro
 import { truncateResponse } from "./lib/schemas.js"
 import { getRequestSignal, requestContext, runWithRequestContext, throwIfRequestCancelled } from "./lib/session-state.js"
 import { discoverTools, DiscoverToolsSchema, executeTool, ExecuteToolSchema, setAllToolsRef } from "./tools/meta-tools.js"
-import { V3_EXPOSED, TOOL_TITLES, DIRECTORY_TITLES, type ToolProfile } from "./lib/tool-profiles.js"
+import { LOCAL_TOOLS, V3_EXPOSED, TOOL_TITLES, DIRECTORY_TITLES, type ToolProfile } from "./lib/tool-profiles.js"
 import { searchDecisions, SearchDecisionsSchema, getDecisionText, GetDecisionTextSchema } from "./tools/unified-decisions.js"
 
 // Tool imports
@@ -820,7 +820,7 @@ export const allTools: McpTool[] = [
 /**
  * Zod 스키마 → MCP 광고용 JSON Schema 변환 (apiKey 숨김 포함)
  */
-function toMcpInputSchema(schema: unknown) {
+function toMcpInputSchema(schema: unknown, profile: ToolProfile) {
   // Zod v4: z.toJSONSchema()로 직접 변환 (zod-to-json-schema는 Zod v4 미지원)
   // io:"input" 필수 — 기본 "output" 모드는 .default() 필드를 required로 직렬화함
   // (legal_research.task, search_law.display가 required로 광고되던 버그, v4.4.1)
@@ -831,6 +831,7 @@ function toMcpInputSchema(schema: unknown) {
     // Zod parse는 여전히 수용하므로 인자로 넘기는 기존 클라이언트도 동작.
     const props = { ...rawSchema.properties }
     delete props.apiKey
+    if (profile === "directory") delete props.outputPath
     const required = Array.isArray(rawSchema.required)
       ? rawSchema.required.filter((k: string) => k !== "apiKey")
       : []
@@ -884,7 +885,30 @@ export const TOOL_COUNTS = { exposed: exposedTools.length, total: allTools.lengt
 
 // tools/list 응답은 정적이다. HTTP stateless 모드는 POST 마다 서버를 새로 만들어 매번
 // Zod → JSON Schema 변환을 10회씩 반복했다. 첫 요청에 한 번 만들고 재사용한다.
-const directoryTools = allTools.filter(tool => Object.prototype.hasOwnProperty.call(DIRECTORY_TITLES, tool.name))
+// Validate exactly the same directory schemas that tools/list advertises.
+const option = z.string().optional()
+const directoryTools = allTools.filter(tool => Object.prototype.hasOwnProperty.call(DIRECTORY_TITLES, tool.name)).map(tool => {
+  switch (tool.name) {
+    case "amendment_table":
+      return { ...tool,
+        description: "개정안과 현행 조문의 신구조문대비표를 텍스트로 작성합니다. 미공포안이나 조례는 currentText에 현행 조문을 입력합니다." }
+    case "search_decisions":
+      return { ...tool, schema: SearchDecisionsSchema.extend({ options: z.strictObject({
+        court: option, caseNumber: option, fromDate: option, toDate: option,
+        search: z.union([z.string(), z.number()]).optional(), cls: option, gana: option,
+        dpaYd: option, rslYd: option, inq: option, rpl: option, explYd: option, ministry: option,
+        natCd: option, eftYd: option, concYd: option, refLaw: option,
+        includeText: z.boolean().optional(), detailLimit: z.number().int().positive().optional(),
+      }).optional() }) }
+    case "get_decision_text":
+      return { ...tool, schema: GetDecisionTextSchema.extend({ options: z.strictObject({
+        chrClsCd: option, mst: option, lawName: option, ministry: option, caseName: option,
+        decisionName: option, interpretationName: option, caseNumber: option, court: option,
+      }).optional() }) }
+    default: return tool
+  }
+})
+const directoryMap = new Map<string, McpTool>(directoryTools.map(t => [t.name, t]))
 const listToolsResult: Partial<Record<ToolProfile, ReturnType<typeof buildToolList>>> = {}
 function listTools(profile: ToolProfile) {
   return listToolsResult[profile] ??= buildToolList(profile)
@@ -897,13 +921,13 @@ function buildToolList(profile: ToolProfile) {
       name: tool.name,
       title: titles[tool.name],
       description: `${SERVICE_NAME} — ${tool.description}`,
-      inputSchema: toMcpInputSchema(tool.schema),
+      inputSchema: toMcpInputSchema(tool.schema, profile),
       annotations: {
         title: titles[tool.name],
         readOnlyHint: true,
         destructiveHint: false,
         idempotentHint: true,
-        openWorldHint: true,
+        openWorldHint: !LOCAL_TOOLS.has(tool.name),
       }
     }))
   }
@@ -964,8 +988,8 @@ export function registerTools(
     const budget = requestContext.getStore()?.budget ?? new RequestExecutionBudget(executionLimits)
     return runWithRequestContext({ budget, signal: extra.signal }, async () => {
       const { name, arguments: args } = request.params
-      const tool = toolMap.get(name)
-      if (!tool || (profile === "directory" && !directoryTools.includes(tool))) {
+      const tool = (profile === "directory" ? directoryMap : toolMap).get(name)
+      if (!tool) {
         return {
           content: [{ type: "text" as const, text: `Unknown tool: ${name}` }],
           isError: true,

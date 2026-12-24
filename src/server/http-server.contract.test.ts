@@ -119,12 +119,28 @@ describe("HTTP client contract", () => {
 })
 
 it("keeps directory calls on the shared quota and does not forward a personal key", async () => {
-  const response = await fetch(url.replace("/mcp", "/openai/") + "?oc=sample", {
+  const request = () => fetch(url.replace("/mcp", "/openai/") + "?oc=sample", {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json, text/event-stream", apikey: "example" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "inspect", arguments: {} } }),
   })
+  const response = await request()
   expect(response.status).toBe(200)
   expect(JSON.parse((await response.json()).result.content[0].text)).toEqual({ directory: true })
-  expect((await call()).status).toBe(429)
+  const limited = await request()
+  expect(limited.status).toBe(429)
+  const wait = limited.headers.get("retry-after")
+  expect(Number(wait)).toBeGreaterThan(0)
+  const message = (await limited.json()).error.message
+  expect(message).not.toMatch(/apiKey|own key|open\.law/i)
+  expect(message).toContain(wait + "s")
+  const local = await fetch(url.replace("/mcp", "/openai"), {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "analyze_document", arguments: {} } }),
+  })
+  expect(local.status).toBe(200)
+  const standard = await call()
+  expect(standard.status).toBe(429)
+  expect((await standard.json()).error.message).toContain("apiKey")
 })

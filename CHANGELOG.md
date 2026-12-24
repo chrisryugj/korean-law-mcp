@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [4.15.65] - 2026-12-24
+
+- Expose 106 named read-only operations on the OpenAI endpoint. Keep the standard 10-tool interface. Restrict nested options and keep local file paths and personal keys out of directory calls.
+- Exempt three local transformations from upstream quota, retry a one-second shared limit once with a bounded queue, and track quota usage. Preserve client and daily limits.
+- Give Claude a dedicated guide, per-call permission guidance and a visible disclaimer. Avoid unsupported case outcomes and deadlines in action plans.
+
 ## [4.15.64] - 2026-12-23
 
 | 항목 | 4.15.63 | 4.15.64 |
