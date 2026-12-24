@@ -174,6 +174,13 @@ describe("public directory tools", () => {
         expect(t.inputSchema.properties).not.toHaveProperty("apiKey")
         expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: !["parse_jo_code", "get_external_links", "analyze_document"].includes(t.name) })
       }
+      const search = tools.find(t => t.name === "advanced_search")!
+      expect(search.inputSchema.properties).not.toHaveProperty("org")
+      expect(search.description).toContain("공포일")
+      expect(tools.find(t => t.name === "get_delegated_laws")!.inputSchema.properties).not.toHaveProperty("display")
+      for (const name of ["chain_document_review", "analyze_document"]) {
+        expect(tools.find(t => t.name === name)!.description).toContain("규칙")
+      }
       const save = await client.callTool({ name: "amendment_table", arguments: { outputPath: "x.hwpx" } })
       expect(textOf(save)).toContain("Unexpected argument")
       const nested = await client.callTool({ name: "search_decisions", arguments: { domain: "precedent", options: { apiKey: "example" } } })

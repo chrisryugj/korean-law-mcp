@@ -889,6 +889,24 @@ export const TOOL_COUNTS = { exposed: exposedTools.length, total: allTools.lengt
 const option = z.string().optional()
 const directoryTools = allTools.filter(tool => Object.prototype.hasOwnProperty.call(DIRECTORY_TITLES, tool.name)).map(tool => {
   switch (tool.name) {
+    case "advanced_search":
+      return { ...tool, schema: AdvancedSearchSchema.omit({ org: true }),
+        description: "검색어로 법령, 행정규칙, 자치법규 목록을 조회합니다. 받은 목록을 공포일(행정규칙은 발령일) 범위로 거릅니다." }
+    case "get_linked_ordinances":
+      return { ...tool, description: "법령명으로 법제처의 자치법규 연계 목록을 검색해 법령 식별 정보를 반환합니다. 조례 조문은 포함하지 않습니다." }
+    case "get_delegated_laws":
+      return { ...tool, schema: DelegatedLawsSchema.omit({ display: true }),
+        description: "법제처 위임 연계 자치법규 목록의 지정한 페이지에서 최대 100건을 읽고 검색어가 포함된 항목을 반환합니다. 다른 페이지는 검색하지 않습니다." }
+    case "get_linked_laws_from_ordinance":
+      return { ...tool, description: "자치법규명으로 법제처 연계 목록에서 자치법규 식별 정보를 조회합니다. 상위법 조문은 포함하지 않습니다." }
+    case "chain_full_research":
+      return { ...tool, schema: chainFullResearchSchema.extend({
+        scenario: chainFullResearchSchema.shape.scenario.describe("관세 자료 검색(customs) 또는 행정규칙과 서식 등 참고 자료 검색(action_plan). 생략하면 질문에 따라 선택합니다."),
+      }), description: "질문의 검색어로 공개 법령과 판례, 법령해석 자료를 찾아 수집된 결과를 묶어 반환합니다. 일부 출처가 응답하지 않으면 결과가 제한됩니다. 개별 법률 자문은 제공하지 않습니다." }
+    case "chain_document_review":
+      return { ...tool, description: "입력한 계약서나 약관의 조항을 규칙과 대조합니다. 일치한 규칙에서 검색어를 얻은 경우에만 관련 법령과 판례를 조회합니다. 개별 법률 자문은 제공하지 않습니다." }
+    case "analyze_document":
+      return { ...tool, description: "입력한 계약서나 약관의 조항에서 미리 정한 규칙과 일치하는 문구를 찾아 검토 항목을 표시합니다. 외부 검색이나 법적 판단은 수행하지 않습니다." }
     case "amendment_table":
       return { ...tool,
         description: "개정안과 현행 조문의 신구조문대비표를 텍스트로 작성합니다. 미공포안이나 조례는 currentText에 현행 조문을 입력합니다." }

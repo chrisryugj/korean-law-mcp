@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [4.15.67] - 2026-12-24
+
+- Align seven directory tool definitions with actual searches and rule-based text checks. Remove unsupported directory filters.
+- Exclude discovery, local calls through execute_tool, and comparisons with complete current text from the shared source quota. Keep request limits and mixed comparisons metered.
+
 ## [4.15.66] - 2026-12-24
 
 - Pause queries to a restricted law host when it returns an explicit IP denial in an HTTP 200 notice. After 60 seconds only one request may check recovery. Other callers receive a source-unavailable result during the pause.
