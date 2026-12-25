@@ -12,11 +12,10 @@
 
 import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
-import { DOMParser } from "@xmldom/xmldom"
 import type { LawApiClient } from "../lib/api-client.js"
 import { dateSchema, truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
-import { toArray, parseSearchXML, extractTag } from "../lib/xml-parser.js"
+import { toArray, parseSearchXML, extractTag, responseXmlParser } from "../lib/xml-parser.js"
 import { normalizeAliasKey, resolveLawAlias } from "../lib/search-normalizer.js"
 import { resolvedLawMatches } from "../lib/law-search.js"
 import { rethrowIfFatal } from "../lib/fatal-errors.js"
@@ -98,7 +97,7 @@ function monthsBetween(fromYmd: string, toYmd: string): number {
 // 법령명 → 현행 시행일/공포일/식별자. 정확매칭 우선(가나다순 오매칭 방지).
 export async function fetchLawStatus(apiClient: LawApiClient, lawName: string, apiKey?: string): Promise<ParentLaw | null> {
   const xml = await apiClient.searchLaw(lawName, apiKey, 50)
-  const nodes = new DOMParser().parseFromString(xml, "text/xml").getElementsByTagName("law")
+  const nodes = responseXmlParser().parseFromString(xml, "text/xml").getElementsByTagName("law")
   const queryKey = normalizeAliasKey(lawName)
   const canonicalKey = normalizeAliasKey(resolveLawAlias(lawName).canonical)
   let first: ParentLaw | null = null

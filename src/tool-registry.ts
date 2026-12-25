@@ -80,7 +80,7 @@ import { applicableLaw, ApplicableLawSchema } from "./tools/applicable-law.js"
 // 통합 진입점 (v4.4.0 — 노출 도구 수 축소용)
 import { legalResearch, LegalResearchSchema } from "./tools/legal-research.js"
 import { legalAnalysis, LegalAnalysisSchema } from "./tools/legal-analysis.js"
-import { amendmentTable, AmendmentTableSchema } from "./tools/amendment-table.js"
+import { amendmentFileOutputEnabled, amendmentTable, AmendmentTableSchema, withoutFileOutputNote } from "./tools/amendment-table.js"
 // Chain tool imports
 import {
   chainLawSystem, chainLawSystemSchema,
@@ -600,7 +600,7 @@ export const allTools: McpTool[] = [
   },
   {
     name: "search_life_law",
-    description: "[생활법령] 찾기 쉬운 생활법령정보(법제처)의 쉬운 말 해설(생활분야·관심규정해설·백문백답) 검색. 일상 질문을 그대로 넣으면 해설 발췌와 원문 링크를 돌려준다.",
+    description: "[생활법령] 찾기 쉬운 생활법령정보(법제처)의 쉬운 말 해설(생활분야·관심규정해설·백문백답) 검색. 일상 질문을 넣으면 해설 발췌와 원문 링크를 돌려준다. 이름·연락처 같은 개인정보는 빼고 넣는다.",
     schema: searchLifeLawSchema,
     handler: searchLifeLaw
   },
@@ -821,7 +821,7 @@ export const allTools: McpTool[] = [
 /**
  * Zod 스키마 → MCP 광고용 JSON Schema 변환 (apiKey 숨김 포함)
  */
-function toMcpInputSchema(schema: unknown, profile: ToolProfile) {
+function toMcpInputSchema(schema: unknown, fileOutput: boolean) {
   // Zod v4: z.toJSONSchema()로 직접 변환 (zod-to-json-schema는 Zod v4 미지원)
   // io:"input" 필수 — 기본 "output" 모드는 .default() 필드를 required로 직렬화함
   // (legal_research.task, search_law.display가 required로 광고되던 버그, v4.4.1)
@@ -832,7 +832,7 @@ function toMcpInputSchema(schema: unknown, profile: ToolProfile) {
     // Zod parse는 여전히 수용하므로 인자로 넘기는 기존 클라이언트도 동작.
     const props = { ...rawSchema.properties }
     delete props.apiKey
-    if (profile === "directory") delete props.outputPath
+    if (!fileOutput) delete props.outputPath
     const required = Array.isArray(rawSchema.required)
       ? rawSchema.required.filter((k: string) => k !== "apiKey")
       : []
@@ -939,12 +939,14 @@ function listTools(profile: ToolProfile) {
 
 function buildToolList(profile: ToolProfile) {
   const titles = profile === "directory" ? DIRECTORY_TITLES : TOOL_TITLES
+  // 파일 저장은 로컬 실행에서만 된다. 원격 서버의 목록에서는 저장 경로 인자와 안내를 뺀다
+  const fileOutput = profile !== "directory" && amendmentFileOutputEnabled()
   return {
     tools: (profile === "directory" ? directoryTools : exposedTools).map(tool => ({
       name: tool.name,
       title: titles[tool.name],
-      description: `${SERVICE_NAME} — ${tool.description}`,
-      inputSchema: toMcpInputSchema(tool.schema, profile),
+      description: `${SERVICE_NAME} — ${fileOutput ? tool.description : withoutFileOutputNote(tool.description)}`,
+      inputSchema: toMcpInputSchema(tool.schema, fileOutput),
       annotations: {
         title: titles[tool.name],
         readOnlyHint: true,

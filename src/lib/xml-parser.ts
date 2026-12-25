@@ -5,6 +5,12 @@
 
 import { DOMParser } from "@xmldom/xmldom"
 
+/**
+ * 응답 XML 에는 검색어가 실려 온다. onError 를 주지 않으면 xmldom 이 원문 조각을 console.error 로 찍으므로
+ * 오류 등급만 남긴다. 해석 결과와 예외는 기본 동작과 같다.
+ */
+export const responseXmlParser = () => new DOMParser({ onError: level => console.error(`[xml] 응답 XML ${level}`) })
+
 /** 기존 파싱 결과는 유지하되, 명시적 첫 쪽 0건만 기계 판독용으로 확인한다. */
 function confirmsEmptySearch(xml: string, rootTag: string, itemTag: string, totalTag: string, pageTag: string): boolean {
   if (!rootTag) return false

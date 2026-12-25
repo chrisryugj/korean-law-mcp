@@ -86,6 +86,7 @@ export async function analyzeDocument(
 
   // 7. 결과 포맷팅
   let out = `=== 문서 리스크 분석 ===\n\n`
+  out += `미리 정한 규칙과 맞는 문구를 표시한 결과이며 법률 자문이 아닙니다. 계약 판단은 변호사와 상담하세요.\n\n`
   out += `문서 유형: ${docLabel}\n`
   out += `추출 조항: ${clauses.length}개\n`
   out += `발견 리스크: ${findings.length}건\n`

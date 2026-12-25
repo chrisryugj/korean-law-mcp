@@ -45,7 +45,7 @@ export const SERVER_INSTRUCTIONS = [
   "- 법을 어기면 받는 제재(벌칙·과태료 금액): execute_tool(tool_name=\"get_penalties\") 에 법률명(lawName)과 어긴 의무 조문(duty, 예: 48)을 준다. 의무 조문을 모르면 duty 없이 불러 의무 조문 → 벌칙 위치 목록에서 고른다.",
   "- 한 법률에 연결된 특정 지자체 조례·규칙(예: 주차장법의 광진구 조례): execute_tool(tool_name=\"get_law_system_tree\", params={lawName, region}).",
   "- 법령의 담당부서·전화번호, 왜 개정됐는지(제개정이유), 조문별 시행일: execute_tool(tool_name=\"get_law_info\").",
-  "- 일상생활 법률 질문(전세 보증금·임금 체불·운전면허 등)의 쉬운 말 해설: execute_tool(tool_name=\"search_life_law\") 에 질문을 그대로 넣는다. 결과가 없으면 keywords 에 같은 뜻의 다른 표현(집주인→임대인)을 넣어 다시 찾는다. 결과의 「본문 전문」 식별값으로 execute_tool(tool_name=\"get_life_law\") 를 부르면 백문백답 답변·해설 전문을 받는다. 지자체 생활조례 해설은 region, 외국어판은 lang 을 준다. 인용된 조문은 get_law_text 로 확인한다.",
+  "- 일상생활 법률 질문(전세 보증금·임금 체불·운전면허 등)의 쉬운 말 해설: execute_tool(tool_name=\"search_life_law\") 에 이름·연락처 같은 개인정보를 뺀 질문을 넣는다. 결과가 없으면 keywords 에 같은 뜻의 다른 표현(집주인→임대인)을 넣어 다시 찾는다. 결과의 「본문 전문」 식별값으로 execute_tool(tool_name=\"get_life_law\") 를 부르면 백문백답 답변·해설 전문을 받는다. 지자체 생활조례 해설은 region, 외국어판은 lang 을 준다. 인용된 조문은 get_law_text 로 확인한다.",
   "- 노출 도구에 없는 자료(조세심판·관세·헌재·조약·영문법령·용어 등)는 discover_tools 로 찾고 execute_tool 로 실행한다.",
   "- 결과 라벨: [NOT_FOUND] 는 조회 범위를 다 보고도 없다는 뜻이다. [UNCONFIRMED](후보를 끝까지 보지 못함)·[UPSTREAM_NO_DATA](자료를 받지 못함)는 확인을 마치지 못했다는 뜻이니 없다고 답하지 말고, 안내대로 다시 조회하거나 확인하지 못했다고 전한다.",
 ].join("\n")

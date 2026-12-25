@@ -19,7 +19,7 @@ import { directAllKeyword, directEasyBylaw, directMultiLang, LIFE_LAW_LANGS } fr
 export const LIFE_LAW_MCP_URL = "https://open.easylaw.go.kr/mcp"
 
 export const searchLifeLawSchema = z.object({
-  question: z.string().min(1).describe("생활 속 법률 질문 원문 (예: '전세 보증금을 집주인이 안 돌려주면 어떻게 하나요?')"),
+  question: z.string().min(1).describe("생활 속 법률 질문. 이름·연락처 같은 개인정보는 뺀다 (예: '전세 보증금을 집주인이 안 돌려주면 어떻게 하나요?')"),
   keywords: z.array(z.string()).max(4).optional().describe(
     "선택. 자동 추출 대신 쓸 핵심 명사 2~4개. 본문 문자열 검색이라 결과가 없으면 같은 뜻의 다른 말(집주인→임대인, 월급→임금)로 바꿔 다시 찾는다"
   ),

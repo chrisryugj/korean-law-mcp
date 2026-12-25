@@ -4,10 +4,11 @@
  * - C4: 인자 문자열 길이 상한. 스키마에 .max() 가 없던 인자가 정규식 백트래킹으로 이벤트 루프를 멈췄다.
  * - C5: 도구 출력의 API 키 마스킹. 법제처 상세링크에 실려 온 OC 가 사용자에게 그대로 나갔다.
  */
-import { describe, it, expect, beforeEach } from "vitest"
+import { describe, it, expect, beforeEach, vi } from "vitest"
 import { Server } from "@modelcontextprotocol/sdk/server/index.js"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js"
+import { z } from "zod"
 import { registerTools, findOversizedArg, allTools, MAX_ARG_CHARS, MAX_SHORT_ARG_CHARS, MAX_TEXT_ARG_CHARS } from "./tool-registry.js"
 import { SERVER_INSTRUCTIONS } from "./lib/tool-profiles.js"
 import { maskKeysInText } from "./lib/fetch-with-retry.js"
@@ -139,6 +140,42 @@ describe("도구 설명에 다른 도구 안내 없음 (커넥터 디렉터리 �
     const la = tools.find(t => t.name === "legal_analysis")!
     expect(la.description).toContain("신구조문대비표")
     expect(la.title).toContain("신구조문대비표")
+  })
+
+  it("생활법령 질문에서는 개인정보를 빼라고 안내한다", () => {
+    const tool = allTools.find(t => t.name === "search_life_law")!
+    for (const text of [SERVER_INSTRUCTIONS, tool.description, JSON.stringify(z.toJSONSchema(tool.schema as z.ZodType))]) {
+      expect(text).toMatch(/개인정보(?:를 뺀 질문|는 빼고|는 뺀다)/)
+      expect(text).not.toMatch(/질문 원문|질문을 그대로/)
+    }
+  })
+
+  it("파일 저장 인자와 안내는 로컬 실행의 목록에만 나온다", async () => {
+    const find = async (load: () => Promise<typeof import("./tool-registry.js")>) => {
+      const { registerTools: register } = await load()
+      const server = new Server({ name: "test", version: "1" }, { capabilities: { tools: {} } })
+      register(server, {} as LawApiClient)
+      const [a, b] = InMemoryTransport.createLinkedPair()
+      const client = new Client({ name: "test", version: "1" })
+      await Promise.all([server.connect(a), client.connect(b)])
+      try {
+        return (await client.listTools()).tools.find(t => t.name === "legal_analysis")!
+      } finally {
+        await client.close()
+      }
+    }
+    const remote = await find(async () => ({ registerTools }) as typeof import("./tool-registry.js"))
+    expect(remote.inputSchema.properties).not.toHaveProperty("outputPath")
+    expect(remote.description).not.toContain("outputPath")
+    // 목록은 처음 만든 것을 다시 쓰므로 로컬 실행은 새로 불러온 모듈로 본다
+    vi.resetModules()
+    const local = await find(async () => {
+      const { enableAmendmentFileOutput } = await import("./tools/amendment-table.js")
+      enableAmendmentFileOutput()
+      return import("./tool-registry.js")
+    })
+    expect(local.inputSchema.properties).toHaveProperty("outputPath")
+    expect(local.description).toContain("로컬 실행에서는 outputPath 로 한글(.hwpx) 저장")
   })
 
   it("도구 사이 안내는 서버 안내문(instructions)에 있다", () => {

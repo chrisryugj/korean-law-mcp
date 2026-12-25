@@ -3,12 +3,11 @@
  */
 
 import { z } from "zod"
-import { DOMParser } from "@xmldom/xmldom"
 import type { LawApiClient } from "../lib/api-client.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { buildJO, buildOrdinanceJO, formatJO } from "../lib/law-parser.js"
 import { formatToolError } from "../lib/errors.js"
-import { extractTag } from "../lib/xml-parser.js"
+import { extractTag, responseXmlParser } from "../lib/xml-parser.js"
 
 export const ParseJoCodeSchema = z.object({
   joText: z.string().describe("변환할 조문 번호 (예: '제38조', '10조의2', '003800', '010000')"),
@@ -84,7 +83,7 @@ export async function getLawAbbreviations(
       apiKey: input.apiKey
     })
 
-    const parser = new DOMParser()
+    const parser = responseXmlParser()
     const doc = parser.parseFromString(xmlText, "text/xml")
 
     // 실제 응답의 항목 태그는 <law>다 (<lsAbrv>는 target명일 뿐 요소로 존재하지 않음).

@@ -2,7 +2,7 @@
  * search_law 검색 결과 항목 — 법제처 XML → 표시 문자열 어댑터
  */
 
-import { DOMParser } from "@xmldom/xmldom"
+import { responseXmlParser } from "../lib/xml-parser.js"
 import { normalizeAliasKey, resolveLawAlias } from "../lib/search-normalizer.js"
 
 export interface LawHit {
@@ -17,7 +17,7 @@ export interface LawHit {
 }
 
 export function parseLawsXml(xmlText: string): LawHit[] {
-  const doc = new DOMParser().parseFromString(xmlText, "text/xml")
+  const doc = responseXmlParser().parseFromString(xmlText, "text/xml")
   const out: LawHit[] = []
   const nodes = doc.getElementsByTagName("law")
   for (let i = 0; i < nodes.length; i++) {

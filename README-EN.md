@@ -384,10 +384,11 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.74**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.75**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.75 | Keep search terms and request text out of server logs. | Connection failures record the host name only, malformed requests the error type. |
 | 4.15.74 | Declare DRF response types and timestamp each attempt. | Request at most 100 history rows per page. |
 | 4.15.73 | Check agency dates and parameters before dispatch. | Current IDs and date-only change lookups remain valid. |
 | 4.15.72 | Share concurrent reads and protect queued cloud calls. | Unchanged upstream ceiling, cancelled slots reclaimed |

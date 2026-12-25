@@ -25,6 +25,11 @@ export function maskSensitiveUrl(url: string): string {
   return url.replace(/([?&](?:oc|apikey|api_key|authkey|auth_key|key)=)[^&]+/gi, "$1***")
 }
 
+/** 서버 로그용: 주소는 호스트만 남긴다. 검색어가 주소(query=…)에 실려 있어, 그대로 적으면 처리방침과 달리 로그에 남는다 */
+function hostOnly(message: string): string {
+  return message.replace(/https?:\/\/([^\s/?#]+)\S*/gi, "$1")
+}
+
 /**
  * 도구 출력 전체에서 API 키를 가린다(tool-registry 최종 게이트 전용).
  * 법제처 검색 응답의 상세링크(판례상세링크 등)에는 그 요청에 쓴 OC 가 그대로 실려 오고,
@@ -322,7 +327,7 @@ async function fetchNetwork(url: string, options: FetchWithRetryOptions, deadlin
 
       if (getRequestSignal()?.aborted || externalSignal?.aborted) {
         // 업스트림이 매달려 클라이언트가 먼저 떠난 경우에도 원인은 남긴다(#161 로그가 이 경로에선 안 찍혔다)
-        if (lastError) console.error(`[upstream] 취소 전 ${attempts}회 시도 실패: ${lastError.message}`)
+        if (lastError) console.error(`[upstream] 취소 전 ${attempts}회 시도 실패: ${hostOnly(lastError.message)}`)
         throw requestCancelledError(getRequestSignal()?.reason ?? externalSignal?.reason)
       }
       if (error instanceof AgencyInputError || error instanceof ExecutionLimitError) throw error
@@ -332,7 +337,7 @@ async function fetchNetwork(url: string, options: FetchWithRetryOptions, deadlin
         if (isLawGoKrHost(url) && /접근\s*제한된\s*IP|IP\s*접근\s*제한/i.test(error.message)) {
           noteAccessRestriction(host)
         }
-        console.error(`[upstream] ${error.message} - ${host}`)
+        console.error(`[upstream] ${hostOnly(error.message)} - ${host}`)
         throw error
       }
       noteUpstreamFailure(host, error)
@@ -358,7 +363,7 @@ async function fetchNetwork(url: string, options: FetchWithRetryOptions, deadlin
         try {
           await sleep(delay, combineAbortSignals(externalSignal, getRequestSignal()))
         } catch (cancelled) {
-          if (lastError) console.error(`[upstream] 취소 전 ${attempts}회 시도 실패: ${lastError.message}`)
+          if (lastError) console.error(`[upstream] 취소 전 ${attempts}회 시도 실패: ${hostOnly(lastError.message)}`)
           throw cancelled
         }
         continue
@@ -370,7 +375,7 @@ async function fetchNetwork(url: string, options: FetchWithRetryOptions, deadlin
 
   // 재시도를 다 태우고도 못 붙은 건 서버 로그에 남긴다 — 사용자 보고(#161)만으로는 시각과
   // "fetch failed" 뿐이라, 같은 시각 서버가 본 원인 코드가 있어야 리전·업스트림을 가른다.
-  if (lastError) console.error(`[upstream] ${attempts}회 시도 실패: ${lastError.message}`)
+  if (lastError) console.error(`[upstream] ${attempts}회 시도 실패: ${hostOnly(lastError.message)}`)
   throw lastError || new Error("Request failed after retries")
 }
 

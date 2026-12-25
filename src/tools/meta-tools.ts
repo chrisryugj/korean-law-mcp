@@ -10,6 +10,7 @@
 
 import { checkToolInput } from "../lib/agency-input.js"
 import { z } from "zod"
+import { amendmentFileOutputEnabled, withoutFileOutputNote } from "./amendment-table.js"
 import { MAX_CHAIN_QUERY } from "./chains.js"
 import { TOOL_CATEGORIES, V3_EXPOSED, describeCallPath } from "../lib/tool-profiles.js"
 import { selectSections, suggestCategories, browsableCategories } from "../lib/tool-discovery.js"
@@ -45,7 +46,8 @@ export const DiscoverToolsSchema = z.object({
  */
 function toolLine(name: string): string {
   if (V3_EXPOSED.has(name)) return `  - ${name}: 노출 도구 — 직접 호출 (설명은 도구 목록 참조)`
-  return `  - ${name}: ${_toolIndex.get(name)?.description || "(설명 없음)"}`
+  const description = _toolIndex.get(name)?.description || "(설명 없음)"
+  return `  - ${name}: ${amendmentFileOutputEnabled() ? description : withoutFileOutputNote(description)}`
 }
 
 export async function discoverTools(

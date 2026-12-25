@@ -3,7 +3,7 @@
  */
 
 import { z } from "zod"
-import { DOMParser } from "@xmldom/xmldom"
+import { responseXmlParser } from "../lib/xml-parser.js"
 import type { LawApiClient } from "../lib/api-client.js"
 import { truncateResponse, optionalDateSchema } from "../lib/schemas.js"
 import { formatToolError, noResultHint } from "../lib/errors.js"
@@ -152,7 +152,7 @@ async function searchByType(
     xmlText = await apiClient.searchOrdinance({ query, display: 100, apiKey })
   }
 
-  const parser = new DOMParser()
+  const parser = responseXmlParser()
   const doc = parser.parseFromString(xmlText, "text/xml")
 
   // 검색 대상별 XML 태그명 매핑. 자치법규 검색 항목도 <OrdinSearch> 아래 <law>로 온다(ordinance-search.ts와 같은

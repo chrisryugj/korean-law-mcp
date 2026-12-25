@@ -47,11 +47,37 @@ describe("Claude directory guide", () => {
 
   it("names every tool the skill calls and says that they only read", () => {
     const tools = new Set([...read(skillPath).matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map(m => m[1])
-      .filter(name => !["verify_citations", "cite_check", "applicable_law", "impact_map"].includes(name)))
+      .filter(name => !["verify_citations", "cite_check", "applicable_law", "impact_map", "amendment_table"].includes(name)))
     expect(tools.size).toBe(10)
     for (const part of [korean, english]) for (const tool of tools) expect(part).toContain("`" + tool + "`")
-    expect(korean).toContain("모든 도구는 공개 자료를 읽기만 합니다")
-    expect(english).toContain("Every tool only reads public sources")
+    expect(korean).toContain("모든 도구는 공개 자료와 사용자가 보낸 글을 읽기만 합니다")
+    expect(english).toContain("Every tool only reads public sources and the text you send")
+  })
+
+  it("describes contract flags, dispute research and amendment tables where the tools offer them", () => {
+    const row = (part: string, tool: string) => part.split(/\r?\n/).find(line => line.startsWith("|") && line.includes("`" + tool + "`"))
+    expect(row(korean, "legal_research")).toMatch(/불복·소송.*계약서/)
+    expect(row(korean, "legal_analysis")).toContain("신구조문대비표")
+    expect(row(english, "legal_research")).toMatch(/dispute.*contract/)
+    expect(row(english, "legal_analysis")).toContain("draft amendment")
+    // 보내는 내용에도 계약서와 개정안이 들어 있다
+    expect(korean).toMatch(/전송됩니다\..*계약서와 약관, 개정안 조문/)
+    expect(english).toMatch(/a contract or terms, or draft amendment articles/)
+    // legal_research 는 질문을 그대로 검색에 쓰기도 한다. 국세법령정보시스템에는 문서 번호만 간다
+    expect(korean.match(/질문이나 검색어, 법령 이름, 조문 번호, 사건번호, 날짜/g)).toHaveLength(2)
+    expect(english.match(/your question or search terms, statute names, article numbers, case numbers/g)).toHaveLength(2)
+    expect(korean).toMatch(/taxlaw\.nts\.go\.kr\)에 문서 번호만/)
+    expect(english).toMatch(/only a document number to the National Tax Law Information System/)
+    // 인용 대조는 법령 이름을 찾으려고 인용 앞 단어까지 묶어 검색한다(lawNameCandidates)
+    expect(korean).toMatch(/바로 앞에 적힌 단어가 함께 갈 수 있습니다/)
+    expect(english).toMatch(/words just before a citation can go with it/)
+  })
+
+  it("tells the assistant what to leave out and how to read contract flags", () => {
+    const skill = read(skillPath)
+    expect(skill).toMatch(/검색어와 확인할 글에서 개인정보/)
+    expect(skill).toContain("`amendment_table`")
+    expect(skill).toMatch(/점수만 보고 계약이 위법하거나 불리하다고 단정하지 않/)
   })
 
   it("offers three examples and troubleshooting", () => {

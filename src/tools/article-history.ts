@@ -3,8 +3,7 @@
  */
 
 import { z } from "zod"
-import { DOMParser } from "@xmldom/xmldom"
-import { collapseCdataRuns } from "../lib/xml-parser.js"
+import { collapseCdataRuns, responseXmlParser } from "../lib/xml-parser.js"
 import type { LawApiClient } from "../lib/api-client.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
@@ -57,7 +56,7 @@ export async function getArticleHistory(
       const searchResult = await apiClient.searchLaw(input.lawName, input.apiKey)
       // 법제처 검색은 LIKE + 가나다순이라 '상법'을 넣으면 '국가배상법' 등이 앞설 수 있음.
       // 첫 결과를 무조건 쓰지 말고 법령명/약칭이 입력과 정확히 일치하는 항목을 우선 선택.
-      const doc = new DOMParser().parseFromString(searchResult, "text/xml")
+      const doc = responseXmlParser().parseFromString(searchResult, "text/xml")
       const nodes = doc.getElementsByTagName("law")
       const queryKey = normalizeAliasKey(input.lawName)
       const canonicalKey = normalizeAliasKey(resolveLawAlias(input.lawName).canonical)
@@ -98,7 +97,7 @@ export async function getArticleHistory(
       ...input, lawId, jo, apiKey: input.apiKey,
       ...(wholeJo ? { display: 100, page } : {}),
     })
-    const parser = new DOMParser()
+    const parser = responseXmlParser()
     const first = parser.parseFromString(collapseCdataRuns(await fetchPage()), "text/xml")
     const totalCnt = first.getElementsByTagName("totalCnt")[0]?.textContent || "0"
     const pageCount = wholeJo ? Math.min(5, Math.ceil((parseInt(totalCnt, 10) || 0) / 100)) : 1

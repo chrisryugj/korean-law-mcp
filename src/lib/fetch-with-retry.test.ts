@@ -98,6 +98,55 @@ describe("describeFetchError — fetch failed 원인 표면화", () => {
     expect(describeFetchError(new TypeError("fetch failed"), url)).toBe("fetch failed")
   })
 
+  it("시간 초과 로그에는 호스트만 남고 검색어는 남지 않는다", async () => {
+    vi.useFakeTimers()
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const secret = "https://www.law.go.kr/DRF/lawSearch.do?OC=key&target=prec&query=%ED%99%8D%EA%B8%B8%EB%8F%99"
+    try {
+      vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })), { once: true })
+      })))
+      // 던지는 오류는 그대로 둔다: 질문한 사람에게만 돌아간다
+      const timedOut = expect(fetchWithRetry(secret, { retries: 0, timeout: 50 })).rejects.toThrow("Request timeout after 50ms for https://www.law.go.kr")
+      await vi.advanceTimersByTimeAsync(100)
+      await timedOut
+      const lines = spy.mock.calls.map(c => String(c[0]))
+      expect(lines).toEqual(["[upstream] 1회 시도 실패: Request timeout after 50ms for www.law.go.kr"])
+    } finally {
+      spy.mockRestore()
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("재시도를 기다리거나 다시 시도하다 취소돼도 로그에는 호스트만 남는다", async () => {
+    vi.useFakeTimers()
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const secret = "https://www.law.go.kr/DRF/lawSearch.do?OC=key&target=prec&query=%ED%99%8D%EA%B8%B8%EB%8F%99"
+    try {
+      for (const cancelDuringRetry of [false, true]) {
+        spy.mockClear()
+        const controller = new AbortController()
+        let calls = 0
+        vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })), { once: true })
+          if (++calls === 2) controller.abort()
+        })))
+        const cancelled = expect(fetchWithRetry(secret, { retries: 2, timeout: 50, retryDelay: cancelDuringRetry ? 1 : 5_000, signal: controller.signal })).rejects.toThrow()
+        await vi.advanceTimersByTimeAsync(100)
+        controller.abort()
+        await cancelled
+        expect(spy.mock.calls.map(c => String(c[0]))).toEqual([
+          `[upstream] 취소 전 ${cancelDuringRetry ? 2 : 1}회 시도 실패: Request timeout after 50ms for www.law.go.kr`,
+        ])
+      }
+    } finally {
+      spy.mockRestore()
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it("fetchWithRetry 가 재시도를 다 태우면 원인이 붙은 에러로 던진다", async () => {
     vi.useFakeTimers()
     const spy = vi.spyOn(console, "error").mockImplementation(() => {})

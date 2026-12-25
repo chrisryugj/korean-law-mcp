@@ -60,6 +60,9 @@ function scrubError(error: unknown): { message: string; stack?: string } {
   return { message: maskSensitiveUrl(String(error)) }
 }
 
+/** SDK 오류 문구 뒤에는 클라이언트가 보낸 메시지가 JSON 으로 붙기도 한다. 사유만 남기고 내용은 버린다. */
+const withoutPayload = (message: string) => message.replace(/[[{][\s\S]*$/, "").replace(/\s+/g, " ").trim().slice(0, 200)
+
 /** Count executable calls in an already-parsed JSON-RPC envelope. */
 export function countToolCalls(body: unknown): number {
   const messages = Array.isArray(body) ? body : [body]
@@ -413,7 +416,7 @@ export async function startHTTPServer(
       // 약 15% 가 400 이었고 직후 재초기화로 성공하는 패턴이었다(사유 미상).
       server.onerror = (error) => {
         const pv = String(req.headers["mcp-protocol-version"] ?? "-").slice(0, 40)
-        console.error(`[mcp] ${scrubError(error).message.replace(/\s+/g, " ").slice(0, 200)} body=${describeEnvelope(req.body)} pv=${pv} ua="${req.headers["user-agent"] ?? "-"}"`)
+        console.error(`[mcp] ${withoutPayload(scrubError(error).message) || error.name} body=${describeEnvelope(req.body)} pv=${pv} ua="${req.headers["user-agent"] ?? "-"}"`)
       }
 
       // Disconnecting the HTTP client must stop its upstream work.  This is
@@ -498,8 +501,9 @@ export async function startHTTPServer(
   // 본문에 실어 보낸다(NODE_ENV 미설정 시). body-parser의 413/400도 여기로 온다.
   app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     const status = typeof err?.status === "number" ? err.status : 500
-    const scrubbed = scrubError(err)
-    console.error(`[express] ${status} ${scrubbed.message}`)
+    // body-parser 의 4xx 문구에는 받은 본문 앞부분이 들어 있다. 요청 탓인 오류는 종류만 남긴다.
+    const reason = status < 500 ? err?.type ?? err?.name : scrubError(err).message
+    console.error(`[express] ${status} ${reason}`)
     if (res.headersSent) return
     res.status(status).json({
       jsonrpc: "2.0",

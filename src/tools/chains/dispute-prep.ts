@@ -23,7 +23,7 @@ export async function chainDisputePrep(
 ): Promise<ToolResponse> {
   // 이 체인은 검색 뒤 상세조회가 순차 사다리라 한 갈래의 꼬리가 전체를 인질로 잡았다 —
   // action_basis·full_research 와 같은 데드라인+부분 결과 패턴을 적용한다(#150)
-  const parts = [`═══ 쟁송 대비: ${input.query} ═══`]
+  const parts = [`═══ 쟁송 대비: ${input.query} ═══\n관련 판례와 재결례를 모은 자료이며 법률 자문이 아닙니다. 소송과 불복 여부는 변호사와 상담해 정하세요.`]
   return withChainDeadline(parts, async dl => {
     const domain = input.domain || detectDomain(input.query) || "general"
     const domainSearch = DISPUTE_DOMAIN_SEARCH[domain]

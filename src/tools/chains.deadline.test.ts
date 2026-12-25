@@ -185,6 +185,7 @@ describe("#150 데드라인이 체인 프리픽스(기반 탐색)까지 묶는�
     const text = res.content[0]?.text ?? ""
 
     expect(text).toContain("쟁송 대비")
+    expect(text).toContain("법률 자문이 아닙니다")
     expect(text).toMatch(/▶ 대법원 판례\n⏱/)      // 매달린 갈래는 마커
     expect(text).toContain("[7001]")               // 받은 행심 검색은 그대로 싣는다
     expect(text).toMatch(/▶ 행정심판례 상세\n⏱/)  // 상세 단계만 만료 마커

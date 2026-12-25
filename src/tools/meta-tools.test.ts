@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
 import { discoverTools, DiscoverToolsSchema } from "./meta-tools.js"
 import { TOOL_ALIASES, TOOL_CATEGORIES, V3_EXPOSED } from "../lib/tool-profiles.js"
 import { MAX_SECTIONS, browsableCategories } from "../lib/tool-discovery.js"
@@ -19,6 +19,18 @@ async function discoverText(intent: string): Promise<string> {
   const res = await discoverTools(apiClient, { intent })
   return res.content.map(c => c.text).join("\n")
 }
+
+it("원격 서버의 도구 찾기 결과에는 파일 저장 안내가 없다", async () => {
+  const remote = await discoverText("amendment_table")
+  expect(remote).toContain("- amendment_table: ")
+  expect(remote).not.toMatch(/outputPath|법제업무편람 서식/)
+  vi.resetModules()
+  const { enableAmendmentFileOutput } = await import("./amendment-table.js")
+  enableAmendmentFileOutput()
+  await import("../tool-registry.js")
+  const local = await (await import("./meta-tools.js")).discoverTools(apiClient, { intent: "amendment_table" })
+  expect(local.content[0].text).toContain("로컬 실행에서는 outputPath 로 한글(.hwpx) 저장(법제업무편람 서식)")
+})
 
 describe("TOOL_ALIASES ↔ TOOL_CATEGORIES 정합 (#102)", () => {
   // 회귀: 별칭 키는 resolveAliasToCategory의 반환값이자 TOOL_CATEGORIES 조회 키다.

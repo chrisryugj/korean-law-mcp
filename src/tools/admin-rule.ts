@@ -4,8 +4,7 @@
 
 import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
-import { DOMParser } from "@xmldom/xmldom"
-import { collapseCdataRuns } from "../lib/xml-parser.js"
+import { collapseCdataRuns, responseXmlParser } from "../lib/xml-parser.js"
 import type { LawApiClient } from "../lib/api-client.js"
 import { truncateResponse, MAX_RESPONSE_SIZE, formatDateDot } from "../lib/schemas.js"
 import { formatToolError, noResultHint, ErrorCodes } from "../lib/errors.js"
@@ -44,7 +43,7 @@ export async function searchAdminRule(
       apiKey: input.apiKey
     })
 
-    const parser = new DOMParser()
+    const parser = responseXmlParser()
     const doc = parser.parseFromString(xmlText, "text/xml")
 
     const rules = doc.getElementsByTagName("admrul")
@@ -338,7 +337,7 @@ export async function compareAdminRuleOldNew(
         apiKey: input.apiKey
       })
 
-      const parser = new DOMParser()
+      const parser = responseXmlParser()
       const doc = parser.parseFromString(collapseCdataRuns(xmlText), "text/xml")
 
       // 응답 구조: <구조문_기본정보>/<신조문_기본정보> + <구조문목록>/<신조문목록> 안의 <조문 no="N">
@@ -410,7 +409,7 @@ export async function compareAdminRuleOldNew(
       apiKey: input.apiKey
     })
 
-    const parser = new DOMParser()
+    const parser = responseXmlParser()
     const doc = parser.parseFromString(xmlText, "text/xml")
 
     // 신구법 검색 응답은 <oldAndNew> 항목에 신구법* 필드로 온다 (admrul 아님)

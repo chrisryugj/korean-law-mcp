@@ -324,7 +324,7 @@ export function matchRule(rule: RiskRule, text: string): boolean {
 export type RiskGrade = "safe" | "caution" | "warning" | "danger"
 
 const GRADE_LABELS: Record<RiskGrade, string> = {
-  safe: "안전",
+  safe: "표시된 조항 없음",
   caution: "주의",
   warning: "경고",
   danger: "위험",

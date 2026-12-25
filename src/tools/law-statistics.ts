@@ -4,7 +4,7 @@
 
 import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
-import { DOMParser } from "@xmldom/xmldom"
+import { responseXmlParser } from "../lib/xml-parser.js"
 import type { LawApiClient } from "../lib/api-client.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
@@ -66,7 +66,7 @@ function formatYmd(ymd: string): string {
  */
 async function fetchDay(apiClient: LawApiClient, regDt: string, apiKey?: string): Promise<{ items: ChangeItem[]; totalCnt: number }> {
   const xmlText = await apiClient.getLawHistory({ regDt, display: DAY_PAGE_SIZE, apiKey })
-  const doc = new DOMParser().parseFromString(xmlText, "text/xml")
+  const doc = responseXmlParser().parseFromString(xmlText, "text/xml")
   const totalCnt = parseInt(doc.getElementsByTagName("totalCnt")[0]?.textContent || "0", 10)
   const laws = doc.getElementsByTagName("law")
   const items: ChangeItem[] = []

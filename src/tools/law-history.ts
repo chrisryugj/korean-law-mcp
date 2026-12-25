@@ -3,7 +3,7 @@
  */
 
 import { z } from "zod"
-import { DOMParser } from "@xmldom/xmldom"
+import { responseXmlParser } from "../lib/xml-parser.js"
 import type { LawApiClient } from "../lib/api-client.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
@@ -31,7 +31,7 @@ export async function getLawHistory(
       apiKey: input.apiKey
     })
 
-    const parser = new DOMParser()
+    const parser = responseXmlParser()
     const doc = parser.parseFromString(xmlText, "text/xml")
 
     const totalCnt = doc.getElementsByTagName("totalCnt")[0]?.textContent || "0"

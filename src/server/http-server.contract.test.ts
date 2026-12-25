@@ -68,6 +68,19 @@ const call = (suffix = "", headers: Record<string, string> = {}) => fetch(url + 
 })
 
 describe("HTTP client contract", () => {
+  it("logs why a message was refused without the text it carried", async () => {
+    const log = vi.mocked(console.error)
+    const send = (body: string) => fetch(url, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" }, body })
+    log.mockClear()
+    expect((await send('{"query":홍길동 010-1234-5678')).status).toBe(400)
+    await send(JSON.stringify({ jsonrpc: "2.0", id: 99, result: { text: "홍길동 010-1234-5678" } }))
+    await send(JSON.stringify({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: 7, progress: 1, message: "홍길동 010-1234-5678" } }))
+    const lines = log.mock.calls.map(c => c.map(String).join(" "))
+    expect(lines).toContain("[express] 400 entity.parse.failed")
+    expect(lines.filter(line => line.startsWith("[mcp] Received a ")).length).toBe(2)
+    expect(lines.join("\n")).not.toMatch(/홍길동|010-1234/)
+  })
+
   it("permits the SDK protocol-version header and every supported API-key header in browser preflight", async () => {
     const requested = ["mcp-protocol-version", "law_oc", "law-oc", "x-law-oc"]
     const response = await fetch(url, {

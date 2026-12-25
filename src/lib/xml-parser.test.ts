@@ -1,5 +1,7 @@
-import { describe, it, expect } from "vitest"
-import { stripHtml, toArray, extractTag, parseSearchXML } from "./xml-parser.js"
+import { readdirSync, readFileSync } from "node:fs"
+import { DOMParser } from "@xmldom/xmldom"
+import { describe, it, expect, vi } from "vitest"
+import { stripHtml, toArray, extractTag, parseSearchXML, responseXmlParser } from "./xml-parser.js"
 
 describe("stripHtml — 검색결과 하이라이트 태그 제거", () => {
   it('<strong class="...">지방</strong>자치법 → 지방자치법', () => {
@@ -70,5 +72,29 @@ describe("extractTag: 닫는 태그 공백 내성 (D9)", () => {
   it("공백 허용이 이름이 긴 이웃 태그를 닫는 태그로 오인하지 않는다", () => {
     // `</사건번호명>`은 `</사건번호\s*>`가 아니다. 다음 진짜 닫는 태그까지 가야 한다.
     expect(extractTag("<사건번호>A</사건번호명></사건번호>", "사건번호")).toBe("A</사건번호명>")
+  })
+})
+
+describe("responseXmlParser", () => {
+  it("응답 XML 은 모두 이 해석기로 읽는다", () => {
+    const src = new URL("../", import.meta.url)
+    const files = readdirSync(src, { recursive: true }).map(f => String(f).replace(/\\/g, "/")).filter(f => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+    expect(files.filter(f => readFileSync(new URL(f, src), "utf8").includes('"@xmldom/xmldom"'))).toEqual(["lib/xml-parser.ts"])
+  })
+
+  it("깨진 응답의 원문 조각을 로그에 남기지 않고, 해석 결과는 기본 해석기와 같다", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const xml = "<LawSearch><키워드>계약&HongGildong;해지</키워드><law id=1><법령명>민법</법령명></law></LawSearch>"
+      const plain = new DOMParser().parseFromString(xml, "text/xml")
+      expect(log.mock.calls.flat().join(" ")).toContain("HongGildong")
+      log.mockClear()
+      const quiet = responseXmlParser().parseFromString(xml, "text/xml")
+      expect(log.mock.calls.length).toBeGreaterThan(0)
+      expect(log.mock.calls.flat().join(" ")).not.toContain("HongGildong")
+      expect(String(quiet)).toBe(String(plain))
+    } finally {
+      log.mockRestore()
+    }
   })
 })

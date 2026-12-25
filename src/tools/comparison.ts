@@ -3,8 +3,7 @@
  */
 
 import { z } from "zod"
-import { DOMParser } from "@xmldom/xmldom"
-import { collapseCdataRuns } from "../lib/xml-parser.js"
+import { collapseCdataRuns, responseXmlParser } from "../lib/xml-parser.js"
 import type { LawApiClient } from "../lib/api-client.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
@@ -52,7 +51,7 @@ export async function compareOldNew(
       apiKey: input.apiKey
     })
 
-    const parser = new DOMParser()
+    const parser = responseXmlParser()
     const doc = parser.parseFromString(collapseCdataRuns(xmlText), "text/xml")
 
     const lawName = doc.getElementsByTagName("법령명")[0]?.textContent || "알 수 없음"

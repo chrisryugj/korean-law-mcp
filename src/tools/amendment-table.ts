@@ -45,6 +45,11 @@ let fileOutputEnabled = false
 export function enableAmendmentFileOutput() {
   fileOutputEnabled = true
 }
+export const amendmentFileOutputEnabled = () => fileOutputEnabled
+
+/** 원격 서버의 도구 설명에서는 파일 저장 안내를 뺀다 */
+export const withoutFileOutputNote = (description: string) =>
+  description.replace(/ 로컬 실행에서는 outputPath 로 한글\(\.hwpx\) 저장(\(법제업무편람 서식\)\.)?/, "")
 
 /** 제명 끝으로 개정안 이름: 법률 → 일부개정법률안, 영·부령 → 일부개정령안, 조례 → 일부개정조례안 */
 export function draftTitle(lawName: string): string {

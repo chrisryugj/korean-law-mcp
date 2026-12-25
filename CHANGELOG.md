@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [4.15.75] - 2026-12-25
+
+- Keep search terms and request text out of server logs. Timeouts, connection failures and cancelled requests record the host name only. A malformed body records the error type, an unexpected client message records the reason without its content, and broken XML from a source records the severity only. Errors returned to the caller are unchanged.
+- Leave the `outputPath` argument and its description out of the tool list and `discover_tools` on hosted servers, which cannot save files. Local runs still show both.
+- State in contract clause and dispute research results that they are not legal advice. A contract with no matching rule is no longer labelled safe.
+- Ask for questions without personal details in the everyday-law tool and the server instructions.
+- Correct the Claude plugin guide: what each tool does, which text goes to which public source, and why a citation check can return an error result.
+
 ## [4.15.74] - 2026-12-24
 
 - Send explicit DRF response types, including XML for generic calls that previously relied on defaults. Reject overrides of common parameters. Set a matching Accept header unless supplied and stamp the HTTP Date after pacing on every send.

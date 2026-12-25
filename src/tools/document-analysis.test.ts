@@ -27,6 +27,16 @@ describe("analyze_document: 비정상 입력 10만 자", () => {
   })
 })
 
+it("analyze_document: 위험도 점수와 함께 법률 자문이 아니라고 적는다", async () => {
+  for (const text of ["제1조(해지) 회사는 사전 통지 없이 즉시 해지할 수 있다.", "제1조(목적) 이 계약은 물품 구매에 필요한 사항을 정한다."]) {
+    const out = (await analyzeDocument(null, { text, maxClauses: 15 })).content[0].text
+    expect(out).toContain("위험도:")
+    expect(out).toContain("법률 자문이 아닙니다")
+    // 규칙에 걸린 문구가 없다는 것이 안전하다는 뜻은 아니다
+    expect(out).not.toMatch(/\(안전\)/)
+  }
+})
+
 describe("analyze_document: 긴 조항의 분석 범위", () => {
   it("조항 500자 이후의 일방 해지 문구도 분석한다", async () => {
     const text = "제1조(계약) " + "계약 내용의 일반적인 설명이다. ".repeat(40) + "회사는 사전 통지 없이 즉시 해지할 수 있다."
