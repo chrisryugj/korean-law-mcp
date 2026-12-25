@@ -34,7 +34,7 @@ describe("Claude directory guidance", () => {
 })
 
 describe("Claude directory guide", () => {
-  const [korean, english] = read(guidePath).split("\n## English\n")
+  const [korean, english] = read(guidePath).split(/\r?\n## English\r?\n/)
 
   it("offers the install line, three examples and troubleshooting", () => {
     const repo = manifest.repository.replace("https://github.com/", "")
