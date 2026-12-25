@@ -33,13 +33,13 @@ MCP server and CLI for Korea's official legal database (법제처 Open API). Wor
 
 If this saves you time, a GitHub ⭐ helps others find it.
 
-[![Korean Law MCP: watch the demo](./docs/video-intro.jpg)](https://youtu.be/gmkuOqIV3dc)
+[![Korean Law MCP: watch the demo](./docs/video-intro.jpg)](https://www.youtube.com/watch?v=gmkuOqIV3dc&list=PLZ5V5-sP3E6Q)
 
 <sub>▶ Click to play on YouTube. Narration is in Korean.</sub>
 
 | Connect to Claude | Connect to ChatGPT |
 |:---:|:---:|
-| [![Connect to Claude](./docs/video-claude.jpg)](https://youtu.be/KaUKLOH7290) | [![Connect to ChatGPT](./docs/video-gpt.jpg)](https://youtu.be/-qMk-ajW-GQ) |
+| [![Connect to Claude](./docs/video-claude.jpg)](https://www.youtube.com/watch?v=KaUKLOH7290&list=PLZ5V5-sP3E6Q) | [![Connect to ChatGPT](./docs/video-gpt.jpg)](https://www.youtube.com/watch?v=-qMk-ajW-GQ&list=PLZ5V5-sP3E6Q) |
 
 **Contents**: [Quick Start](#quick-start) · [Usage Examples](#usage-examples) · [Tool Structure](#tool-structure-10-tools) · [Hosted server](#hosted-server) · [Recent updates](#recent-updates) · [FAQ](#faq) · [Documentation](#documentation)
 

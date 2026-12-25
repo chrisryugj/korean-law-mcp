@@ -32,13 +32,13 @@
 
 쓸모 있었다면 GitHub ⭐ 하나 눌러주세요. 다른 사람이 이 도구를 찾는 데 도움이 됩니다.
 
-[![국가법령정보 MCP 활용하기: 영상 보기](./docs/video-intro.jpg)](https://youtu.be/gmkuOqIV3dc)
+[![국가법령정보 MCP 활용하기: 영상 보기](./docs/video-intro.jpg)](https://www.youtube.com/watch?v=gmkuOqIV3dc&list=PLZ5V5-sP3E6Q)
 
 <sub>▶ 누르면 유튜브에서 재생됩니다.</sub>
 
 | Claude에 연결하기 | ChatGPT에 연결하기 |
 |:---:|:---:|
-| [![Claude에 법령MCP 연결하기](./docs/video-claude.jpg)](https://youtu.be/KaUKLOH7290) | [![GPT에 법령MCP 연결하기](./docs/video-gpt.jpg)](https://youtu.be/-qMk-ajW-GQ) |
+| [![Claude에 법령MCP 연결하기](./docs/video-claude.jpg)](https://www.youtube.com/watch?v=KaUKLOH7290&list=PLZ5V5-sP3E6Q) | [![GPT에 법령MCP 연결하기](./docs/video-gpt.jpg)](https://www.youtube.com/watch?v=-qMk-ajW-GQ&list=PLZ5V5-sP3E6Q) |
 
 다른 분들이 만든 연결 영상과 활용 영상은 [영상](#영상) 목록에 있습니다.
 
@@ -469,7 +469,7 @@ MIT 라이선스 오픈소스입니다. 필요한 법제처 Open API 인증키�
 
 ## 영상
 
-만든 사람 채널 [딴짓하는 류주임](https://www.youtube.com/@chris_gomdori)
+만든 사람 채널 [딴짓하는 류주임](https://www.youtube.com/@chris_gomdori) · [법령 · 조례 영상 모아 보기](https://www.youtube.com/playlist?list=PLZ5V5-sP3E6Q)
 
 - [AI가 법령 원문으로 답하게: 국가법령정보 MCP](https://youtu.be/gmkuOqIV3dc)
 - [Claude에 국가법령정보 MCP 연결하기](https://youtu.be/KaUKLOH7290)
