@@ -27,6 +27,7 @@
 
 - ⚖️ **법령 원문 그대로**: 법령·판례·행정규칙·자치법규·조약·해석례, 판례류 **23개 도메인**을 법제처 원문에서 조회합니다. 과거 시점 조문과 폐지 법령의 후속 규정까지 찾습니다.
 - ✅ **AI 답변 인용 검증**: 답변 속 조문·판례 번호가 실제로 있는지, 제목이 맞는지 법제처 DB와 대조합니다. [실제 결과](#검증분석-기능)
+- 🧩 **ChatGPT 공식 플러그인 디렉터리 등재**: ChatGPT 플러그인 메뉴에서 **Korean Law**를 설치하면 서버 주소나 인증키 없이 씁니다. [사용법](#chatgpt-공식-플러그인)
 - 📈 **공개 서버 하루 평균 약 165만 건 요청**: `mcp.gomdori.app`(MCP 5종 합계, 2026. 11. 2.~10. 9일 실측, 연결 과정 요청 포함). 그중 법령 MCP가 약 85%(2026. 10. 표본)입니다.
 
 쓸모 있었다면 GitHub ⭐ 하나 눌러주세요. 다른 사람이 이 도구를 찾는 데 도움이 됩니다.
@@ -54,7 +55,8 @@
 | Claude.ai 웹 | 커넥터에 `https://mcp.gomdori.app/law?oc=본인키` 추가 ([방법 2](#방법-2-claudeai-웹에서-바로-사용-설치-없음)) | 없음 |
 | Claude Code | 플러그인 명령 두 줄 ([방법 1](#방법-1-claude-code-플러그인-한-줄-설치-가장-쉬움-)) | 없음 |
 | VS Code·Cursor | 아래 단추 | 없음 |
-| ChatGPT | 플러그인 › 추가 › 맞춤형 MCP 서버 ([방법 3](#방법-3-ai-데스크톱-앱에서-사용-설치-없음) 아래, [영상](https://youtu.be/-qMk-ajW-GQ)) | 없음 |
+| ChatGPT | 플러그인 디렉터리에서 **Korean Law** 설치 ([사용법](#chatgpt-공식-플러그인)) | 없음 |
+| ChatGPT(본인 인증키 사용) | 플러그인 › 추가 › 맞춤형 MCP 서버 ([방법 3](#방법-3-ai-데스크톱-앱에서-사용-설치-없음) 아래, [영상](https://youtu.be/-qMk-ajW-GQ)) | 없음 |
 | Claude Desktop·Windsurf·Zed | 설정 파일에 주소 추가 ([방법 3](#방법-3-ai-데스크톱-앱에서-사용-설치-없음)) | Claude Desktop만 Node.js |
 | 내 컴퓨터(서버를 거치지 않음) | `npx korean-law-mcp setup` ([방법 4](#방법-4-내-컴퓨터에-직접-설치-오프라인-가능)) | Node.js 20.19 이상 |
 | 터미널 | `korean-law "민법 제1조"` ([방법 5](#방법-5-터미널cli에서-직접-사용)) | Node.js 20.19 이상 |
@@ -62,6 +64,23 @@
 [![VS Code에 설치](https://img.shields.io/badge/VS_Code-법령MCP_연결-0098FF?style=flat-square&logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=korean-law&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fmcp.gomdori.app%2Flaw%22%7D) [![Cursor에 설치](https://img.shields.io/badge/Cursor-법령MCP_연결-000000?style=flat-square&logo=cursor&logoColor=white)](https://cursor.com/en/install-mcp?name=korean-law&config=eyJ1cmwiOiJodHRwczovL21jcC5nb21kb3JpLmFwcC9sYXcifQ%3D%3D)
 
 <sub>VS Code·Cursor 단추는 키 없이 공용 한도로 연결합니다. 본인 키는 주소 끝에 `?oc=본인키`를 붙입니다.</sub>
+
+### ChatGPT 공식 플러그인
+
+ChatGPT 플러그인 디렉터리에 **Korean Law**로 등재돼 있습니다. 서버 주소와 인증키를 입력하지 않으며 공용 한도로 조회합니다.
+
+1. ChatGPT 왼쪽 메뉴에서 **플러그인**을 엽니다(웹·데스크톱·모바일). 주소는 [chatgpt.com/plugins](https://chatgpt.com/plugins)입니다.
+2. **Korean Law**를 검색해 선택하고 **플러그인 설치**를 누릅니다.
+3. 대화에 `@Korean Law`를 입력해 고른 뒤 질문합니다. 입력창의 **+**나 **플러그인**에서 골라도 됩니다.
+
+| 하고 싶은 일 | 질문 예시 |
+|---|---|
+| 현행 조문 읽기 | `@Korean Law 근로기준법 제74조 현행 조문 알려줘` |
+| 과거 시점 조문 찾기 | `@Korean Law 2023년 5월 10일 당시 도로교통법 제44조는 어땠어?` |
+| 판례가 아직 유효한지 확인 | `@Korean Law 대법원 2007다27670 판례 아직 유효해? 인용한 후속 판례도 보여줘` |
+| 답변 속 인용 검증 | `@Korean Law 이 답변의 법령 인용이 실제로 있는지 검증해줘` |
+
+검증할 글은 이름·연락처 같은 개인정보를 지우고 넣으세요. 설치 단추는 요금제·지역·회사 계정 설정에 따라 보이지 않을 수 있습니다([OpenAI 도움말](https://help.openai.com/ko-kr/articles/20001256-plugins-in-chatgpt)). 그때나 본인 인증키의 한도로 조회하려면 [방법 3](#방법-3-ai-데스크톱-앱에서-사용-설치-없음) 아래의 맞춤형 MCP 서버로 연결하세요.
 
 ### 0단계: API 키 발급 (무료, 1분)
 
@@ -154,7 +173,7 @@
 
 > 다른 MCP 서버가 이미 있으면 `"mcpServers": { ... }` 안에 `"korean-law": { ... }` 부분만 더합니다.
 
-**ChatGPT**는 왼쪽 「플러그인」 › 「추가」 › 「맞춤형 MCP 서버 만들기」에서 연결 주소 `https://mcp.gomdori.app/law?oc=본인키`, 인증 「인증 없음」으로 만듭니다. [연결 영상](https://youtu.be/-qMk-ajW-GQ)
+**ChatGPT**에서 본인 인증키를 쓰려면 왼쪽 「플러그인」 › 「추가」 › 「맞춤형 MCP 서버 만들기」에서 연결 주소 `https://mcp.gomdori.app/law?oc=본인키`, 인증 「인증 없음」으로 만듭니다. [연결 영상](https://youtu.be/-qMk-ajW-GQ)
 
 ### 방법 4: 내 컴퓨터에 직접 설치 (오프라인 가능)
 
@@ -429,7 +448,7 @@ korean-law help search_law                 # 도구별 도움말
 ## 자주 묻는 질문
 
 **Q. Claude·ChatGPT에서 한국 법령·판례를 검색하려면?**
-이 MCP 서버를 연결합니다. Claude.ai는 커넥터 주소 `https://mcp.gomdori.app/law?oc=본인키`를 넣으면 되고, 그 밖의 앱은 [설치 및 사용법](#설치-및-사용법)의 표를 보세요. ChatGPT는 [연결 영상](https://youtu.be/-qMk-ajW-GQ)을 따르면 됩니다.
+ChatGPT에서는 플러그인 디렉터리에서 [Korean Law를 설치](#chatgpt-공식-플러그인)합니다. Claude.ai는 커넥터 주소 `https://mcp.gomdori.app/law?oc=본인키`를 넣으면 되고, 그 밖의 앱은 [설치 및 사용법](#설치-및-사용법)의 표를 보세요.
 
 **Q. 무료인가요?**
 MIT 라이선스 오픈소스입니다. 필요한 법제처 Open API 인증키도 무료로 발급됩니다([0단계](#0단계-api-키-발급-무료-1분)).
