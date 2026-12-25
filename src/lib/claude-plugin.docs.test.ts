@@ -8,6 +8,7 @@ const dir = entry.source.path
 const manifest = JSON.parse(read(dir + "/.claude-plugin/plugin.json"))
 const skillPath = dir + "/skills/korean-law/SKILL.md"
 const guidePath = dir + "/README.md"
+const repo = entry.source.url.replace(/\.git$/, "")
 
 describe("Claude directory guidance", () => {
   it.each(["README.md", "README-EN.md", guidePath, skillPath])(
@@ -19,7 +20,8 @@ describe("Claude directory guidance", () => {
   )
 
   it("keeps the notice visible in the marketplace and submitted plugin", () => {
-    expect(manifest.documentationUrl).toBe(manifest.repository + "/blob/main/" + guidePath)
+    expect(manifest.documentationUrl).toBe(repo + "/blob/main/" + guidePath)
+    expect(manifest.repository).toBe(repo + "/tree/main/" + dir)
     expect(entry.description).toBe(manifest.description)
     for (const text of [manifest.description, read(guidePath), read(skillPath)]) {
       expect(text).toContain("법률 자문이 아닙니다")
@@ -36,9 +38,23 @@ describe("Claude directory guidance", () => {
 describe("Claude directory guide", () => {
   const [korean, english] = read(guidePath).split(/\r?\n## English\r?\n/)
 
-  it("offers the install line, three examples and troubleshooting", () => {
-    const repo = manifest.repository.replace("https://github.com/", "")
-    expect(korean).toContain("/plugin install " + entry.name + " --marketplace " + repo)
+  it("leaves install steps to the main README and keeps commands out of the submitted text", () => {
+    for (const path of ["README.md", "README-EN.md"]) expect(read(path)).toContain("/plugin install " + entry.name + "@")
+    for (const path of [guidePath, skillPath]) {
+      expect(read(path)).not.toMatch(/```|\/plugin\b|\binstall|\bnpm\b|\bcurl\b|\.mcp\.json|\.env\b|\$[A-Z_]{2,}/i)
+    }
+  })
+
+  it("names every tool the skill calls and says that they only read", () => {
+    const tools = new Set([...read(skillPath).matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map(m => m[1])
+      .filter(name => !["verify_citations", "cite_check", "applicable_law", "impact_map"].includes(name)))
+    expect(tools.size).toBe(10)
+    for (const part of [korean, english]) for (const tool of tools) expect(part).toContain("`" + tool + "`")
+    expect(korean).toContain("모든 도구는 공개 자료를 읽기만 합니다")
+    expect(english).toContain("Every tool only reads public sources")
+  })
+
+  it("offers three examples and troubleshooting", () => {
     expect((korean.match(/^- ".+"$/gm) ?? []).length).toBeGreaterThanOrEqual(3)
     expect((english.match(/^- ".+"$/gm) ?? []).length).toBeGreaterThanOrEqual(3)
     expect(korean).toMatch(/^## 문제가 생기면$/m)
