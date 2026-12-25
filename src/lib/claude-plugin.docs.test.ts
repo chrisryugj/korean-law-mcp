@@ -33,6 +33,33 @@ describe("Claude directory guidance", () => {
   })
 })
 
+describe("Claude directory guide", () => {
+  const [korean, english] = read(guidePath).split("\n## English\n")
+
+  it("offers the install line, three examples and troubleshooting", () => {
+    const repo = manifest.repository.replace("https://github.com/", "")
+    expect(korean).toContain("/plugin install " + entry.name + " --marketplace " + repo)
+    expect((korean.match(/^- ".+"$/gm) ?? []).length).toBeGreaterThanOrEqual(3)
+    expect((english.match(/^- ".+"$/gm) ?? []).length).toBeGreaterThanOrEqual(3)
+    expect(korean).toMatch(/^## 문제가 생기면$/m)
+    expect(english).toMatch(/^### Troubleshooting$/m)
+  })
+
+  it("discloses where queries go and links the privacy policy in both languages", () => {
+    for (const part of [korean, english]) {
+      for (const fact of [manifest.mcpServers["korean-law"].url, "law.go.kr", "taxlaw.nts.go.kr", "open.easylaw.go.kr", manifest.privacyPolicyUrl]) {
+        expect(part).toContain(fact)
+      }
+    }
+  })
+
+  it("keeps the disclosed hosts in step with the request code", () => {
+    const hosts = ["src/tools/precedents.ts", "src/lib/easylaw-client.ts"]
+      .flatMap(path => [...read(path).matchAll(/https:\/\/((?:taxlaw|open)\.[a-z.]+\.kr)/g)].map(m => m[1]))
+    for (const host of new Set(hosts)) expect(korean).toContain(host)
+  })
+})
+
 it("uses only the declared hosted connector in the submitted plugin", () => {
   expect(manifest.mcpServers).toEqual({ "korean-law": { type: "http", url: "https://mcp.gomdori.app/law" } })
   expect(entry.homepage).toBe(manifest.documentationUrl)
