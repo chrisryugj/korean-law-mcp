@@ -24,11 +24,11 @@
 
 모든 도구는 공개 자료와 사용자가 보낸 글을 읽기만 합니다. 파일을 저장하거나 글을 게시하거나 자료를 지우는 도구는 없습니다.
 
-계약서 조항 표시는 미리 정한 규칙과 맞는 문구를 찾아 점수를 매기는 기능입니다. 계약이 유리한지, 위법한지는 판단하지 않습니다.
+계약서 조항 표시는 미리 정한 규칙과 맞는 문구를 찾아 점수를 매기는 기능입니다. "무효 가능성"이라고 표시된 조항은 원문을 살펴보고 필요하면 변호사와 상담하세요. 계약이 유리한지, 위법한지는 판단하지 않습니다.
 
 ## 전송하는 내용
 
-- 도구를 호출하면 질문이나 검색어, 법령 이름, 조문 번호, 사건번호, 날짜와 확인을 맡긴 글이 원격 서버 `https://mcp.gomdori.app/law`로 전송됩니다. 확인을 맡긴 글은 인용을 대조할 글, 살펴볼 계약서와 약관, 개정안 조문입니다. 여러 사용자가 이 서버의 조회 한도를 함께 씁니다.
+- 도구를 호출하면 질문이나 검색어, 법령 이름, 조문 번호, 사건번호, 날짜와 확인을 맡긴 글이 원격 서버 `https://mcp.gomdori.app/law`로 전송됩니다. 확인을 맡긴 글은 인용을 대조할 글, 살펴볼 계약서와 약관, 개정안 조문입니다. Claude가 자기 답변의 인용을 확인할 때는 조문이나 판례를 인용한 문장도 전송됩니다. 여러 사용자가 이 서버의 조회 한도를 함께 씁니다.
 - 서버는 답을 찾으려고 질문이나 검색어, 법령 이름, 조문 번호, 사건번호, 날짜를 공공기관의 공개 자료 서버에 보냅니다. 글의 인용을 대조할 때는 글 전체가 아니라 인용한 부분을 보내며, 바로 앞에 적힌 단어가 함께 갈 수 있습니다. 법령과 판례는 법제처(law.go.kr), 생활법령 해설은 찾기 쉬운 생활법령정보(open.easylaw.go.kr)에서 조회합니다. 국세 판례와 해석의 본문은 국세법령정보시스템(taxlaw.nts.go.kr)에 문서 번호만 보내 조회합니다.
 - 접속 기록, 보관 기간, 삭제 요청 방법은 [개인정보처리방침](https://pubax.org/law/privacy/)에 있습니다.
 - 이름, 연락처, 비공개 사건 정보는 질문과 확인을 맡기는 글에 넣지 마세요. 계약서를 붙여 넣을 때는 당사자 정보를 지우고 필요한 조항만 넣으세요.
@@ -69,11 +69,11 @@ No account or personal key is needed. A remote server run by the plugin develope
 
 Every tool only reads public sources and the text you send. None of them saves files, publishes text or deletes data.
 
-Contract clause flags come from matching the text against fixed rules and adding up a score. They do not decide whether a contract is favorable or lawful.
+Contract clause flags come from matching the text against fixed rules and adding up a score. Read any clause marked "may be void" yourself and ask a lawyer if needed. The flags do not decide whether a contract is favorable or lawful.
 
 ### What it sends
 
-- Each tool call sends your question or search terms, statute names, article numbers, case numbers, dates and any text you ask it to check to `https://mcp.gomdori.app/law`. That text can be a passage with citations, a contract or terms, or draft amendment articles. All users share this server's lookup quota.
+- Each tool call sends your question or search terms, statute names, article numbers, case numbers, dates and any text you ask it to check to `https://mcp.gomdori.app/law`. That text can be a passage with citations, a contract or terms, or draft amendment articles. When Claude checks the citations in its own answer, it also sends the sentences that cite an article or decision. All users share this server's lookup quota.
 - To answer, the server sends your question or search terms, statute names, article numbers, case numbers and dates to public Korean government sources: the Ministry of Government Legislation (law.go.kr) for statutes and decisions, and Easy to Find, Practical Law (open.easylaw.go.kr) for plain-language guides. When it checks citations in a passage, it sends the cited part instead of the whole text, and the words just before a citation can go with it. For the text of tax decisions and interpretations it sends only a document number to the National Tax Law Information System (taxlaw.nts.go.kr).
 - The [privacy policy](https://pubax.org/law/privacy/) covers access logs, retention and deletion requests.
 - Leave names, contact details and confidential case information out of your questions and of any text you ask it to check. Before pasting a contract, remove the parties' details and keep only the clauses you need.

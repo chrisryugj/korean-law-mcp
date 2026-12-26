@@ -63,6 +63,10 @@ describe("Claude directory guide", () => {
     // 보내는 내용에도 계약서와 개정안이 들어 있다
     expect(korean).toMatch(/전송됩니다\..*계약서와 약관, 개정안 조문/)
     expect(english).toMatch(/a contract or terms, or draft amendment articles/)
+    // 스킬이 답변의 인용을 verify_citations 로 확인하게 하므로 Claude 가 쓴 문장도 서버로 간다
+    expect(korean).toMatch(/전송됩니다\..*Claude가 자기 답변의 인용을 확인할 때는.*문장도 전송됩니다/)
+    expect(english).toMatch(/checks the citations in its own answer, it also sends the sentences/)
+    expect(read(skillPath)).toMatch(/verify_citations"\)`로 .*인용이 든 문장만 보내고/)
     // legal_research 는 질문을 그대로 검색에 쓰기도 한다. 국세법령정보시스템에는 문서 번호만 간다
     expect(korean.match(/질문이나 검색어, 법령 이름, 조문 번호, 사건번호, 날짜/g)).toHaveLength(2)
     expect(english.match(/your question or search terms, statute names, article numbers, case numbers/g)).toHaveLength(2)
