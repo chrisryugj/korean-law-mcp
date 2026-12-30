@@ -15,9 +15,10 @@ import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { dateSchema, truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
-import { toArray, parseSearchXML, extractTag, responseXmlParser } from "../lib/xml-parser.js"
+import { toArray, responseXmlParser } from "../lib/xml-parser.js"
 import { normalizeAliasKey, resolveLawAlias } from "../lib/search-normalizer.js"
 import { resolvedLawMatches } from "../lib/law-search.js"
+import { nameKey, pickOrdinance } from "../lib/ordinance-pick.js"
 import { rethrowIfFatal } from "../lib/fatal-errors.js"
 import { extractOrdinanceCites, compareOrdinanceCites, type OrdinanceCite } from "../lib/ordinance-cite-check.js"
 import { findFormerName } from "../lib/law-lineage.js"
@@ -26,7 +27,7 @@ import type { AbolishedLaw } from "../lib/abolished-laws.js"
 export const OrdinanceRadarSchema = z.object({
   ordinSeq: z.string().optional().describe("자치법규 일련번호 (ordinSeq)"),
   id: z.string().optional().describe("ordinSeq 별칭 — 힌트가 id=로 안내하는 경우 대응"),
-  ordinanceName: z.string().optional().describe("자치법규명 — 지정 시 검색 후 첫 결과 사용 (예: '서울특별시 광진구 주차장 설치 및 관리 조례')"),
+  ordinanceName: z.string().optional().describe("자치법규명 — 이름이 같은 조례를 먼저 고르고, 없으면 비슷한 것을 고른 뒤 알림 (예: '서울특별시 광진구 주차장 설치 및 관리 조례')"),
   query: z.string().optional().describe("ordinanceName 별칭 — 자연어 조례명으로 검색"),
   bodyCites: z.boolean().optional().describe("true 면 제1조에 없고 본문만 인용한 법령도 확인 (삭제·이동된 조, 옛 이름·폐지 법령만 알림). 제1조에 근거법이 없으면 자동으로 확인"),
   apiKey: z.string().optional().describe("법제처 Open API 인증키(OC). 사용자가 제공한 경우 전달"),
@@ -42,7 +43,10 @@ interface ParentLaw {
   promDate: string
   mst: string
   lawId: string
+  /** 법령약칭명 ("옥외광고물법"). 없으면 빈 문자열 */
+  abbr: string
 }
+
 
 // 조례의 근거 상위법령은 제1조(목적)에 명시된다
 // ("이 조례는 「주차장법」, 같은 법 시행령 및 시행규칙에서 위임한 사항과…").
@@ -80,7 +84,8 @@ export function extractBasisLaws(purposeText: string, selfName: string): string[
       continue
     }
     const name = m[1].trim()
-    if (!/(법|법률|시행령|시행규칙|규정)$/.test(name)) continue
+    // 「서울특별시 폐기물 관리 조례 시행규칙」 은 법령이 아니다
+    if (!/(법|법률|시행령|시행규칙|규정)$/.test(name) || /조례/.test(name)) continue
     if (normalizeAliasKey(name) === selfKey) continue
     const base = name.replace(/\s*(시행령|시행규칙)$/, "")
     if (/(법|법률)$/.test(base)) baseLaw = base
@@ -113,10 +118,11 @@ export async function fetchLawStatus(apiClient: LawApiClient, lawName: string, a
       promDate: n.getElementsByTagName("공포일자")[0]?.textContent || "",
       mst: n.getElementsByTagName("법령일련번호")[0]?.textContent || "",
       lawId: n.getElementsByTagName("법령ID")[0]?.textContent || "",
+      abbr: n.getElementsByTagName("법령약칭명")[0]?.textContent?.trim() || "",
     }
     if (!first) first = info
     const nameKey = normalizeAliasKey(info.name)
-    const abbrKey = normalizeAliasKey(n.getElementsByTagName("법령약칭명")[0]?.textContent || "")
+    const abbrKey = normalizeAliasKey(info.abbr)
     if (nameKey === queryKey || nameKey === canonicalKey || (abbrKey && (abbrKey === queryKey || abbrKey === canonicalKey))) {
       exact = info
       break
@@ -181,15 +187,16 @@ export async function ordinanceRadar(
   input: OrdinanceRadarInput
 ): Promise<{ content: Array<{ type: string, text: string }>, isError?: boolean }> {
   try {
-    // 1. ordinSeq 확보 (직접 지정 우선, 없으면 조례명 검색 첫 결과)
+    // 1. ordinSeq 확보 (직접 지정 우선, 없으면 조례명 검색: 이름이 같은 것 먼저)
     let ordinSeq = input.ordinSeq || input.id
     const searchName = input.ordinanceName || input.query
+    let pickNote = ""
     if (!ordinSeq && searchName) {
-      const sx = await apiClient.searchOrdinance({ query: searchName, display: 5, apiKey: input.apiKey })
-      const parsed = parseSearchXML(sx, "OrdinSearch", "law", (c) => ({
-        자치법규일련번호: extractTag(c, "자치법규일련번호"),
-      }))
-      ordinSeq = parsed.items[0]?.자치법규일련번호 || undefined
+      const pick = await pickOrdinance(apiClient, searchName, input.apiKey)
+      ordinSeq = pick?.seq
+      if (pick && !pick.exact && pick.name) {
+        pickNote = `ℹ️ 이름이 '${searchName}'인 자치법규가 없어 아래 조례를 대조했습니다.${pick.others.length ? ` 다른 후보: ${pick.others.slice(0, 5).join(", ")}${pick.others.length > 5 ? ` 외 ${pick.others.length - 5}건` : ""}` : ""}\n`
+      }
       if (!ordinSeq) {
         return notFound(`[NOT_FOUND] 자치법규 '${searchName}'을(를) 찾을 수 없습니다.\n⚠️ search_ordinance로 유효한 조례명·ordinSeq를 먼저 확인하세요.`)
       }
@@ -213,12 +220,18 @@ export async function ordinanceRadar(
     // 3. 근거 상위법령 추출 (제1조 목적 기준 — 별표 등 무관 인용 배제)
     const purposeText = findPurposeArticle(articles)
     const parentNames = extractBasisLaws(purposeText, ordName)
-    const allCites = extractOrdinanceCites(articles, parentNames.find(n => /(법|법률)$/.test(n)), ordEff)
+    // 띄어쓰기·가운뎃점만 다른 이름("재난 및 안전관리기본법")은 제1조나 먼저 나온 표기 하나로 모은다
+    const spelling = new Map(parentNames.map(n => [nameKey(n), n]))
+    const allCites = extractOrdinanceCites(articles, parentNames.find(n => /(법|법률)$/.test(n)), ordEff).map(c => {
+      const key = nameKey(c.lawName)
+      if (!spelling.has(key)) spelling.set(key, c.lawName)
+      return { ...c, lawName: spelling.get(key)! }
+    })
     // 제1조에 없는 법령을 본문이 이름을 적어 조까지 인용한 것 (조례·규칙 인용은 뺀다). 줄임말은 뺀다: 조례가 제2조에서
     // "「지방공무원 적극행정 운영규정」(이하 “영”이라 한다)" 처럼 다른 법령을 가리키게 정할 수 있어 없는 「지방공무원법 시행령」 으로 풀린다
-    const bodyCites = allCites.filter(c => !parentNames.includes(c.lawName) && !c.viaShorthand && !/조례/.test(c.lawName))
-    if (parentNames.length === 0 && bodyCites.length === 0) {
-      return notFound(`[NO_PARENT] '${ordName}' 제1조(목적)에서 근거 상위법령(법률/시행령/시행규칙)을 찾지 못했습니다.\n⚠️ 조례가 상위법을 명시 인용하지 않는 유형일 수 있습니다. get_ordinance로 본문을 직접 확인하세요.`)
+    const isBodyCite = (c: OrdinanceCite) => !parentNames.includes(c.lawName) && !c.viaShorthand && !/조례/.test(c.lawName)
+    if (parentNames.length === 0 && !allCites.some(isBodyCite)) {
+      return notFound(`[NO_PARENT] '${ordName}' 제1조(목적)에서 근거 상위법령(법률/시행령/시행규칙)을 찾지 못했습니다.\n⚠️ 조례가 상위법을 명시 인용하지 않는 유형일 수 있습니다. get_ordinance로 본문을 직접 확인하세요.${pickNote && `\n${pickNote.trim()}`}`)
     }
 
     // 4. 각 상위법 현행 시행일 병렬 조회 (조례당 보통 1~4건)
@@ -228,9 +241,14 @@ export async function ordinanceRadar(
         catch (error) { rethrowIfFatal(error); return null }
       })
     )
+    // 근거법을 약칭으로 적은 인용(「옥외광고물법」 제3조)도 근거법 인용이다
+    statuses.forEach((s, i) => {
+      if (s?.abbr) for (const c of allCites) if (nameKey(c.lawName) === nameKey(s.abbr)) c.lawName = parentNames[i]
+    })
+    const bodyCites = allCites.filter(isBodyCite)
 
     // 5. 대조 + 리포트
-    let out = `📡 조례 정비 레이더\n`
+    let out = `📡 조례 정비 레이더\n${pickNote}`
     out += `조례: ${ordName}\n`
     out += `시행일: ${ordEff || "미상"}`
     if (govt) out += ` | 자치단체: ${govt}`

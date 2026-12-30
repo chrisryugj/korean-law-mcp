@@ -100,6 +100,29 @@ describe("본문만 인용한 법령", () => {
     expect(out).toContain("법령 2건은 보지 않았습니다: 가상8법, 가상9법")
   })
 
+  it("띄어쓰기·가운뎃점만 다른 이름은 한 법령으로 세고, 근거법 표기만 다른 인용은 근거법으로 대조한다", async () => {
+    const { api, searchLaw } = client(["제1조(목적) 이 조례는 「주차장법」에서 위임한 사항을 정한다.",
+      "제2조(설치) 「주차장 법」 제12조에 따른다.", "제3조(점용) 「도로법」 제5조 및 「도로 법」 제6조에 따른다."])
+    const out = await text(api)
+    expect(out).toContain("본문은 제1조에 없는 법령 1건도 인용합니다: 도로법.")
+    expect(out).toContain("근거법 조 1건")
+    expect(searchLaw).toHaveBeenCalledTimes(1)
+  })
+
+  it("근거법을 약칭으로 적은 인용을 제1조에 없는 법령이라고 하지 않는다", async () => {
+    const { api, searchLaw } = client(["제1조(목적) 이 조례는 「도로법」에서 위임한 사항을 정한다.", "제3조(점용) 「도로약칭법」 제5조에 따른다."])
+    searchLaw.mockResolvedValue(`<LawSearch>${row("도로법", "2").replace("<법령ID>", "<법령약칭명>도로약칭법</법령약칭명><법령ID>")}</LawSearch>`)
+    const out = await text(api)
+    expect(out).not.toContain("제1조에 없는 법령")
+    expect(out).toContain("조례 제3조 → 도로법 제5조: 2023.10.04 삭제")
+  })
+
+  it("조례의 시행규칙은 근거 상위법령으로 세지 않는다", async () => {
+    const { api, searchLaw } = client(["제1조(목적) 이 조례는 「주차장법」 및 「가상시 주차장 조례 시행규칙」에서 위임한 사항을 정한다."])
+    expect(await text(api)).toContain("근거 상위법령 1건 대조")
+    expect(searchLaw).toHaveBeenCalledTimes(1)
+  })
+
   it("예산 소진을 성공 결과로 삼키지 않는다", async () => {
     const { api, searchLaw } = client(noBasis)
     searchLaw.mockRejectedValue(new ExecutionLimitError("Request upstream work budget exceeded"))
