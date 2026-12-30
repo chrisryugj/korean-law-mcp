@@ -19,13 +19,16 @@ import { toArray, parseSearchXML, extractTag, responseXmlParser } from "../lib/x
 import { normalizeAliasKey, resolveLawAlias } from "../lib/search-normalizer.js"
 import { resolvedLawMatches } from "../lib/law-search.js"
 import { rethrowIfFatal } from "../lib/fatal-errors.js"
-import { extractOrdinanceCites, compareOrdinanceCites } from "../lib/ordinance-cite-check.js"
+import { extractOrdinanceCites, compareOrdinanceCites, type OrdinanceCite } from "../lib/ordinance-cite-check.js"
+import { findFormerName } from "../lib/law-lineage.js"
+import type { AbolishedLaw } from "../lib/abolished-laws.js"
 
 export const OrdinanceRadarSchema = z.object({
   ordinSeq: z.string().optional().describe("자치법규 일련번호 (ordinSeq)"),
   id: z.string().optional().describe("ordinSeq 별칭 — 힌트가 id=로 안내하는 경우 대응"),
   ordinanceName: z.string().optional().describe("자치법규명 — 지정 시 검색 후 첫 결과 사용 (예: '서울특별시 광진구 주차장 설치 및 관리 조례')"),
   query: z.string().optional().describe("ordinanceName 별칭 — 자연어 조례명으로 검색"),
+  bodyCites: z.boolean().optional().describe("true 면 제1조에 없고 본문만 인용한 법령도 확인 (삭제·이동된 조, 옛 이름·폐지 법령만 알림). 제1조에 근거법이 없으면 자동으로 확인"),
   apiKey: z.string().optional().describe("법제처 Open API 인증키(OC). 사용자가 제공한 경우 전달"),
 }).refine(d => d.ordinSeq || d.id || d.ordinanceName || d.query, {
   message: "ordinSeq(또는 별칭 id)·ordinanceName·query 중 하나는 필수입니다",
@@ -126,6 +129,49 @@ export async function fetchLawStatus(apiClient: LawApiClient, lawName: string, a
   return first && resolvedLawMatches(lawName, first.name) ? first : null
 }
 
+/** 본문만 인용한 법령은 이만큼만 조회한다 (법령당 검색 1 + 전문 1, 옛 이름이면 연혁 검색 1 더) */
+const MAX_BODY_LAWS = 8
+
+const fmtYmd = (y: string) => `${y.slice(0, 4)}.${y.slice(4, 6)}.${y.slice(6, 8)}`
+const citeLabel = (c: OrdinanceCite) => `${c.lawName} 제${c.jo}조${c.branch ? `의${c.branch}` : ""}${c.hang ? `제${c.hang}항` : ""}`
+
+/**
+ * 제1조에는 없고 다른 조가 「」로 조까지 인용한 법령 대조. 무관한 인용(별표 감면대상 등)이 섞이므로 개정 여부는 알리지 않고,
+ * 그대로 두면 틀린 인용만 알린다: 삭제된 조, 현행 판에 없는 조, 이름이 바뀌었거나 폐지된 법령
+ */
+async function checkBodyCites(apiClient: LawApiClient, cites: OrdinanceCite[], apiKey?: string): Promise<{ lines: string[]; laws: number; checkedLaws: number; unchecked: number }> {
+  const names = [...new Set(cites.map(c => c.lawName))]
+  const targets = names.slice(0, MAX_BODY_LAWS)
+  const laws = new Map<string, { lawId: string; mst: string }>()
+  const renamed = new Set<string>()
+  const abolished = new Map<string, AbolishedLaw>()
+  await Promise.all(targets.map(async name => {
+    try {
+      const status = await fetchLawStatus(apiClient, name, apiKey)
+      if (status?.lawId) { laws.set(name, { lawId: status.lawId, mst: status.mst }); return }
+      const former = await findFormerName(apiClient, name, apiKey)
+      if (former?.abolished) abolished.set(name, former.abolished)
+      else if (former) { renamed.add(name); laws.set(name, { lawId: former.lawId, mst: "" }) }
+    } catch (error) { rethrowIfFatal(error) }
+  }))
+  // 조례보다 먼저 삭제된 조를 인용한 것도 틀린 인용이라, 기준일을 비워 날짜와 상관없이 삭제를 찾는다
+  const inScope = cites.filter(c => targets.includes(c.lawName) && !abolished.has(c.lawName)).map(c => ({ ...c, refDate: "" }))
+  const r = await compareOrdinanceCites(apiClient, inScope, laws, apiKey)
+  const where = (name: string) => [...new Set(cites.filter(c => c.lawName === name).map(c => c.ordArticle))].join("·")
+  const lines: string[] = []
+  for (const name of targets) {
+    const gone = abolished.get(name)
+    if (gone) lines.push(`조례 ${where(name)} → 「${name}」: 폐지된 법령 (${gone.revisionType}, 최종 시행 ${fmtYmd(gone.effDate)})`)
+    const now = r.currentNames.get(name)
+    if (renamed.has(name)) lines.push(`조례 ${where(name)} → 「${name}」: 옛 법령명${now ? `, 현행은 「${now}」` : " (현행 이름은 확인하지 못함)"}`)
+  }
+  for (const f of r.findings) {
+    if (f.kind === "deleted") lines.push(`조례 ${f.cite.ordArticle} → ${citeLabel(f.cite)}: ${fmtYmd(f.when)} 삭제`)
+    else if (f.kind === "missing") lines.push(`조례 ${f.cite.ordArticle} → ${citeLabel(f.cite)}: 현행 판에 없음(조 번호 이동·삭제)`)
+  }
+  return { lines, laws: names.length, checkedLaws: targets.length, unchecked: r.unchecked }
+}
+
 function notFound(text: string): { content: Array<{ type: string, text: string }>, isError?: boolean } {
   return { content: [{ type: "text", text }], isError: true }
 }
@@ -167,7 +213,11 @@ export async function ordinanceRadar(
     // 3. 근거 상위법령 추출 (제1조 목적 기준 — 별표 등 무관 인용 배제)
     const purposeText = findPurposeArticle(articles)
     const parentNames = extractBasisLaws(purposeText, ordName)
-    if (parentNames.length === 0) {
+    const allCites = extractOrdinanceCites(articles, parentNames.find(n => /(법|법률)$/.test(n)), ordEff)
+    // 제1조에 없는 법령을 본문이 이름을 적어 조까지 인용한 것 (조례·규칙 인용은 뺀다). 줄임말은 뺀다: 조례가 제2조에서
+    // "「지방공무원 적극행정 운영규정」(이하 “영”이라 한다)" 처럼 다른 법령을 가리키게 정할 수 있어 없는 「지방공무원법 시행령」 으로 풀린다
+    const bodyCites = allCites.filter(c => !parentNames.includes(c.lawName) && !c.viaShorthand && !/조례/.test(c.lawName))
+    if (parentNames.length === 0 && bodyCites.length === 0) {
       return notFound(`[NO_PARENT] '${ordName}' 제1조(목적)에서 근거 상위법령(법률/시행령/시행규칙)을 찾지 못했습니다.\n⚠️ 조례가 상위법을 명시 인용하지 않는 유형일 수 있습니다. get_ordinance로 본문을 직접 확인하세요.`)
     }
 
@@ -185,7 +235,9 @@ export async function ordinanceRadar(
     out += `시행일: ${ordEff || "미상"}`
     if (govt) out += ` | 자치단체: ${govt}`
     if (dept) out += ` | 소관: ${dept}`
-    out += `\n\n근거 상위법령 ${parentNames.length}건 대조:\n`
+    out += parentNames.length
+      ? `\n\n근거 상위법령 ${parentNames.length}건 대조:\n`
+      : `\n\n제1조(목적)에 근거 상위법령이 없어 시행일 대조는 하지 않았습니다. 본문이 인용한 법령만 봅니다.\n`
 
     let needReview = 0
     let unknown = 0
@@ -215,18 +267,15 @@ export async function ordinanceRadar(
     // 조별 대조. 조례 조가 인용한 근거법 조에 조례 조·항의 마지막 개정일보다 늦은 개정·삭제 표시가 있나(일부개정 때 손대지 않은 조의 정비 누락)
     let citeNote = ""
     if (validOrdDate) {
-      const baseLaw = parentNames.find(n => /(법|법률)$/.test(n))
-      const cites = extractOrdinanceCites(articles, baseLaw, ordEff).filter(c => parentNames.includes(c.lawName))
+      const cites = allCites.filter(c => parentNames.includes(c.lawName))
       if (cites.length) {
         const laws = new Map<string, { lawId: string; mst: string }>()
         parentNames.forEach((n, i) => { const st = statuses[i]; if (st?.lawId) laws.set(n, { lawId: st.lawId, mst: st.mst }) })
         const r = await compareOrdinanceCites(apiClient, cites, laws, input.apiKey)
-        const lawLabel = (c: { lawName: string; jo: number; branch: number; hang?: number }) => `${c.lawName} 제${c.jo}조${c.branch ? `의${c.branch}` : ""}${c.hang ? `제${c.hang}항` : ""}`
         out += `\n조별 대조 (조례 조가 인용한 근거법 조 ${cites.length}건: 바뀜 ${r.findings.length} · 같음 ${r.same}${r.unchecked ? ` · 못 봄 ${r.unchecked}` : ""}):\n`
-        const fmtYmd = (y: string) => `${y.slice(0, 4)}.${y.slice(4, 6)}.${y.slice(6, 8)}`
         for (const f of r.findings.slice(0, 40)) {
           const what = f.kind === "deleted" ? `${fmtYmd(f.when)} 삭제` : f.kind === "missing" ? "현행 판에 없음(조 번호 이동·삭제)" : `${fmtYmd(f.when)} 개정`
-          out += `  ⚠️ 조례 ${f.cite.ordArticle} → ${lawLabel(f.cite)}: ${what} (조례 쪽 기준일 ${fmtYmd(f.cite.refDate)} 뒤)\n`
+          out += `  ⚠️ 조례 ${f.cite.ordArticle} → ${citeLabel(f.cite)}: ${what} (조례 쪽 기준일 ${fmtYmd(f.cite.refDate)} 뒤)\n`
         }
         if (r.findings.length > 40) out += `  … 외 ${r.findings.length - 40}건\n`
         if (r.findings.length) {
@@ -235,8 +284,29 @@ export async function ordinanceRadar(
       }
     }
 
+    // 본문만 인용한 법령. 법령마다 업스트림 호출이 늘어 요청받았거나 제1조에 근거법이 없을 때만 조회하고, 아니면 있다는 것만 알린다
+    let bodyFindings = 0
+    if (bodyCites.length) {
+      const names = [...new Set(bodyCites.map(c => c.lawName))]
+      if (input.bodyCites || !parentNames.length) {
+        const b = await checkBodyCites(apiClient, bodyCites, input.apiKey)
+        bodyFindings = b.lines.length
+        out += `\n본문만 인용한 법령 ${b.laws}건 (삭제·이동된 조와 옛 이름·폐지 법령만 알림, 그 밖의 개정은 알리지 않음):\n`
+        for (const line of b.lines.slice(0, 40)) out += `  ⚠️ ${line}\n`
+        if (b.lines.length > 40) out += `  … 외 ${b.lines.length - 40}건\n`
+        if (!b.lines.length && b.unchecked < bodyCites.length) out += `  확인한 인용에서는 알릴 것이 없습니다.\n`
+        if (b.unchecked) out += `  ❓ 인용 ${b.unchecked}건은 확인하지 못했습니다 (법령을 찾지 못했거나 조회 실패. search_law로 개별 확인 권장)\n`
+        if (b.laws > b.checkedLaws) out += `  … 법령 ${b.laws - b.checkedLaws}건은 보지 않았습니다: ${names.slice(b.checkedLaws).join(", ")}\n`
+      } else {
+        out += `\n본문은 제1조에 없는 법령 ${names.length}건도 인용합니다: ${names.slice(0, 5).join(", ")}${names.length > 5 ? ` 외 ${names.length - 5}건` : ""}. 위 대조에는 들어 있지 않으며, 삭제된 조·옛 이름은 bodyCites=true 로 확인하세요.\n`
+      }
+    }
+
     out += `\n📋 요약: `
-    if (needReview > 0 || citeNote) {
+    if (bodyFindings) out += `본문만 인용한 법령에서 삭제·이동된 조나 옛 이름·폐지 법령 인용 ${bodyFindings}건을 찾았습니다. 조례 문구를 확인하세요.\n`
+    if (!parentNames.length) {
+      if (!bodyFindings) out += `제1조에 근거 상위법령이 없어 시행일 대조는 하지 않았습니다.\n`
+    } else if (needReview > 0 || citeNote) {
       out += citeNote
       if (needReview > 0) out += `근거 상위법 ${parentNames.length}건 중 ${needReview}건이 조례 시행 이후 개정됨 → 정비 검토 대상.\n`
       out += `개정 내용이 조례 위임사항과 관련되는지 확인 권장 — get_law_text(mst=...)로 개정 조문을, ${toolHint("compare_old_new", `mst:"…"`)}로 신구 대조를 확인하세요.\n`
