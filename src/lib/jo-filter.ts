@@ -22,10 +22,11 @@ export function parseJoFilter(jo: string): { no: number; branch: number } | unde
   return { no, branch: branch || 0 }
 }
 
-/** 문장에 적힌 조 번호 모두 ("근로기준법 제74조의2, 제75조" → 74의2, 75). 같은 조는 한 번만 */
+/** 문장에 적힌 조 번호 모두 ("근로기준법 제74조의2, 제75조" → 74의2, 75). 같은 조는 한 번만.
+ *  "제74조의 2024년 개정"·"제74조의 2항"처럼 뒤따르는 연도·날짜·항은 가지번호로 읽지 않는다 */
 export function joInText(text: string): Array<{ no: number; branch: number }> {
   const found = new Map<string, { no: number; branch: number }>()
-  for (const m of text.matchAll(/제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,3}))?/g)) {
+  for (const m of text.matchAll(/제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,3})(?!\d|[년월일항호차번]))?/g)) {
     const jo = { no: Number(m[1]), branch: Number(m[2] ?? 0) }
     found.set(`${jo.no}-${jo.branch}`, jo)
   }

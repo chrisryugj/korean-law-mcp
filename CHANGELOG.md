@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [4.15.77] - 2026-12-31
+
 - `verify_citations`: return a finished check that found wrong citations as a normal MCP result. The `[HALLUCINATION_DETECTED]` label and warnings stay in the text, and the CLI still exits with code 1.
 - `analyze_document` and `legal_research` (`document_review`): flag termination or price changes at will by the stronger party, clauses that bar objections or damage claims, forfeited deposits and waived key money. Clauses that let the weaker party leave at any time are not flagged.
 - `time_travel` and `amendment_track`: when the query names an article, show that article only. The change counts still cover the whole act.
