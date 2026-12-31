@@ -38,7 +38,7 @@
 
 - 결과가 없으면 법령의 정식 이름과 조문 번호를 확인해 다시 질문하세요.
 - 확인을 마치지 못했다는 안내가 나오면 자료가 없다고 판단하지 말고 잠시 뒤 다시 조회하세요.
-- 인용한 조문이 없거나 삭제됐거나 제목이 다르면 도구 결과가 오류로 표시됩니다. 세 번째 예시가 이 경우입니다. 대조는 끝난 것이니 결과에서 어느 인용이 문제인지 확인하세요.
+- 인용한 조문이 없거나 삭제됐거나 제목이 다르면 결과 첫머리에 `[HALLUCINATION_DETECTED]`가 나옵니다. 세 번째 예시가 이 경우입니다. 대조는 끝난 것이니 결과에서 어느 인용이 문제인지 확인하세요.
 - 조회 한도를 넘었다는 안내가 나오면 잠시 기다렸다가 다시 시도하세요.
 - 법제처 점검 중에는 조회가 실패합니다. 급하면 [국가법령정보센터](https://www.law.go.kr)에서 원문을 확인하세요.
 - [오류를 신고할 때](https://github.com/chrisryugj/korean-law-mcp/issues)는 개인정보를 빼고 질문과 시각을 적어 주세요.
@@ -83,7 +83,7 @@ Contract clause flags come from matching the text against fixed rules and adding
 
 - If nothing is found, check the official statute name and article number and ask again.
 - If the answer says a check did not finish, do not treat it as proof that a source does not exist. Try again later.
-- The tool result is marked as an error when a cited article does not exist, was deleted or has a different title, as in the third example. The check itself finished. Read the result to see which citation has the problem.
+- The result starts with `[HALLUCINATION_DETECTED]` when a cited article does not exist, was deleted or has a different title, as in the third example. The check itself finished. Read the result to see which citation has the problem.
 - If the shared quota is reached, wait a little and retry.
 - Lookups fail while the Ministry's service is under maintenance. The original texts are at [law.go.kr](https://www.law.go.kr).
 - Report problems on [GitHub](https://github.com/chrisryugj/korean-law-mcp/issues) with the question and time, without personal information.

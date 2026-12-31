@@ -1005,7 +1005,7 @@ export async function verifyCitations(
     const annexWarn = annexCount("⚠")
     const annexRepealed = annexCount("⌛")
 
-    // 환각 감지 시 isError=true로 LLM이 "검증 통과"로 오인하지 못하게 차단.
+    // 환각을 찾으면 isError=true: CLI 종료 코드가 이 값을 쓴다. MCP 응답에서는 registerTools 가 빼고 라벨로 알린다.
     // 폐지 법령(⌛)은 실존했으므로 환각이 아님 — failCount에 포함되지 않는다.
     const hasHallucination = failCount > 0 || annexFail > 0 || cases.fail > 0
 

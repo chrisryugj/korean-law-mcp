@@ -14,6 +14,7 @@ import { SERVER_INSTRUCTIONS } from "./lib/tool-profiles.js"
 import { maskKeysInText } from "./lib/fetch-with-retry.js"
 import { lawCache } from "./lib/cache.js"
 import type { LawApiClient } from "./lib/api-client.js"
+import { verifyCitations } from "./tools/verify-citations.js"
 
 async function connect(apiClient: Partial<LawApiClient>) {
   const server = new Server({ name: "t", version: "1" }, { capabilities: { tools: {} } })
@@ -72,6 +73,23 @@ describe("maskKeysInText", () => {
 })
 
 describe("registerTools 게이트 배선", () => {
+  it("잘못된 인용을 찾은 결과는 오류가 아니다: 라벨과 경고문으로 알린다", async () => {
+    const text = "대법원 2099다99999 판결"
+    for (const call of [
+      { name: "verify_citations", arguments: { text } },
+      { name: "legal_analysis", arguments: { mode: "verify_citations", text } },
+      { name: "execute_tool", arguments: { tool_name: "verify_citations", params: { text } } },
+    ]) {
+      const client = await connect({})
+      const r = await client.callTool(call)
+      expect(textOf(r)).toMatch(/^\[HALLUCINATION_DETECTED\]/)
+      expect(textOf(r)).toContain("절대로 \"검증 완료\"로 답변하지 마세요")
+      expect(r.isError).toBeFalsy()
+    }
+    // CLI 종료 코드가 쓰는 핸들러의 값은 그대로다
+    expect((await verifyCitations({} as LawApiClient, { text })).isError).toBe(true)
+  })
+
   it("상한을 넘는 인자는 도구를 부르지 않고 INVALID_PARAMETER 로 돌려준다", async () => {
     let called = 0
     const client = await connect({ getLawText: async () => { called++; return "{}" } })

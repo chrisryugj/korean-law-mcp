@@ -139,17 +139,17 @@ describe("기다려도 통과할 수 없는 배치", () => {
 describe("fallbackDeniedMessage", () => {
   it("나눠 보낼 배치는 재시도 초 없이 최대 개수와 할 일을 적는다", () => {
     const m = fallbackDeniedMessage({ ok: false, scope: "batch", calls: 25, maxBatch: 20 }, 60)
-    expect(m).toMatch(/25 tool calls.*at most 20.*[Ss]plit.*own key/)
+    expect(m).toMatch(/25 tool calls.*at most 20.*[Ss]plit.*No API key is required/)
     expect(m).not.toMatch(/retry in/i)
   })
 
   it("거부 원인과 할 일을 적는다", () => {
     expect(fallbackDeniedMessage({ ok: false, scope: "client", retryAfterSec: 15 }, 60))
-      .toMatch(/60 tool calls\/min per client.*retry in 15s.*own key/)
+      .toMatch(/60 tool calls\/min per client.*retry in 15s\. No API key is required.*optionally/)
     expect(fallbackDeniedMessage({ ok: false, scope: "minute", retryAfterSec: 3 }, 60)).toMatch(/^Shared API quota exceeded/)
-    expect(fallbackDeniedMessage({ ok: false, scope: "daily", retryAfterSec: 3 }, 60)).toMatch(/^Shared API daily cap reached/)
+    expect(fallbackDeniedMessage({ ok: false, scope: "daily", retryAfterSec: 3 }, 60)).toMatch(/^Shared API daily cap reached\. Retry in 3s\./)
     expect(fallbackDeniedMessage({ ok: false, scope: "client-daily", retryAfterSec: 9 }, 60, 3000))
-      .toMatch(/3000 tool calls per 24h per client.*Retry in 9s.*own key/)
+      .toMatch(/3000 tool calls per 24h per client.*Retry in 9s\. No API key is required/)
   })
 })
 

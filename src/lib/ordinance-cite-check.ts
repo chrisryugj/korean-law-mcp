@@ -21,6 +21,8 @@ export interface OrdinanceCite {
   hang?: number
   /** 그 조례 조의 기준일 YYYYMMDD */
   refDate: string
+  /** 이름 없이 줄임말(법·영·시행령·시행규칙)로만 적어 제1조 근거법으로 푼 인용 */
+  viaShorthand?: boolean
 }
 
 const CITE_RE = /(「([^「」]{2,60})」\s*|같은\s*법\s*(시행령|시행규칙)?\s*|(?<![가-힣])(법|영|시행령|시행규칙)\s*)제\s*(\d+)\s*조(?:\s*의\s*(\d+))?(?:\s*제\s*(\d+)\s*항)?/g
@@ -80,7 +82,7 @@ export function extractOrdinanceCites(
       // 조례 본문의 맨 "시행규칙" 은 근거법 시행규칙이다(조례 자신의 규칙은 「…조례 시행규칙」 으로 적는다)
       else if (m[4] === "시행규칙") law = baseLaw ? `${baseLaw} 시행규칙` : undefined
       if (!law) continue
-      const c: OrdinanceCite = { ordArticle: label, lawName: law, jo: Number(m[5]), branch: m[6] ? Number(m[6]) : 0, hang: m[7] ? Number(m[7]) : undefined, refDate }
+      const c: OrdinanceCite = { ordArticle: label, lawName: law, jo: Number(m[5]), branch: m[6] ? Number(m[6]) : 0, hang: m[7] ? Number(m[7]) : undefined, refDate, ...(m[4] && { viaShorthand: true }) }
       const key = `${c.ordArticle}|${c.lawName}|${c.jo}|${c.branch}|${c.hang ?? ""}`
       if (seen.has(key)) continue
       seen.add(key)
@@ -122,8 +124,10 @@ export interface CiteFinding { cite: OrdinanceCite; kind: "deleted" | "changed" 
  */
 export async function compareOrdinanceCites(
   apiClient: LawApiClient, cites: OrdinanceCite[], laws: Map<string, { lawId: string; mst: string }>, apiKey?: string,
-): Promise<{ findings: CiteFinding[]; same: number; unchecked: number }> {
+): Promise<{ findings: CiteFinding[]; same: number; unchecked: number; currentNames: Map<string, string> }> {
   const findings: CiteFinding[] = []
+  /** 인용한 이름 → 오늘 시행본의 법령명. 옛 이름으로 인용한 법령의 지금 이름을 따로 조회하지 않고 알린다 */
+  const currentNames = new Map<string, string>()
   let same = 0, unchecked = 0
   const byLaw = new Map<string, OrdinanceCite[]>()
   for (const c of cites) byLaw.set(c.lawName, [...(byLaw.get(c.lawName) ?? []), c])
@@ -132,6 +136,8 @@ export async function compareOrdinanceCites(
     if (!law?.lawId) { unchecked += list.length; continue }
     try {
       const current = JSON.parse(await apiClient.getLawText({ lawId: law.lawId, apiKey }))
+      const currentName = String(current?.법령?.기본정보?.법령명_한글 ?? "").trim()
+      if (currentName) currentNames.set(name, currentName)
       for (const c of list) {
         const text = citedText(current, c.jo, c.branch, c.hang)
         if (text === undefined) { findings.push({ cite: c, kind: "missing", when: "" }); continue }
@@ -144,5 +150,5 @@ export async function compareOrdinanceCites(
       unchecked += list.length
     }
   }
-  return { findings, same, unchecked }
+  return { findings, same, unchecked, currentNames }
 }
