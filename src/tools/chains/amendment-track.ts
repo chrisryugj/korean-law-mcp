@@ -11,6 +11,7 @@ import { runScenario, detectScenario } from "../scenarios/index.js"
 import type { ScenarioType, ScenarioContext } from "../scenarios/index.js"
 import { compareOldNew } from "../comparison.js"
 import { getArticleHistory } from "../article-history.js"
+import { joInText } from "../../lib/jo-filter.js"
 import { chainQuery, callTool } from "./shared.js"
 import { noResult, wrapResult, expiredChainResult, pushLeg, pushScenarioLeg } from "./format.js"
 import { withChainDeadline } from "./deadline.js"
@@ -78,8 +79,12 @@ export async function chainAmendmentTrack(
     if (input.toDate) extras.toDate = input.toDate
     if (input.date) extras.date = input.date
 
+    // 질의에 조를 하나 적었으면 신구대조표도 그 조만 싣는다. 종전엔 조 번호를 버리고 바뀐 조를 모두 실었다
+    const jos = joInText(input.query)
+    const jo = jos.length === 1 ? `제${jos[0].no}조${jos[0].branch ? `의${jos[0].branch}` : ""}` : undefined
+
     const [oldNew, history, sr] = await Promise.all([
-      raceDeadline(dl, callTool(compareOldNew, apiClient, { ...id, apiKey: input.apiKey })),
+      raceDeadline(dl, callTool(compareOldNew, apiClient, { ...id, ...(jo ? { jo } : {}), apiKey: input.apiKey })),
       raceDeadline(dl, wantsHistory
         ? callTool(getArticleHistory, apiClient, { lawId, apiKey: input.apiKey })
         : Promise.resolve(null)),

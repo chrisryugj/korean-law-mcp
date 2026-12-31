@@ -22,6 +22,16 @@ export function parseJoFilter(jo: string): { no: number; branch: number } | unde
   return { no, branch: branch || 0 }
 }
 
+/** 문장에 적힌 조 번호 모두 ("근로기준법 제74조의2, 제75조" → 74의2, 75). 같은 조는 한 번만 */
+export function joInText(text: string): Array<{ no: number; branch: number }> {
+  const found = new Map<string, { no: number; branch: number }>()
+  for (const m of text.matchAll(/제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,3}))?/g)) {
+    const jo = { no: Number(m[1]), branch: Number(m[2] ?? 0) }
+    found.set(`${jo.no}-${jo.branch}`, jo)
+  }
+  return [...found.values()]
+}
+
 /** 조로 읽지 못한 jo. 전체를 보여주면 사용자가 지목한 조 대신 다른 조가 답이 된다 */
 export function invalidJoResponse(jo: string): ToolResponse {
   return {
