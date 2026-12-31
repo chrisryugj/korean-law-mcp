@@ -55,6 +55,8 @@
 | `[ANNEX_BODY_UNAVAILABLE]` | 별표는 찾았지만 파일에서 본문을 얻지 못했다 | 안내된 원문 링크·파일로 확인한다 |
 | `[INVALID_PARAMETER]` | 입력이 맞지 않다(예: 사건번호 하나를 받는 `get_precedent_text`·`cite_check` 에 사건번호를 여럿 줌. 뽑은 번호와 번호마다 부를 호출을 함께 준다) | 안내대로 입력을 고쳐 다시 부른다 |
 | `[EXTERNAL_API_ERROR]` · `[RATE_LIMITED]` · `[REQUEST_TIMEOUT]` · `[PARSE_ERROR]` | 조회 실패 | 결과로 쓰지 않는다. 잠시 뒤 다시 조회한다 |
+| `[FAILED]` | 여러 조회를 묶은 도구에서 그 섹션만 조회하지 못했다. 부존재가 아니다 | 없다고 답하지 않는다. 다시 조회하거나 조회 실패로 전한다 |
+| `[HALLUCINATION_DETECTED]` | `verify_citations` 가 검증을 마쳤고 잘못된 인용을 찾았다. MCP 응답은 `isError` 가 아니며, CLI 는 종전처럼 종료 코드 1 로 끝난다 | 검증 통과로 답하지 않는다. 틀린 인용을 알린다 |
 
 검색 응답의 선택 메타데이터 `_meta.emptyConfirmed: true`는 원천 XML의 올바른 루트와
 명시적 `totalCnt=0`, `page=1`, 빈 항목을 확인했다는 뜻이다. 현재 `search_decisions`의
