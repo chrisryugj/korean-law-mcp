@@ -168,7 +168,7 @@ export const allTools: McpTool[] = [
   },
   {
     name: "get_admin_rule",
-    description: "[행정규칙] 행정규칙 전문 조회. 전문이 긴 규칙(외국환거래규정 등)은 jo(조문 단위, 예: '제9-5조', 화재안전기술기준은 절 번호 '2.7.3')·chapter(장)·keyword(본문 검색)·page(페이징) 파라미터로 부분 조회 — 파라미터 없이 호출하면 앞부분 5만 자에서 잘린다. 연혁 일련번호를 넣으면 그 시절 본문(연혁본 표시).",
+    description: "[행정규칙] 행정규칙 전문 조회. 전문이 긴 규칙(외국환거래규정 등)은 jo(조문 단위, 예: '제9-5조', 화재안전기술기준은 절 번호 '2.7.3')·chapter(장)·keyword(본문 검색)·page(페이징) 파라미터로 부분 조회 — 파라미터 없이 호출하면 앞부분 5만 자에서 잘린다. 연혁 일련번호를 넣으면 그 시절 본문(연혁본 표시). 본문이 첨부파일로만 있는 고시는 그 파일(HWP·HWPX·PDF)을 읽어 보여 준다.",
     schema: GetAdminRuleSchema,
     handler: getAdminRule
   },
@@ -568,7 +568,7 @@ export const allTools: McpTool[] = [
   },
   {
     name: "get_english_law_text",
-    description: "[영문] 영문 법령 전문.",
+    description: "[영문] 영문 법령 본문. jo(예: '74', '43-2')를 주면 그 조만.",
     schema: getEnglishLawTextSchema,
     handler: getEnglishLawText
   },
