@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [4.15.80] - 2027-01-01
+
+- `compare_old_new`: list the annexes and forms changed by the same amendment, taken from the amendment text, above the article table. The source table holds articles only, so an amendment that changed only an annex used to end in `[NOT_FOUND]` (Enforcement Decree of the Environmental Impact Assessment Act, 2026-08-18, Annex 9), and a mixed one showed no sign that forms had changed too. If the amendment text cannot be read, the result says so. Calls for a single article (`jo`) and full enactments skip the extra request. `legal_research` (`amendment_track`) shows the same list.
+- Treaty search: accept two-letter country codes in `natCd` and convert them to the ministry's numeric codes. `US` with "사회보장" returned 222 unrelated multilateral treaties and now returns the one agreement. A code that cannot be read returns `[INVALID_PARAMETER]` with the accepted forms.
+- `get_english_law_text`: show only the fields the source returns in the heading, and add the promulgation number. It used to print `N/A` five times.
+
 ## [4.15.79] - 2027-01-01
 
 - `get_english_law_text`: add `jo` to read one article (`74`, `43-2`). Only the first 50 entries were shown before, so the Labor Standards Act stopped around Article 43. `get_decision_text` takes it as `options.jo`.

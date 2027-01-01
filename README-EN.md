@@ -384,10 +384,11 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.79**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.80**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.80 | `compare_old_new` also lists the annexes and forms changed by the same amendment. Treaty search accepts country codes such as `US` and `JP`. | Environmental Impact Assessment Act Decree, 2026-08-18: no amendment found → Annex 9. Korea-US social security agreement: 222 unrelated results → 1 |
 | 4.15.79 | English statutes can be read by article number, and notices published only as attachments are read from the file. Links in search results open the public Korea Law Information Center page. | Labor Standards Act, English Article 74: not found → shown. 2027 minimum wage notice: link only → amounts included |
 | 4.15.78 | Decision search looks in the full text when no title matches, and everyday-law questions are retried with fewer words. They no longer fail when the public everyday-law server is down. | Constitutional Court search: "낙태" 0 → 15 results, "표현의 자유" 0 → 1,082 |
 | 4.15.77 | Contract review flags termination at will, one-sided price increases, clauses that bar objections, forfeited deposits and waived key money. Time comparison shows only the article named in the question. | Time comparison for Article 74 of the Labor Standards Act: 16,187 → 4,395 characters |
