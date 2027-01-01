@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [4.15.78] - 2027-01-01
+
+- `search_decisions`: outside the court precedent domain, when a query matches no title, search the full text once more, newest first, and say so at the top of the result. Constitutional Court "낙태" goes from 0 to 15 results and "표현의 자유" from 0 to 1,082. If the full-text search fails, return that error instead of `[NOT_FOUND]`. Case-number searches, lists without a query and searches with an explicit scope are unchanged, and the research chains do not run the extra search.
+- `search_life_law`: when the whole question has no match, retry with fewer words before asking the public everyday-law server, and wait for that server once for up to 6 seconds. If it does not answer, return `[NOT_FOUND]` with a hint to pass `keywords`. On 2027-01-01 that server was down and such questions ended in `[EXTERNAL_API_ERROR]` after about 25 seconds.
+- Empty results: the suggested retry no longer repeats the two words just searched.
+
 ## [4.15.77] - 2026-12-31
 
 - `verify_citations`: return a finished check that found wrong citations as a normal MCP result. The `[HALLUCINATION_DETECTED]` label and warnings stay in the text, and the CLI still exits with code 1.

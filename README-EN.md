@@ -384,10 +384,11 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.77**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.78**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.78 | Decision search looks in the full text when no title matches, and everyday-law questions are retried with fewer words. They no longer fail when the public everyday-law server is down. | Constitutional Court search: "낙태" 0 → 15 results, "표현의 자유" 0 → 1,082 |
 | 4.15.77 | Contract review flags termination at will, one-sided price increases, clauses that bar objections, forfeited deposits and waived key money. Time comparison shows only the article named in the question. | Time comparison for Article 74 of the Labor Standards Act: 16,187 → 4,395 characters |
 | 4.15.76 | Penalty lookups no longer read articles of other acts as duties, and the ordinance check also covers acts cited in the body. | Article numbers that do not exist in the act, across the penalty provisions of 80 acts: 20 → 1 |
 | 4.15.75 | Keep search terms and request text out of server logs. | Connection failures record the host name only, malformed requests the error type. |
