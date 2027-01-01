@@ -157,7 +157,7 @@
 | `get_interpretation_text` | 해석례 전문 |
 | `get_batch_articles` | 여러 조문 일괄 조회 (`laws` 배열로 복수 법령 지원) |
 | `get_article_with_precedents` | 조문 + 관련 판례 |
-| `compare_old_new` | 신구법 대조 |
+| `compare_old_new` | 신구법 대조. 개정문을 읽어 함께 바뀐 별표·서식도 적는다 |
 | `get_three_tier` | 법률→시행령→시행규칙 |
 
 ### 분석 (11개)
