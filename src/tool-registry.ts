@@ -130,7 +130,7 @@ export const allTools: McpTool[] = [
   },
   {
     name: "get_law_text",
-    description: "[법령조회] 조문 전문 조회. mst/lawId 필수, jo로 특정 조문만 가능 — jo는 '제148조의2' 같은 자연어 조문 표기를 그대로 받는다(권장). 6자리 JO 코드를 직접 쓰려면 조번호 4자리 zero-pad + 의X 2자리: 제10조의2→001002, 제234조의2→023402(234002 아님). jo='부칙' 이면 부칙 원문(시행일·경과조치, 최근 공포부터). 과거 시점 본문은 efYd 에 그 날짜를 넣으면 그날 시행 중이던 버전으로 자동 보정한다(제명이 바뀌기 전 버전 포함).",
+    description: "[법령조회] 조문 전문 조회. mst·lawId·lawName 중 하나 필수, jo로 특정 조문만 가능. jo는 '제148조의2' 같은 자연어 조문 표기를 그대로 받는다(권장). 6자리 JO 코드를 직접 쓰려면 조번호 4자리 zero-pad + 의X 2자리: 제10조의2→001002, 제234조의2→023402(234002 아님). jo='부칙' 이면 부칙 원문(시행일·경과조치, 최근 공포부터). 과거 시점 본문은 efYd 에 그 날짜를 넣으면 그날 시행 중이던 버전으로 자동 보정한다(제명이 바뀌기 전 버전 포함).",
     schema: GetLawTextSchema,
     handler: getLawText
   },
@@ -168,7 +168,7 @@ export const allTools: McpTool[] = [
   },
   {
     name: "get_admin_rule",
-    description: "[행정규칙] 행정규칙 전문 조회. 전문이 긴 규칙(외국환거래규정 등)은 jo(조문 단위, 예: '제9-5조', 화재안전기술기준은 절 번호 '2.7.3')·chapter(장)·keyword(본문 검색)·page(페이징) 파라미터로 부분 조회 — 파라미터 없이 호출하면 앞부분 5만 자에서 잘린다. 연혁 일련번호를 넣으면 그 시절 본문(연혁본 표시).",
+    description: "[행정규칙] 행정규칙 전문 조회. 전문이 긴 규칙(외국환거래규정 등)은 jo(조문 단위, 예: '제9-5조', 화재안전기술기준은 절 번호 '2.7.3')·chapter(장)·keyword(본문 검색)·page(페이징) 파라미터로 부분 조회 — 파라미터 없이 호출하면 앞부분 5만 자에서 잘린다. 연혁 일련번호를 넣으면 그 시절 본문(연혁본 표시). 본문이 첨부파일로만 있는 고시는 그 파일(HWP·HWPX·PDF)을 읽어 보여 준다.",
     schema: GetAdminRuleSchema,
     handler: getAdminRule
   },
@@ -568,7 +568,7 @@ export const allTools: McpTool[] = [
   },
   {
     name: "get_english_law_text",
-    description: "[영문] 영문 법령 전문.",
+    description: "[영문] 영문 법령 본문. jo(예: '74', '43-2')를 주면 그 조만.",
     schema: getEnglishLawTextSchema,
     handler: getEnglishLawText
   },
@@ -1047,7 +1047,9 @@ export function registerTools(
         )
         return {
           content: [{ type: "text" as const, text }],
-          isError: result.isError,
+          // 잘못된 인용을 찾은 것은 도구가 할 일을 마친 결과다. 오류로 내면 클라이언트가 실행 실패로 표시한다.
+          // 핸들러의 isError 는 CLI 종료 코드가 쓰므로 여기서만 뺀다. 라벨과 경고문은 그대로 나간다
+          isError: text.startsWith("[HALLUCINATION_DETECTED]") ? false : result.isError,
           ...(result._meta ? { _meta: result._meta } : {}),
         }
       } catch (error) {

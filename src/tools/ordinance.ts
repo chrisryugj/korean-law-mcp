@@ -9,7 +9,8 @@ import { cleanHtml } from "../lib/article-parser.js"
 import { buildJO } from "../lib/law-parser.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
-import { toArray, parseSearchXML, extractTag } from "../lib/xml-parser.js"
+import { toArray } from "../lib/xml-parser.js"
+import { pickOrdinance } from "../lib/ordinance-pick.js"
 
 export const GetOrdinanceSchema = z.object({
   ordinSeq: z.string().optional().describe("자치법규 일련번호 (검색결과의 [번호])"),
@@ -45,11 +46,8 @@ export async function getOrdinance(
     let ordinSeq = input.ordinSeq || input.id
     if (!ordinSeq) {
       // 조례명으로 찾는다. 이름이 같으면 그것, 아니면 첫 결과
-      const xml = await apiClient.searchOrdinance({ query: input.query!.replace(/\s+/g, " ").trim(), display: 10, apiKey: input.apiKey })
-      const rows = parseSearchXML(xml, "OrdinSearch", "law", c => ({ seq: extractTag(c, "자치법규일련번호"), name: extractTag(c, "자치법규명") })).items
-      const norm = (x: string) => x.replace(/\s+/g, "")
-      const pick = rows.find(r => norm(r.name) === norm(input.query!)) ?? rows.find(r => norm(r.name).includes(norm(input.query!))) ?? rows[0]
-      if (!pick?.seq) return { content: [{ type: "text", text: `[NOT_FOUND] '${input.query}' 자치법규를 찾지 못했습니다. 지자체명을 넣어 search_ordinance 로 찾으세요.` }], isError: true }
+      const pick = await pickOrdinance(apiClient, input.query!, input.apiKey)
+      if (!pick) return { content: [{ type: "text", text: `[NOT_FOUND] '${input.query}' 자치법규를 찾지 못했습니다. 지자체명을 넣어 search_ordinance 로 찾으세요.` }], isError: true }
       ordinSeq = pick.seq
     }
     const jsonText = await apiClient.getOrdinance(ordinSeq, joCode, input.apiKey)

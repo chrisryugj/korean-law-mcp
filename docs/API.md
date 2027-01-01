@@ -55,6 +55,8 @@
 | `[ANNEX_BODY_UNAVAILABLE]` | 별표는 찾았지만 파일에서 본문을 얻지 못했다 | 안내된 원문 링크·파일로 확인한다 |
 | `[INVALID_PARAMETER]` | 입력이 맞지 않다(예: 사건번호 하나를 받는 `get_precedent_text`·`cite_check` 에 사건번호를 여럿 줌. 뽑은 번호와 번호마다 부를 호출을 함께 준다) | 안내대로 입력을 고쳐 다시 부른다 |
 | `[EXTERNAL_API_ERROR]` · `[RATE_LIMITED]` · `[REQUEST_TIMEOUT]` · `[PARSE_ERROR]` | 조회 실패 | 결과로 쓰지 않는다. 잠시 뒤 다시 조회한다 |
+| `[FAILED]` | 여러 조회를 묶은 도구에서 그 섹션만 조회하지 못했다. 부존재가 아니다 | 없다고 답하지 않는다. 다시 조회하거나 조회 실패로 전한다 |
+| `[HALLUCINATION_DETECTED]` | `verify_citations` 가 검증을 마쳤고 잘못된 인용을 찾았다. MCP 응답은 `isError` 가 아니며, CLI 는 종전처럼 종료 코드 1 로 끝난다 | 검증 통과로 답하지 않는다. 틀린 인용을 알린다 |
 
 검색 응답의 선택 메타데이터 `_meta.emptyConfirmed: true`는 원천 XML의 올바른 루트와
 명시적 `totalCnt=0`, `page=1`, 빈 항목을 확인했다는 뜻이다. 현재 `search_decisions`의
@@ -105,7 +107,7 @@
 
 | 도구 | 설명 |
 |------|------|
-| `ordinance_radar` | 조례 제1조(목적)에서 근거 상위법령(법률/시행령/시행규칙)을 추출하고, 각 상위법의 현행 시행일 vs 조례 시행일을 대조해 "상위법이 조례 시행 이후 개정 → 정비 검토 대상"을 자동 플래그. `ordinSeq`(또는 `id`)나 `ordinanceName` 중 하나 필수. 본문 전체가 아닌 목적 조문만 스캔해 별표의 무관 인용(감면대상 정의 등) 과잉경보를 배제. lnkOrd 연계 API는 커버리지가 낮아 미사용 |
+| `ordinance_radar` | 조례 제1조(목적)에서 근거 상위법령(법률/시행령/시행규칙)을 추출하고, 각 상위법의 현행 시행일 vs 조례 시행일을 대조해 "상위법이 조례 시행 이후 개정 → 정비 검토 대상"을 자동 플래그. `ordinSeq`(또는 `id`)나 `ordinanceName` 중 하나 필수. 본문 전체가 아닌 목적 조문만 스캔해 별표의 무관 인용(감면대상 정의 등) 과잉경보를 배제. 제1조에 없고 본문만 인용한 법령은 있다는 것만 알리고, `bodyCites=true` 이거나 제1조에 근거법이 없으면 조회해 삭제·이동된 조와 옛 이름·폐지 법령만 알림(앞 8개 법령). lnkOrd 연계 API는 커버리지가 낮아 미사용 |
 
 ### 검색 (18개)
 
@@ -149,13 +151,13 @@
 | 도구 | 설명 |
 |------|------|
 | `get_law_text` | 법령 조문 전문. `efYd` 가 그 법령의 시행일이 아니면(오늘·사건일) 그날 시행 중이던 버전으로 보정해 조회하고 첫 줄에 밝힌다 (v4.15.0) |
-| `get_admin_rule` | 행정규칙 전문. 부분 조회 `jo`(제N조, 화재안전기술기준식 절 번호 `2.7.3`)·`chapter`·`keyword`·`page`. 연혁 일련번호면 머리말에 연혁본 표시 |
+| `get_admin_rule` | 행정규칙 전문. 부분 조회 `jo`(제N조, 화재안전기술기준식 절 번호 `2.7.3`)·`chapter`·`keyword`·`page`. 연혁 일련번호면 머리말에 연혁본 표시. 본문이 첨부파일로만 있는 고시는 그 파일을 읽어 보여 줌 |
 | `get_ordinance` | 자치법규 전문 (`jo`로 특정 조문 조회 가능) |
 | `get_precedent_text` | 판례 전문 |
 | `get_interpretation_text` | 해석례 전문 |
 | `get_batch_articles` | 여러 조문 일괄 조회 (`laws` 배열로 복수 법령 지원) |
 | `get_article_with_precedents` | 조문 + 관련 판례 |
-| `compare_old_new` | 신구법 대조 |
+| `compare_old_new` | 신구법 대조. 개정문을 읽어 함께 바뀐 별표·서식도 적는다 |
 | `get_three_tier` | 법률→시행령→시행규칙 |
 
 ### 분석 (11개)
@@ -223,7 +225,7 @@
 | `get_law_info` | 법령 기본정보 카드(조문 없음): 소관부처·대표 전화, 업무별 담당부서와 연락처, 공포·시행일, 조문별 시행일, 제개정이유, 시행예정 개정 (`lawName`·`mst`·`lawId`, `includeReason`) |
 | `search_life_law` | 찾기 쉬운 생활법령정보(법제처) 쉬운 말 해설 검색: 생활분야·관심규정해설·백문백답·판례·헌재·행정심판·해석례·생활조례 발췌와 원문 링크, 본문 전문 식별값 (`question`, `keywords`, `maxItems`, `region` 지자체 생활조례, `lang` 외국어판). 서비스키(`EASYLAW_SERVICE_KEY`)가 있으면 Open API 직접, 없으면 법제처 공개 생활법령 MCP |
 | `get_life_law` | 생활법령 본문 전문: 백문백답 답변·관련 법령(`qa`), 관심규정해설(`guide`), 생활조례 해설(`bylaw`), 외국어 생활법령(`foreign`, `withKorean`). 서비스키 필요 |
-| `search_english_law` / `get_english_law_text` | 영문법령 검색/조회 |
+| `search_english_law` / `get_english_law_text` | 영문법령 검색/조회 (`jo` 로 한 조만) |
 | `search_historical_law` / `get_historical_law` | 연혁법령 검색/조회. 검색은 법령ID 계보(`eflaw` `LID`)로 제명이 바뀌기 전 버전까지 시행일별로 모으고 제명 변천을 병기한다. 조회는 `mst` 와 `efYd` 를 함께 넘기면 분리시행 슬라이스를 정확히 집는다 (v4.15.0) |
 | `search_legal_terms` | 법령용어 사전 검색 |
 | `get_law_system_tree` | 법령체계도 + 단계별 자치법규 건수·제목별 건수. `region`(예: '광진구')을 주면 그 지자체 조례·규칙을 자치법규일련번호와 함께 |

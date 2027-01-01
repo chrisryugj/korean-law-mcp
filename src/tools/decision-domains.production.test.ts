@@ -60,7 +60,7 @@ describe("remaining decision domains: wrapped bodies", () => {
     // Actual elaw MST 248479 exposes InfSection.ancYd without an effective date.
     const fetchApi = async () => JSON.stringify({ Law: { InfSection: { lsNmEng: "CUSTOMS ACT", ancYd: "20230304" } } })
     const result = await getDecisionText({ fetchApi } as unknown as LawApiClient, { domain: "english_law", id: "001556", full: true })
-    expect(result.content[0].text).toContain("Effective Date: N/A")
+    expect(result.content[0].text).not.toContain("Effective Date")
     expect(result.content[0].text).toContain("Promulgation Date: 20230304")
   })
 })

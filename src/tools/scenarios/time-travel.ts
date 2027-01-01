@@ -13,6 +13,7 @@ import type { ScenarioContext, ScenarioResult, ScenarioSection } from "./types.j
 import type { HistoricalVersion } from "../../lib/historical-utils.js"
 import { fetchLawVersions, sameLawName, todayKst, wholeRevisionLabel, wholeRevisionsBetween } from "../../lib/law-lineage.js"
 import { dateSchema } from "../../lib/schemas.js"
+import { joInText } from "../../lib/jo-filter.js"
 import {
   changeExcerpt, diffArticles, displayJo, dot, excerptBudget, extractLawSnapshot,
   type ArticleSnapshot, type LawSnapshot,
@@ -180,7 +181,14 @@ export async function runTimeTravelScenario(ctx: ScenarioContext): Promise<Scena
   }
 
   // Step 3: diff
-  const { added, removed, modified } = diffArticles(oldArticles, newArticles)
+  const all = diffArticles(oldArticles, newArticles)
+  // 질의에 조 번호를 적었으면 그 조만 싣는다. 건수 요약은 법령 전체 그대로 둔다
+  const wanted = joInText(ctx.query)
+  const isWanted = (a: ArticleSnapshot) =>
+    wanted.length === 0 || wanted.some(w => w.no === Number(a.joNum) && w.branch === Number(a.joBranch || 0))
+  const added = all.added.filter(isWanted)
+  const removed = all.removed.filter(isWanted)
+  const modified = all.modified.filter(m => isWanted(m.cur))
 
   // Step 4: 출력
   const versionsInfo = totalCount > versions.length
@@ -203,9 +211,12 @@ export async function runTimeTravelScenario(ctx: ScenarioContext): Promise<Scena
     `시점 A: ${dot(oldVer.efYd) || oldVer.efYd} 시행 | MST ${oldVer.mst} | ${provenance(oldSnap, oldVer)} | ${oldArticles.length}개 조문\n` +
     `시점 B: ${dot(newVer.efYd) || newVer.efYd} 시행 | MST ${newVer.mst} | ${provenance(newSnap, newVer)} | ${newArticles.length}개 조문\n` +
     `${versionsInfo}\n` +
-    `요약: + ${added.length} 신설 | - ${removed.length} 삭제 | △ ${modified.length} 변경`
+    `요약: + ${all.added.length} 신설 | - ${all.removed.length} 삭제 | △ ${all.modified.length} 변경`
 
   let body = header
+  if (wanted.length > 0) {
+    body += `\n아래에는 질의에 적은 ${wanted.map(w => displayJo(String(w.no), String(w.branch))).join("·")}만 싣는다(요약 건수는 법령 전체). 다른 조까지 보려면 query 에서 조 번호를 뺀다`
+  }
 
   // 제명 변경·전부개정을 가로지르면 조번호 대조가 다른 조문끼리의 비교가 된다 — diff 앞에 밝힌다
   if (oldVer.lawNm && newVer.lawNm && !sameLawName(oldVer.lawNm, newVer.lawNm)) {
@@ -256,7 +267,8 @@ export async function runTimeTravelScenario(ctx: ScenarioContext): Promise<Scena
     // 변경 지점을 중심으로 신구대조를 실어 조문 재조회를 없앤다 (#97).
     // 조문 수에 따라 예산을 나눠 응답이 절단 한도로 밀리지 않게 한다.
     const shown = Math.min(modified.length, 30)
-    const perSide = excerptBudget(shown)
+    // 조를 골라 물었으면 그 조의 바뀐 곳을 되도록 다 싣는다
+    const perSide = wanted.length > 0 ? excerptBudget(shown, 12000, 120, 2000) : excerptBudget(shown)
     body += `\n\n[△ 변경 조문] (신구대조 발췌 — 변경 지점 중심, 조문당 ${perSide}자)`
     for (const m of modified.slice(0, 30)) {
       const ex = changeExcerpt(m.old.body, m.cur.body, perSide)
@@ -272,7 +284,15 @@ export async function runTimeTravelScenario(ctx: ScenarioContext): Promise<Scena
     if (modified.length > 30) body += `\n  ... 외 ${modified.length - 30}개`
   }
 
-  if (added.length === 0 && removed.length === 0 && modified.length === 0) {
+  for (const w of wanted) {
+    const same = (a: ArticleSnapshot) => Number(a.joNum) === w.no && Number(a.joBranch || 0) === w.branch
+    if (added.some(same) || removed.some(same) || modified.some(m => same(m.cur))) continue
+    const label = displayJo(String(w.no), String(w.branch))
+    body += newArticles.some(same)
+      ? `\n\n✓ ${label}: 두 시점 본문 동일`
+      : `\n\n[NOT_FOUND] ${label}: 두 시점의 본문에 모두 없는 조입니다`
+  }
+  if (all.added.length === 0 && all.removed.length === 0 && all.modified.length === 0) {
     body += `\n\n✓ 두 시점 본문 동일 — 조문 단위 변경 없음`
   }
 

@@ -15,15 +15,16 @@ export function sec(title: string, content: string): string {
   return `\n▶ ${title}\n${content}\n`
 }
 
-/** 부분 실패 시 사용자에게 왜 빠졌는지 알림 — LLM 환각 방지용 명시적 NOT_FOUND 마커 */
+/** 부분 실패 시 사용자에게 왜 빠졌는지 알림 — LLM 환각 방지용 명시적 마커(0건은 NOT_FOUND, 못 받은 것은 그 라벨) */
 export function secOrSkip(title: string, result: CallResult): string {
   if (!result.isError) return sec(title, result.text)
-  // 에러인 경우 왜 빠졌는지 표시 (200자까지 노출, LLM이 원인 파악 가능하게)
-  if (result.text && result.text.trim()) {
-    const snippet = result.text.length > 200 ? result.text.slice(0, 200) + "..." : result.text
-    return `\n▶ ${title} [NOT_FOUND / FAILED]\n   ⚠️ 이 섹션은 조회 실패 — LLM은 내용을 추측/생성하지 마세요.\n   사유: ${snippet}\n`
-  }
-  return `\n▶ ${title} [NOT_FOUND / FAILED]\n   ⚠️ 이 섹션은 조회 실패 — LLM은 내용을 추측/생성하지 마세요.\n`
+  const text = (result.text ?? "").trim()
+  // 0건과 조회 실패는 다른 말이다. 0건에 실패라고 적으면 있는지 모른다는 뜻이 되고, 실패에 0건이라고 적으면 없다는 뜻이 된다
+  const label = /^\[(NOT_FOUND|UNCONFIRMED|UPSTREAM_NO_DATA)\]/.exec(text)?.[1] ?? "FAILED"
+  const note = label === "NOT_FOUND" ? "검색 결과 없음" : "이 섹션은 조회를 마치지 못함(자료가 없다는 뜻이 아님)"
+  // 왜 빠졌는지 200자까지 노출한다 (LLM이 원인 파악 가능하게)
+  const reason = text ? `   사유: ${text.length > 200 ? text.slice(0, 200) + "..." : text}\n` : ""
+  return `\n▶ ${title} [${label}]\n   ⚠️ ${note}. LLM은 내용을 추측/생성하지 마세요.\n${reason}`
 }
 
 export function noResult(query: string, attempts: string[] = []): ToolResponse {

@@ -142,10 +142,20 @@ export interface RiskRule {
   name: string
   requires: string[]
   anyOf?: string[]
+  /** 낱말만으로 가리지 못하는 문구. 위 낱말 조건과 둘 중 하나만 맞아도 걸린다 */
+  pattern?: RegExp
   severity: "high" | "medium"
   description: string
   searchHints: string[]
 }
+
+// 계약을 정하는 쪽이 주어인 문장만 본다. "회원은 언제든지 해지할 수 있다"·"임차인은 언제든지 해지를 통고할 수 있다"는
+// 약한 쪽을 지키는 조항이다. 간격은 한 문장 안 60자로 묶는다(C1: 긴 입력에서도 선형)
+const STRONG_PARTY = String.raw`(?:임대인|회사|사업자|사업주|발주자|발주기관|도급인|위탁자|본사|가맹본부|(?<![가-힣])["'“‘]?갑["'”’]?)\s*(?:측\s*)?(?:은|는|이|가)\s`
+const AT_WILL = String.raw`(?:언제든지|언제라도|임의로|일방적으로|(?:사유|이유)\s*없이|(?:사유|이유)를?\s*불문|(?:통보|통지|고지|최고|협의|동의|승낙)\s*(?:절차\s*)?없이)`
+const GAP = String.raw`(?:(?!수\s*없)[^.\n]){0,60}?`
+// "이의를 제기하지 아니한 경우"처럼 조건을 적은 말은 금지가 아니다
+const CANNOT = String.raw`(?:수\s*없|못\s*한|못\s*하|않는|않기로|아니\s*한|아니\s*하)(?![가-힣]{0,2}\s*(?:경우|때|날|자))`
 
 export const RISK_RULES: RiskRule[] = [
   {
@@ -153,6 +163,7 @@ export const RISK_RULES: RiskRule[] = [
     name: "일방 해지 조항",
     requires: ["해지"],
     anyOf: ["즉시", "일방", "통보만으로", "사전 통지 없이"],
+    pattern: new RegExp(`${STRONG_PARTY}${GAP}${AT_WILL}${GAP}(?:해지|해제|해고|종료)(?:를\\s*)?(?:할|시킬)\\s*수\\s*있`),
     severity: "high",
     description: "해지 사유/절차가 불명확하거나 일방에게 과도하게 유리할 수 있음",
     searchHints: ["민법 해지 통고 기간", "근로기준법 해고 예고"],
@@ -165,6 +176,34 @@ export const RISK_RULES: RiskRule[] = [
     severity: "high",
     description: "보증금 반환 시기/조건이 불명확하면 분쟁 원인",
     searchHints: ["주택임대차보호법 보증금", "임대차 보증금 반환 판례"],
+  },
+  {
+    // 입찰·계약·이행보증금의 귀속은 국가계약법 등이 정한 절차라 뺀다
+    id: "deposit_forfeit",
+    name: "보증금 몰수",
+    requires: [],
+    pattern: new RegExp(`(?:(?<!입찰|계약|이행)보증금|계약금)[^.\\n]{0,40}?(?:몰수|귀속|(?:반환|환급)(?:하지|받지|을\\s*청구하지|을\\s*요구하지)\\s*(?:않|아니|못)|(?:반환|환급)(?:을\\s*)?청구할\\s*수\\s*없)`),
+    severity: "high",
+    description: "위약금으로 보면 부당하게 많은 금액은 법원이 감액할 수 있음(민법 제398조)",
+    searchHints: ["보증금 몰수 위약금 감액 판례", "민법 제398조 손해배상 예정"],
+  },
+  {
+    id: "claim_waiver",
+    name: "이의 제기·청구 금지",
+    requires: [],
+    pattern: new RegExp(`이의를?\\s*(?:제기)?(?:할|하지)\\s*${CANNOT}|(?:손해배상|손해의\\s*배상|보상|소송|(?<![가-힣])소)(?:을|를)?\\s*(?:청구|요구|제기)(?:할|하지)\\s*${CANNOT}`),
+    severity: "high",
+    description: "상대방이 다투거나 배상받을 권리를 미리 막는 조항. 약관이면 부당하게 불리한 소송 제기 금지 조항은 무효(약관규제법 제14조)",
+    searchHints: ["약관규제법 소송 제기 금지", "부제소 합의 효력 판례"],
+  },
+  {
+    id: "key_money_waiver",
+    name: "권리금 포기",
+    requires: [],
+    pattern: new RegExp(`권리금[^.\\n]{0,30}?(?:포기|(?:주장|청구|요구|인정)(?:할|하지)\\s*${CANNOT})`),
+    severity: "high",
+    description: "상가 임차인의 권리금 회수기회를 막는 약정은 효력이 없을 수 있음(상가임대차법 제10조의4·제15조)",
+    searchHints: ["상가임대차보호법 권리금 회수기회", "권리금 포기 특약 효력 판례"],
   },
   {
     id: "liability_exemption",
@@ -216,6 +255,7 @@ export const RISK_RULES: RiskRule[] = [
     name: "일방적 조건 변경",
     requires: [],
     anyOf: ["사전고지 없이 변경", "일방적으로 변경", "통보 없이 변경", "임의로 변경"],
+    pattern: new RegExp(`${STRONG_PARTY}${GAP}${AT_WILL}${GAP}(?:올릴|(?:인상|증액|변경|조정)(?:을\\s*)?할)\\s*수\\s*있`),
     severity: "high",
     description: "상대방 동의 없는 계약 조건 변경은 무효 가능",
     searchHints: ["약관규제법 약관변경 고지", "계약조건 일방변경 판례"],
@@ -308,6 +348,8 @@ export const RISK_RULES: RiskRule[] = [
 ]
 
 export function matchRule(rule: RiskRule, text: string): boolean {
+  if (rule.pattern?.test(text)) return true
+  if (rule.requires.length === 0 && !rule.anyOf) return false
   if (rule.requires.length > 0 && !rule.requires.every(k => text.includes(k))) {
     return false
   }

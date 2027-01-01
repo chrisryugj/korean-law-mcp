@@ -2,6 +2,43 @@
 
 ## [Unreleased]
 
+## [4.15.80] - 2027-01-01
+
+- `compare_old_new`: list the annexes and forms changed by the same amendment, taken from the amendment text, above the article table. The source table holds articles only, so an amendment that changed only an annex used to end in `[NOT_FOUND]` (Enforcement Decree of the Environmental Impact Assessment Act, 2026-08-18, Annex 9), and a mixed one showed no sign that forms had changed too. If the amendment text cannot be read, the result says so. Calls for a single article (`jo`) and full enactments skip the extra request. `legal_research` (`amendment_track`) shows the same list.
+- Treaty search: accept two-letter country codes in `natCd` and convert them to the ministry's numeric codes. `US` with "사회보장" returned 222 unrelated multilateral treaties and now returns the one agreement. A code that cannot be read returns `[INVALID_PARAMETER]` with the accepted forms.
+- `get_english_law_text`: show only the fields the source returns in the heading, and add the promulgation number. It used to print `N/A` five times.
+
+## [4.15.79] - 2027-01-01
+
+- `get_english_law_text`: add `jo` to read one article (`74`, `43-2`). Only the first 50 entries were shown before, so the Labor Standards Act stopped around Article 43. `get_decision_text` takes it as `options.jo`.
+- `get_english_law_text`: when the name lookup finds nothing, look for an act with exactly the same Korean or English name and read it by ID. "근로기준법" and "상법" used to return a page of `N/A` as a success. An act with no English text now returns `[NOT_FOUND]`.
+- `get_admin_rule`: when a notice has no article text and is published only as an attached file, read that file and show its text under the link. 5 of 39 sampled notices were like this, including the 2027 minimum wage notice. Keyword search no longer cuts the last few characters of a text.
+- Search results: links now open the public Korea Law Information Center page. They pointed to an API address that needs a key and could not be opened. Tax tribunal, customs interpretation and special administrative appeal results, which have no confirmed public page, no longer show a link.
+- `search_life_law`: when an everyday question has no match, try the term the law uses first. "월급을 못 받았어요" now searches "임금체불" instead of "월급", which listed survivor benefits for crime victims first.
+
+## [4.15.78] - 2027-01-01
+
+- `search_decisions`: outside the court precedent domain, when a query matches no title, search the full text once more, newest first, and say so at the top of the result. Constitutional Court "낙태" goes from 0 to 15 results and "표현의 자유" from 0 to 1,082. If the full-text search fails, return that error instead of `[NOT_FOUND]`. Case-number searches, lists without a query and searches with an explicit scope are unchanged, and the research chains do not run the extra search.
+- `search_life_law`: when the whole question has no match, retry with fewer words before asking the public everyday-law server, and wait for that server once for up to 6 seconds. If it does not answer, return `[NOT_FOUND]` with a hint to pass `keywords`. On 2027-01-01 that server was down and such questions ended in `[EXTERNAL_API_ERROR]` after about 25 seconds.
+- Empty results: the suggested retry no longer repeats the two words just searched.
+- `execute_tool`: accept a search term sent as `query` when the tool takes it under another name (`question`, `term`, `lawName` and similar), which used to end in `[INVALID_PARAMETER]`. Only calls that already failed are retried, and identifiers such as `id` and `mst` are never filled in. If the arguments are still wrong, the error lists the argument names the tool accepts. In 200 first calls written from the descriptions alone, failures fell from 26 to 16.
+
+## [4.15.77] - 2026-12-31
+
+- `verify_citations`: return a finished check that found wrong citations as a normal MCP result. The `[HALLUCINATION_DETECTED]` label and warnings stay in the text, and the CLI still exits with code 1.
+- `analyze_document` and `legal_research` (`document_review`): flag termination or price changes at will by the stronger party, clauses that bar objections or damage claims, forfeited deposits and waived key money. Clauses that let the weaker party leave at any time are not flagged.
+- `time_travel` and `amendment_track`: when the query names an article, show that article only. The change counts still cover the whole act.
+- Research tools: label an empty section `[NOT_FOUND]` and a section that could not be fetched `[FAILED]`, `[UNCONFIRMED]` or `[UPSTREAM_NO_DATA]`, instead of `[NOT_FOUND / FAILED]` for both.
+- Rate limit messages: say when to retry first, and that an API key is not required.
+- `get_law_text` description: state that `lawName` works in place of `mst` or `lawId`. Server instructions: point tax tribunal, customs, constitutional, treaty and English-law lookups to `search_decisions`.
+
+## [4.15.76] - 2026-12-31
+
+- `get_penalties`: leave out articles that belong to another act, back-references, exclusion clauses such as "제277조의 과태료는 제외한다" and quoted replacement text when reading which duties a penalty covers, and include the middle articles of a "제14조 내지 제16조" range. Across the penalty provisions of 80 acts (6,456 lines), article numbers that do not exist in the act fell from 20 to 1, and the remaining one is correct (#260, #261, @P4NTENG).
+- `ordinance_radar`: when the purpose article names no parent act, look up the acts cited in the body (up to eight) instead of ending with `[NO_PARENT]`. When it does name one, mention the other cited acts in one line without extra requests, and look them up with `bodyCites=true`. Only deleted or moved articles, former names and repealed acts are reported (#262, #263, @yabooung).
+- `ordinance_radar`, `get_ordinance` and `compare_ordinance_with_law`: choose the ordinance whose name matches instead of the first search hit. If none matches, `ordinance_radar` states which ordinance was checked and lists the other candidates.
+- `ordinance_radar`: treat act names that differ only in spacing as one act, and do not count an ordinance's own enforcement rule as a parent act.
+
 ## [4.15.75] - 2026-12-25
 
 - Keep search terms and request text out of server logs. Timeouts, connection failures and cancelled requests record the host name only. A malformed body records the error type, an unexpected client message records the reason without its content, and broken XML from a source records the severity only. Errors returned to the caller are unchanged.
