@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
 import { searchTreaties, getTreatyText } from "./treaties.js"
 import type { LawApiClient } from "../lib/api-client.js"
 
@@ -104,5 +104,26 @@ describe("searchTreaties: 전문 조회 안내가 조약일련번호를 가리�
     expect(t).toContain("[4037] 국가와 타방국가 국민간의 투자분쟁의 해결에 관한 협약")
     expect(t).toContain(`get_decision_text(domain="treaty", id="대괄호 안 조약일련번호")`)
     expect(t).not.toContain("treatySeq")
+  })
+})
+
+/** 법제처는 자기네 숫자 코드만 읽고, 모르는 값이면 오류 대신 나라 칸이 빈 다자조약만 준다(2027-01-01 실측: US 로 찾은 사회보장 협정 0건, 195 로는 1건) */
+describe("searchTreaties: 국가코드", () => {
+  const search = async (natCd: string) => {
+    const fetchApi = vi.fn(async (_: { extraParams: Record<string, string> }) => SEARCH_XML)
+    const r = await searchTreaties({ fetchApi } as unknown as LawApiClient, { query: "사회보장", natCd } as never)
+    return { text: r.content[0].text, isError: r.isError, sent: fetchApi.mock.calls.map(([p]) => p.extraParams.natCd) }
+  }
+
+  it.each([["US", "195"], ["jp", "100"], [" DE ", "068"], ["DO", "050"], ["CD", "040,213"], ["EU", "060,061"], ["195", "195"], ["85", "85"], ["100, 195", "100,195"]])("%s 는 %s 로 보낸다", async (given, sent) => {
+    expect((await search(given)).sent).toEqual([sent])
+  })
+
+  it.each(["USA", "미국", "ZZ"])("읽을 수 없는 코드는 보내지 않고 쓰는 법을 알린다: %s", async (given) => {
+    const { text, isError, sent } = await search(given)
+    expect(sent).toEqual([])
+    expect(isError).toBe(true)
+    expect(text).toMatch(/^\[INVALID_PARAMETER\]/)
+    expect(text).toContain("query")
   })
 })

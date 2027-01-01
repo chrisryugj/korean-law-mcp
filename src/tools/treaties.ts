@@ -2,9 +2,10 @@ import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { parseTreatyXML } from "../lib/xml-parser.js"
 import { truncateResponse } from "../lib/schemas.js"
-import { dateFilterNote, formatToolError, notFoundResponse } from "../lib/errors.js"
+import { dateFilterNote, ErrorCodes, formatToolError, LawApiError, notFoundResponse } from "../lib/errors.js"
 import { normalizeSearchScope } from "./customs-interpretations.js"
 import { fieldText } from "../lib/precedent-body.js"
+import { treatyCountryCode } from "../lib/treaty-country.js"
 
 export const searchTreatiesSchema = z.object({
   query: z.string().optional().describe("검색 키워드 (예: '투자보장', '범죄인인도')"),
@@ -32,7 +33,11 @@ export async function searchTreaties(
     }
     if (args.query) extraParams.query = args.query
     if (args.cls) extraParams.cls = args.cls
-    if (args.natCd) extraParams.natCd = args.natCd
+    if (args.natCd) {
+      const code = treatyCountryCode(String(args.natCd))
+      if (!code) throw new LawApiError(`natCd 에서 국가코드를 읽지 못했습니다: ${args.natCd}`, ErrorCodes.INVALID_PARAM, ["'US', 'JP' 같은 두 글자 코드나 법제처 숫자 코드(미국 195)로 적으세요", "또는 natCd 를 빼고 query 에 나라 이름을 넣으세요 (예: '미합중국 사회보장')"])
+      extraParams.natCd = code
+    }
     if (args.eftYd) extraParams.eftYd = args.eftYd
     if (args.concYd) extraParams.concYd = args.concYd
     if (args.sort) extraParams.sort = args.sort

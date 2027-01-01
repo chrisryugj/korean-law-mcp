@@ -11,7 +11,7 @@ describe("English law structural headings", () => {
     // Actual elaw MST 248479: headings share joNo with the following article;
     // joYn=N identifies headings, while joYn=Y identifies article records.
     const api = apiWith({ Law: {
-      InfSection: { lsNmEng: "CUSTOMS ACT", ancYd: "20230304" },
+      InfSection: { lsNmEng: "CUSTOMS ACT", ancYd: "20230304", ancNo: "19186" },
       JoSection: { Jo: [
         { joNo: "0001", joYn: "N", joCts: "CHAPTER I GENERAL PROVISIONS", chapNo: "00000100000000000000", No: "1", joBrNo: "00" },
         { joNo: "0001", joYn: "N", joCts: "SECTION 1 Common Provisions", chapNo: "00000100010000000000", No: "2", joBrNo: "00" },
@@ -23,8 +23,9 @@ describe("English law structural headings", () => {
     expect(result.isError).not.toBe(true)
     expect(text).toContain("Articles:\n\nCHAPTER I GENERAL PROVISIONS\n\nSECTION 1 Common Provisions\n\nArticle 0001\nArticle 1 (Purpose)")
     expect(text.match(/^Article 0001$/gm)).toHaveLength(1)
-    expect(text).toContain("Effective Date: N/A")
-    expect(text).toContain("Promulgation Date: 20230304")
+    // 본문 API 에는 한글명·시행일·법령구분·소관부처가 없다. 빈 칸을 N/A 로 줄줄이 내지 않고 받은 값만 낸다
+    expect(text).toMatch(/^=== CUSTOMS ACT ===\n\nBasic Information:\n {2}English Name: CUSTOMS ACT\n {2}Promulgation Date: 20230304\n {2}Promulgation No\.: 19186\n\n/)
+    expect(text).not.toContain("N/A")
   })
 
   it("preserves a wrapped single heading title and content", async () => {

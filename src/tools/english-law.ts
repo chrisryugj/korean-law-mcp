@@ -172,20 +172,22 @@ export async function getEnglishLawText(
       한글법령명: law.한글법령명 || law.법령명_한글 || inf.lsNmKor,
       시행일자: law.시행일자,
       공포일자: law.공포일자 || inf.ancYd,
+      공포번호: law.공포번호 || inf.ancNo,
       법령구분: law.법령구분,
       소관부처: law.소관부처,
     });
 
     let output = `=== ${basic.영문법령명 || "English Law"} ===\n`;
-    output += `(${basic.한글법령명 || "N/A"})\n\n`;
-
-    output += `Basic Information:\n`;
-    output += `  English Name: ${basic.영문법령명 || "N/A"}\n`;
-    output += `  Korean Name: ${basic.한글법령명 || "N/A"}\n`;
-    output += `  Effective Date: ${basic.시행일자 || "N/A"}\n`;
-    output += `  Promulgation Date: ${basic.공포일자 || "N/A"}\n`;
-    output += `  Law Type: ${basic.법령구분 || "N/A"}\n`;
-    output += `  Competent Ministry: ${basic.소관부처 || "N/A"}\n\n`;
+    if (basic.한글법령명) output += `(${basic.한글법령명})\n`;
+    output += `\nBasic Information:\n`;
+    // 신형 본문 API 는 영문명·공포일·공포번호만 준다. 받은 값만 낸다
+    const rows = {
+      "English Name": basic.영문법령명, "Korean Name": basic.한글법령명,
+      "Effective Date": basic.시행일자, "Promulgation Date": basic.공포일자, "Promulgation No.": basic.공포번호,
+      "Law Type": basic.법령구분, "Competent Ministry": basic.소관부처,
+    };
+    for (const [label, value] of Object.entries(rows)) if (value) output += `  ${label}: ${value}\n`;
+    output += `\n`;
 
     // 조문 추출: ElawService 형식 또는 Law.JoSection.Jo[] 형식
     const joSection = law.JoSection?.Jo;
