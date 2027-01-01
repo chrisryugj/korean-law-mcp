@@ -54,3 +54,30 @@ describe("영문 법령의 한 조 보기", () => {
     expect(r.content[0].text).not.toContain("Article 1 (Sample)")
   })
 })
+
+/** 2027-01-01 실측: 본문 API 에 LM=근로기준법 을 주면 법령 대신 안내 글이 온다 */
+describe("이름으로 영문 법령 보기", () => {
+  const MISS = { Law: "일치하는 영문법령이 없습니다.  영문법령명을 확인하여 주십시오." }
+  const row = (id: string, ko: string, en: string) => `<law id="1"><법령ID>${id}</법령ID><법령명한글><![CDATA[${ko}]]></법령명한글><법령명영문><![CDATA[${en}]]></법령명영문></law>`
+  const byName = (rows: string) => {
+    const fetchApi = vi.fn(async (p: { endpoint: string; extraParams: Record<string, string> }) =>
+      p.endpoint === "lawSearch.do" ? `<LawSearch><totalCnt>2</totalCnt><page>1</page>${rows}</LawSearch>` : JSON.stringify(p.extraParams.ID === "001872" ? LSA : MISS))
+    return { fetchApi } as unknown as LawApiClient
+  }
+  const rows = row("003058", "근로기준법 시행령", "ENFORCEMENT DECREE OF THE LABOR STANDARDS ACT") + row("001872", "<strong>근로기준법</strong>", "LABOR STANDARDS ACT")
+
+  it.each(["근로기준법", "Labor Standards Act"])("이름 조회가 안 되면 이름이 똑같은 법령의 번호로 다시 받는다: %s", async (lawName) => {
+    const r = await getEnglishLawText(byName(rows), { lawName, jo: "74" } as never)
+    expect(r.isError).toBeFalsy()
+    expect(r.content[0].text).toContain("Article 74 (Protection of Pregnant Women)")
+  })
+
+  it("똑같은 이름이 없으면 비슷한 법령을 대신 보여 주거나 N/A 로 채우지 않고 없다고 한다", async () => {
+    for (const args of [{ lawName: "근로기준" }, { lawId: "999999" }]) {
+      const r = await getEnglishLawText(byName(rows), args as never)
+      expect(r.isError).toBe(true)
+      expect(r.content[0].text).toMatch(/^\[NOT_FOUND\]/)
+      expect(r.content[0].text).not.toContain("N/A")
+    }
+  })
+})

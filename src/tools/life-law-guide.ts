@@ -117,6 +117,23 @@ export function shorterQueries(query: string): string[] {
   return [...new Set([...shorter, ...words.filter(w => !NOT_TOPIC.test(w))])].filter(q => q !== query).slice(0, 5)
 }
 
+/**
+ * 일상말 질문 → 생활법령이 쓰는 말. 검색이 글자 그대로 찾는 방식이라 "월급" 은 유족구조금이, "빚을" 은 동업계약이 먼저 나온다.
+ * 오른쪽 말은 2027-01-01 에 하나씩 찾아 첫 결과가 그 주제의 해설인 것만 골랐다
+ */
+const LEGAL_WORDS: Array<[RegExp, string]> = [
+  [/(?<!\S)(월급|임금|알바비|시급)[을이도은]?\s(.*\s)?(못\s?받|안\s?[주줘줬준]|밀[리렸려])/u, "임금체불"],
+  [/퇴직금[을이도은]?\s(.*\s)?(못\s?받|안\s?[주줘줬준])/u, "퇴직금 지급"],
+  [/(회사|직장|알바|가게|사장).*(잘렸|잘리|나가라|나오지\s?말|그만두라)|해고\s?(당|됐|되었|통보)/u, "부당해고"],
+  [/보증금[을이도은]?\s(.*\s)?(못\s?(돌려|받)|안\s?(돌려|[주줘줬준]))/u, "보증금 반환"],
+  [/(월세|임대료)[를가도는]?\s(.*\s)?([못안]\s?[내냈]|밀[리렸려])/u, "차임 연체"],
+  [/(빌려|꿔)\s?[준줬]\S*\s돈|돈[을도]?\s(.*\s)?(빌려|꿔)\s?[준줬]/u, "대여금"],
+  [/빚[을이도]?\s(.*\s)?(못\s?갚[겠을]|감당)/u, "개인회생"],
+  [/(윗집|아랫집|위층|아래층|옆집|이웃).*(시끄|소음|쿵쿵)/u, "층간소음"],
+  [/택배[가를도]?\s(.*\s)?(없어|분실|잃어|사라|안\s?[왔와])/u, "택배 분실"],
+  [/(?<!\S)(개|강아지|반려견)(가|에게|한테)\s(.*\s)?물[었렸려리]/u, "반려견 사고"],
+]
+
 /** 법제처 공개 생활법령 MCP 의 search_life_law (서비스키 없이) */
 async function proxySearch(args: SearchLifeLawInput, limits: { retries: number; timeout?: number } = { retries: 1 }): Promise<{ res: ToolResponse; queryUsed?: string }> {
   const body = JSON.stringify({
@@ -160,6 +177,9 @@ export async function searchLifeLaw(_apiClient: LawApiClient, args: SearchLifeLa
     if (easylawConfigured()) {
       const direct = await directAllKeyword(query, max)
       if (direct) return text(`찾기 쉬운 생활법령정보(법제처) 검색 결과 · 검색어: ${query}${direct}${FOOTER}`)
+      const legal = args.keywords?.length ? undefined : LEGAL_WORDS.find(([re]) => re.test(args.question))?.[1]
+      const byLegal = legal && await directAllKeyword(legal, max)
+      if (byLegal) return text(`찾기 쉬운 생활법령정보(법제처) 검색 결과 · 검색어: ${legal} (질문의 말로는 결과가 없어 법령에서 쓰는 말로 바꿔 찾음)\n※ 질문과 다른 내용이면 keywords 에 핵심 낱말 2~4개를 넣어 다시 찾으세요.${byLegal}${FOOTER}`)
       const shorter = shorterQueries(query)
       for (const q of shorter) {
         const found = await directAllKeyword(q, max)
@@ -172,7 +192,7 @@ export async function searchLifeLaw(_apiClient: LawApiClient, args: SearchLifeLa
         proxy = await proxySearch(args, { retries: 0, timeout: 6000 })
       } catch (error) {
         rethrowIfFatal(error)
-        return renderLifeLawResult(args, { query_used: [query, ...shorter].join(" / ") })
+        return renderLifeLawResult(args, { query_used: [query, ...(legal ? [legal] : []), ...shorter].join(" / ") })
       }
       const used = proxy.queryUsed?.replace(/\*/g, "").trim()
       if (used && used !== query) {

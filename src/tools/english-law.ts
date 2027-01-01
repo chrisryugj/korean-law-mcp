@@ -113,6 +113,33 @@ function articleCode(jo: string | number): string {
 
 const numberOf = (article: Record<string, string>) => article.조문번호 || article.조번호 || article.joNo || "";
 
+/** 영문 법령 본문. 없는 법령이면 법제처 안내 글(문자열)이 그대로 온다 */
+async function fetchEnglishLaw(apiClient: LawApiClient, extraParams: Record<string, string>, apiKey?: string): Promise<any> {
+  const responseText = await apiClient.fetchApi({ endpoint: "lawService.do", target: "elaw", type: "JSON", extraParams, apiKey });
+  let data: any;
+  try {
+    data = JSON.parse(responseText);
+  } catch (err) {
+    throw new Error("Failed to parse JSON response from API");
+  }
+  // API 응답 형식: ElawService (구형) 또는 Law (신형)
+  const law = data.ElawService || data.Law;
+  if (!law) {
+    throw new Error("영문법령을 찾을 수 없거나 응답 형식이 올바르지 않습니다.");
+  }
+  return law;
+}
+
+/** 이름(한글·영문, 띄어쓰기와 대소문자 무시)이 똑같은 영문 법령의 법령ID */
+async function findEnglishLawId(apiClient: LawApiClient, lawName: string, apiKey?: string): Promise<string | undefined> {
+  const xmlText = await apiClient.fetchApi({ endpoint: "lawSearch.do", target: "elaw", extraParams: { query: lawName, display: "100" }, apiKey });
+  const key = (name: string) => name.replace(/\s+/g, "").toLowerCase();
+  return parseSearchXML(xmlText, "", "law", content => ({
+    id: extractTag(content, "법령ID"),
+    names: [cleanHtml(extractTag(content, "법령명영문")), stripHtml(extractTag(content, "법령명한글"))],
+  })).items.find(law => law.names.some(name => key(name) === key(lawName)))?.id;
+}
+
 export async function getEnglishLawText(
   apiClient: LawApiClient,
   args: GetEnglishLawTextInput
@@ -127,25 +154,15 @@ export async function getEnglishLawText(
     if (args.mst) extraParams.MST = String(args.mst);
     if (args.lawName) extraParams.LM = String(args.lawName);
 
-    const responseText = await apiClient.fetchApi({
-      endpoint: "lawService.do",
-      target: "elaw",
-      type: "JSON",
-      extraParams,
-      apiKey: args.apiKey,
-    });
-
-    let data: any;
-    try {
-      data = JSON.parse(responseText);
-    } catch (err) {
-      throw new Error("Failed to parse JSON response from API");
+    let law = await fetchEnglishLaw(apiClient, extraParams, args.apiKey);
+    // 본문 API 의 이름 조회(LM)는 근로기준법·상법을 "일치하는 영문법령이 없습니다" 라는 글로 답한다(2027-01-01 실측, 민법은 됨).
+    // 그 글을 법령으로 읽어 모든 항목이 N/A 인 빈 결과를 정상으로 돌려줬다. 검색에서 이름이 똑같은 법령을 찾아 번호로 다시 받는다
+    if (typeof law === "string" && args.lawName) {
+      const id = await findEnglishLawId(apiClient, String(args.lawName), args.apiKey);
+      if (id) law = await fetchEnglishLaw(apiClient, { ID: id }, args.apiKey);
     }
-
-    // API 응답 형식: ElawService (구형) 또는 Law (신형)
-    const law = data.ElawService || data.Law;
-    if (!law) {
-      throw new Error("영문법령을 찾을 수 없거나 응답 형식이 올바르지 않습니다.");
+    if (typeof law === "string") {
+      return notFoundResponse(`영문 법령을 찾지 못했습니다: ${args.lawName || args.lawId || args.mst}`, ["search_english_law 로 법령명 일부를 찾아 lawId 를 얻은 뒤 다시 조회하세요", "영문본이 없는 법령일 수 있습니다. 한글본은 get_law_text 로 확인하세요"]);
     }
 
     // 신형 API: Law.InfSection에 기본정보, Law.JoSection.Jo[]에 조문
