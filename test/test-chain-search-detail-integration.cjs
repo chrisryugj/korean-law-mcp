@@ -124,7 +124,7 @@ async function testChainFullResearchSurvivesPrecedentSearchFailure(chainFullRese
 
   assert.ok(!result.isError, text)
   assert.ok(text.includes("═══ 종합 리서치: 청약철회 청구 ═══"), text)
-  assert.ok(text.includes("▶ 관련 판례 [NOT_FOUND / FAILED]"), text)
+  assert.ok(text.includes("▶ 관련 판례 [FAILED]"), text)
   assert.ok(text.includes("precedent API down"), text)
   assert.ok(text.includes("▶ 법령 해석례"), text)
 }

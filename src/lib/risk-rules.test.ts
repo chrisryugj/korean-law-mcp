@@ -7,7 +7,7 @@
  * 업스트림 호출 없이 이벤트 루프를 멈추므로 요청 한 건으로 서버 전체가 선다.
  */
 import { describe, it, expect } from "vitest"
-import { extractAmounts, extractPeriods, detectConflictsInText, detectConflicts, extractClauses } from "./risk-rules.js"
+import { extractAmounts, extractPeriods, detectConflictsInText, detectConflicts, extractClauses, matchRule, RISK_RULES } from "./risk-rules.js"
 
 // 기대치는 수 ms 다. CI 부하를 감안해 넉넉히 잡는다
 const LIMIT_MS = 200
@@ -21,6 +21,12 @@ describe("C1: 비정상 입력 10만 자도 선형 시간", () => {
   it("금액 라벨 뒤 쉼표 덩어리", () => {
     expect(elapsed(() => extractAmounts("계약금액" + ",".repeat(100_000)))).toBeLessThan(LIMIT_MS)
   })
+
+  it.each(["임대인은 ", "임대인은 언제든지 ", "보증금", "손해배상을 청구하지 ", "권리금 ", "갑은 사유 없이 해지", "이의를 제기하지 아니한 경우 "])(
+    "위험 규칙 정규식: %s 반복", unit => {
+      const text = unit.repeat(Math.ceil(100_000 / unit.length))
+      expect(elapsed(() => RISK_RULES.map(r => matchRule(r, text)))).toBeLessThan(LIMIT_MS)
+    })
 
   it("금액 라벨 반복 (숫자 없음)", () => {
     expect(elapsed(() => extractAmounts("계약금액".repeat(25_000)))).toBeLessThan(LIMIT_MS)
@@ -156,4 +162,29 @@ describe("C1: 의도한 차이", () => {
     // 종전 구현은 "하되, 원상복구"의 쉼표와 '원'을 이어 금액 ', 원'을 뽑았다
     expect(extractAmounts("보증금 반환 시기는 명도 완료 후로 하되, 원상복구 비용을 공제한다.")).toEqual([])
   })
+})
+
+describe("약한 쪽에 불리한 문구", () => {
+  const ids = (t: string) => RISK_RULES.filter(r => matchRule(r, t)).map(r => r.id)
+  it.each([
+    ["임대인은 언제든지 사유 없이 해지할 수 있고 임차인은 이의를 제기할 수 없다.", ["unilateral_termination", "claim_waiver"]],
+    ["임대인은 언제든지 차임을 20퍼센트까지 올릴 수 있으며 임차인은 이의를 제기할 수 없다.", ["claim_waiver", "unilateral_change"]],
+    ["임대인은 사전 통보 없이 계약을 해지할 수 있다.", ["unilateral_termination"]],
+    ["임차인이 중도에 해지하면 보증금 전액을 위약금으로 몰수한다.", ["deposit_forfeit", "penalty_clause"]],
+    ["임차인은 어떠한 경우에도 임대인에게 손해배상을 청구할 수 없다.", ["claim_waiver"]],
+    ["임차인은 권리금을 주장하지 않는다.", ["key_money_waiver"]],
+    ["을은 이 계약에 관하여 소를 제기하지 못한다.", ["claim_waiver"]],
+    ["“갑”은 이유를 불문하고 계약을 해제할 수 있다.", ["unilateral_termination"]],
+  ])("찾는다: %s", (text, want) => { expect(ids(text)).toEqual(want) })
+
+  it.each([
+    "회원은 언제든지 이용계약을 해지할 수 있다.",
+    "임차인은 언제든지 계약해지를 통고할 수 있다.",
+    "임대인은 정당한 사유 없이 계약을 해지할 수 없으며, 임차인이 차임을 2기 연체하면 해지할 수 있다.",
+    "회원은 언제든지 개인정보를 변경할 수 있다.",
+    "입주자의 10분의 1 이상이 서면으로 이의를 제기하지 아니한 경우에 한정하여 바꿀 수 있다.",
+    "낙찰자가 계약을 체결하지 않으면 입찰보증금은 국고에 귀속한다.",
+    "임대인은 권리금 회수를 방해하여서는 아니 된다.",
+    "이용자는 배송이 시작된 뒤에는 주문 취소를 요구할 수 없다.",
+  ])("걸지 않는다: %s", text => { expect(ids(text)).toEqual([]) })
 })

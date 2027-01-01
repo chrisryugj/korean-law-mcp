@@ -16,6 +16,7 @@ import { adminVersionAt, fetchAdminRuleHistory, pickAdminRuleGroup } from "../li
 import { adminRuleSourceUrl, buildImageOnlyWarning } from "../lib/image-only-body.js"
 import { buildPartialBody, pickPartialMode, PARTIAL_HINT } from "../lib/admin-rule-views.js"
 import { loadAdminRuleDoc, adminRuleExtrasText, adminRuleExtraBlocks, adminRuleParsed } from "../lib/admin-rule-doc.js"
+import { readAttachmentBody } from "../lib/admin-rule-attachment.js"
 
 // search_admin_rule 스키마
 export const SearchAdminRuleSchema = z.object({
@@ -166,7 +167,7 @@ export async function getAdminRule(
 ): Promise<{ content: Array<{ type: string, text: string }>, isError?: boolean }> {
   try {
     // 전문 문서 캐시 — jo → keyword → page 연속 조회 시 Open API 재호출·XML 재파싱 방지
-    const doc = await loadAdminRuleDoc(apiClient, input.id, input.apiKey)
+    let doc = await loadAdminRuleDoc(apiClient, input.id, input.apiKey)
     const { ruleName: ruleNameRaw, promDate, promNo, orgName, ruleType, joForm, efDate, revision, isCurrent } = doc
     const ruleName = ruleNameRaw || "알 수 없음"
 
@@ -179,55 +180,21 @@ export async function getAdminRule(
     if (isCurrent === "N") resultText += `⚠️ 연혁본(현행 아님) — 현행 기준 답변에는 search_admin_rule로 현행 일련번호를 다시 확인할 것\n`
     resultText += `\n---\n\n`
 
-    // 조문 추출 - <조문내용> 태그 사용
-    if (doc.joTagCount === 0) {
-      // 첨부파일 확인
-      const attachments = doc.attachmentLinks
-      if (attachments.length > 0) {
-        resultText += "[주의] 이 행정규칙은 조문 형식이 아닌 첨부파일로 제공됩니다.\n\n"
-        resultText += "첨부파일:\n"
-        for (let i = 0; i < attachments.length; i++) {
-          const link = attachments[i]
-          if (link) {
-            resultText += `   ${i + 1}. ${link}\n`
-          }
-        }
-        return {
-          content: [{
-            type: "text",
-            text: truncateResponse(resultText)
-          }]
-        }
-      }
-
-      return {
-        content: [{ type: "text", text: emptyBodyHint(input.id, ruleNameRaw, joForm) }],
-        isError: true
-      }
-    }
-
-    // 조문내용이 비어있는지 확인
+    // 조문이 없으면 첨부파일을 읽어 본문으로 쓴다
     if (!doc.hasContent) {
-      // 첨부파일 확인
-      const attachments = doc.attachmentLinks
-      if (attachments.length > 0) {
-        resultText += "[주의] 이 행정규칙은 조문 형식이 아닌 첨부파일로 제공됩니다.\n\n"
-        resultText += "첨부파일:\n"
-        for (let i = 0; i < attachments.length; i++) {
-          const link = attachments[i]
-          if (link) {
-            resultText += `   ${i + 1}. ${link}\n`
-          }
-        }
-      } else {
-        resultText += "[주의] 이 행정규칙은 조문 내용이 비어있습니다."
+      if (doc.attachments.length === 0) {
+        if (doc.joTagCount === 0) return { content: [{ type: "text", text: emptyBodyHint(input.id, ruleNameRaw, joForm) }], isError: true }
+        return { content: [{ type: "text", text: truncateResponse(resultText + "[주의] 이 행정규칙은 조문 내용이 비어있습니다.") }] }
       }
-      return {
-        content: [{
-          type: "text",
-          text: truncateResponse(resultText)
-        }]
+      resultText += "[주의] 이 행정규칙은 조문 형식이 아닌 첨부파일로 제공됩니다.\n\n첨부파일:\n"
+      doc.attachments.forEach(({ name, link }, i) => { resultText += `   ${i + 1}. ${link} (${name})\n` })
+      const file = await readAttachmentBody(doc)
+      if (!file) {
+        resultText += "\n첨부파일의 글을 읽지 못했습니다. 위 링크의 원문을 확인하세요.\n⚠️ LLM은 행정규칙 내용을 추측/생성하지 마세요.\n"
+        return { content: [{ type: "text", text: truncateResponse(resultText) }] }
       }
+      resultText += `\n아래는 첨부파일 "${file.name}"에서 읽은 글입니다. 그림 속 글자는 빠져 있습니다.\n\n`
+      doc = file.doc
     }
 
     // 이미지-only 경고 (#159) — 본문 앞에 둔다. 뒤에 붙이면 truncateResponse가

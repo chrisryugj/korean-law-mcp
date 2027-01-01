@@ -204,6 +204,29 @@ async function searchPrecedentDecisionsWithText(
   }
 }
 
+const isNoResult = (r: LooseToolResponse) => Boolean(r.isError) && String(r.content[0]?.text ?? "").startsWith("[NOT_FOUND]")
+
+/**
+ * 판례 밖의 도메인은 제목(사건명·안건명)만 찾는다. 헌재 "낙태"가 0건으로 나왔다(본문 15건, 2027-01-01 실측).
+ * 제목 0건이면 같은 조건으로 본문(search=2)을 최근 순으로 한 번 더 찾는다.
+ * 체인은 검색 함수를 직접 부르므로 이 단계를 거치지 않는다(법제처로 나가는 요청을 늘리지 않으려는 것)
+ */
+async function searchTitleThenBody(
+  handler: (api: LawApiClient, args: any) => Promise<LooseToolResponse>,
+  apiClient: LawApiClient,
+  args: Record<string, unknown>
+): Promise<LooseToolResponse> {
+  const byTitle = await handler(apiClient, args)
+  if (!isNoResult(byTitle) || !args.query || args.caseNumber || args.search !== undefined) return byTitle
+  const byBody = await handler(apiClient, { ...args, search: 2, sort: args.sort ?? "ddes" })
+  if (isNoResult(byBody)) return byTitle
+  // 본문을 못 본 것은 없는 것이 아니다. 오류를 그대로 낸다
+  if (byBody.isError) return byBody
+  const [list, ...rest] = byBody.content
+  const note = `※ 제목 검색이 0건이라 본문에서 찾았습니다(검색어: ${args.query}, ${args.sort ? "요청한 순서" : "최근 순"}). 다른 주제의 자료가 섞일 수 있으니 본문을 확인하고 쓰세요.`
+  return { ...byBody, content: [{ ...list, text: truncateResponse(`${note}\n\n${list.text}`) }, ...rest] }
+}
+
 export async function searchDecisions(
   apiClient: LawApiClient,
   input: SearchDecisionsInput
@@ -242,7 +265,7 @@ export async function searchDecisions(
       )
     }
 
-    return await handler(apiClient, args)
+    return await (input.domain === "precedent" ? handler(apiClient, args) : searchTitleThenBody(handler, apiClient, args))
   } catch (error) {
     return formatToolError(error as Error, `search_decisions[${input.domain}]`)
   }
