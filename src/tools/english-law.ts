@@ -2,7 +2,8 @@ import { z } from "zod";
 import type { LawApiClient } from "../lib/api-client.js";
 import { truncateResponse } from "../lib/schemas.js";
 import { parseSearchXML, extractTag, stripHtml, toArray } from "../lib/xml-parser.js";
-import { formatToolError, noResultHint } from "../lib/errors.js";
+import { ErrorCodes, formatToolError, LawApiError, noResultHint, notFoundResponse } from "../lib/errors.js";
+import { buildJO, formatJO } from "../lib/law-parser.js";
 import { normalizeSearchScope } from "./customs-interpretations.js";
 import { cleanHtml } from "../lib/article-parser.js";
 import { decisionFields } from "../lib/decision-fields.js";
@@ -95,10 +96,22 @@ export const getEnglishLawTextSchema = z.object({
   lawId: z.string().optional().describe("법령ID (검색 결과에서 획득)"),
   mst: z.string().optional().describe("법령일련번호 (MST)"),
   lawName: z.string().optional().describe("법령명 (영문 또는 한글)"),
+  jo: z.union([z.string(), z.number()]).optional().describe("조 번호. 그 조만 본다 (예: '74', '43-2', '제43조의2')"),
   apiKey: z.string().optional().describe("법제처 Open API 인증키(OC). 사용자가 제공한 경우 전달"),
 });
 
 export type GetEnglishLawTextInput = z.infer<typeof getEnglishLawTextSchema>;
+
+const MAX_ENTRIES = 50;
+
+/** "제43조의2", "43-2", "Article 74 (1)", "007400" → 조 4자리 + 가지 2자리. 괄호 안의 항 번호는 뗀다 */
+function articleCode(jo: string | number): string {
+  const text = String(jo).replace(/\(.*$/, "").trim();
+  if (!/\d/.test(text)) throw new LawApiError("jo 에서 조 번호를 읽지 못했습니다", ErrorCodes.INVALID_PARAM, ["'74', '43-2', '제43조의2'처럼 적으세요"]);
+  return /^\d{6}$/.test(text) ? text : buildJO(text);
+}
+
+const numberOf = (article: Record<string, string>) => article.조문번호 || article.조번호 || article.joNo || "";
 
 export async function getEnglishLawText(
   apiClient: LawApiClient,
@@ -159,12 +172,20 @@ export async function getEnglishLawText(
 
     // 조문 추출: ElawService 형식 또는 Law.JoSection.Jo[] 형식
     const joSection = law.JoSection?.Jo;
-    const articles = toArray<any>(law.조문 || law.조문목록 || joSection);
+    let articles = toArray<any>(law.조문 || law.조문목록 || joSection).map(raw => decisionFields(raw));
+    if (args.jo) {
+      const code = articleCode(args.jo);
+      articles = articles.filter(a => a.joYn !== "N" && numberOf(a).padStart(4, "0") + (a.joBrNo || "").padStart(2, "0") === code);
+      if (articles.length === 0) {
+        return notFoundResponse(`이 영문본(공포일 ${basic.공포일자 || "미상"})에서 ${formatJO(code)}를 찾지 못했습니다.`, ["현행 조문이 있는지는 한글본(get_law_text)으로 확인하세요"]);
+      }
+    } else if (articles.length > MAX_ENTRIES) {
+      output += `Only the beginning is shown. To read one article, pass jo, for example "74" or "43-2" (options.jo in get_decision_text).\n\n`;
+    }
     if (articles.length > 0) {
       output += `Articles:\n\n`;
-      for (const rawArticle of articles.slice(0, 50)) {
-        const article = decisionFields(rawArticle);
-        const articleNo = article.조문번호 || article.조번호 || article.joNo || "";
+      for (const article of articles.slice(0, MAX_ENTRIES)) {
+        const articleNo = numberOf(article);
         const articleTitle = article.조문제목_영문 || article.조문제목 || "";
         const articleContent = article.조문내용_영문 || article.조문내용 || article.joCts || "";
 
@@ -180,8 +201,8 @@ export async function getEnglishLawText(
           output += `${articleContent}\n\n`;
         }
       }
-      if (articles.length > 50) {
-        output += `\n... and ${articles.length - 50} more articles\n`;
+      if (articles.length > MAX_ENTRIES) {
+        output += `\n... and ${articles.length - MAX_ENTRIES} more articles\n`;
       }
     } else if (law.법령내용_영문 || law.법령내용) {
       output += `Content:\n${fieldText(law.법령내용_영문 || law.법령내용)}\n`;

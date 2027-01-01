@@ -568,7 +568,7 @@ export const allTools: McpTool[] = [
   },
   {
     name: "get_english_law_text",
-    description: "[영문] 영문 법령 전문.",
+    description: "[영문] 영문 법령 본문. jo(예: '74', '43-2')를 주면 그 조만.",
     schema: getEnglishLawTextSchema,
     handler: getEnglishLawText
   },

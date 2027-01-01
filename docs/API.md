@@ -225,7 +225,7 @@
 | `get_law_info` | 법령 기본정보 카드(조문 없음): 소관부처·대표 전화, 업무별 담당부서와 연락처, 공포·시행일, 조문별 시행일, 제개정이유, 시행예정 개정 (`lawName`·`mst`·`lawId`, `includeReason`) |
 | `search_life_law` | 찾기 쉬운 생활법령정보(법제처) 쉬운 말 해설 검색: 생활분야·관심규정해설·백문백답·판례·헌재·행정심판·해석례·생활조례 발췌와 원문 링크, 본문 전문 식별값 (`question`, `keywords`, `maxItems`, `region` 지자체 생활조례, `lang` 외국어판). 서비스키(`EASYLAW_SERVICE_KEY`)가 있으면 Open API 직접, 없으면 법제처 공개 생활법령 MCP |
 | `get_life_law` | 생활법령 본문 전문: 백문백답 답변·관련 법령(`qa`), 관심규정해설(`guide`), 생활조례 해설(`bylaw`), 외국어 생활법령(`foreign`, `withKorean`). 서비스키 필요 |
-| `search_english_law` / `get_english_law_text` | 영문법령 검색/조회 |
+| `search_english_law` / `get_english_law_text` | 영문법령 검색/조회 (`jo` 로 한 조만) |
 | `search_historical_law` / `get_historical_law` | 연혁법령 검색/조회. 검색은 법령ID 계보(`eflaw` `LID`)로 제명이 바뀌기 전 버전까지 시행일별로 모으고 제명 변천을 병기한다. 조회는 `mst` 와 `efYd` 를 함께 넘기면 분리시행 슬라이스를 정확히 집는다 (v4.15.0) |
 | `search_legal_terms` | 법령용어 사전 검색 |
 | `get_law_system_tree` | 법령체계도 + 단계별 자치법규 건수·제목별 건수. `region`(예: '광진구')을 주면 그 지자체 조례·규칙을 자치법규일련번호와 함께 |
