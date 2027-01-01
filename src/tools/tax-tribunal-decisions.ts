@@ -3,6 +3,7 @@ import type { LawApiClient } from "../lib/api-client.js";
 import { parseTaxTribunalXML } from "../lib/xml-parser.js";
 import { truncateResponse } from "../lib/schemas.js";
 import { dateFilterNote, formatToolError, noResultHint } from "../lib/errors.js";
+import { normalizeSearchScope } from "./customs-interpretations.js";
 import { decisionFields } from "../lib/decision-fields.js";
 
 // Tax tribunal decision search tool - Search for special administrative appeals decisions
@@ -23,7 +24,7 @@ export type SearchTaxTribunalDecisionsInput = z.infer<typeof searchTaxTribunalDe
 
 export async function searchTaxTribunalDecisions(
   apiClient: LawApiClient,
-  args: SearchTaxTribunalDecisionsInput
+  args: SearchTaxTribunalDecisionsInput & { search?: unknown }
 ): Promise<{ content: Array<{ type: string, text: string }>, isError?: boolean }> {
   try {
     const extraParams: Record<string, string> = {
@@ -36,6 +37,8 @@ export async function searchTaxTribunalDecisions(
     if (args.dpaYd) extraParams.dpaYd = args.dpaYd;
     if (args.rslYd) extraParams.rslYd = args.rslYd;
     if (args.sort) extraParams.sort = args.sort;
+    const scope = normalizeSearchScope(args.search);
+    if (scope) extraParams.search = scope;
 
     const xmlText = await apiClient.fetchApi({
       endpoint: "lawSearch.do",

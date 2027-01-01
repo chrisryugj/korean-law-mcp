@@ -3,6 +3,7 @@ import type { LawApiClient } from "../lib/api-client.js"
 import { parseInterpretationXML } from "../lib/xml-parser.js"
 import { truncateResponse, optionalDateSchema } from "../lib/schemas.js"
 import { formatToolError, noResultHint, LawApiError, ErrorCodes } from "../lib/errors.js"
+import { normalizeSearchScope } from "./customs-interpretations.js";
 import { decisionFields } from "../lib/decision-fields.js"
 
 export const searchInterpretationsSchema = z.object({
@@ -20,7 +21,7 @@ export type SearchInterpretationsInput = z.infer<typeof searchInterpretationsSch
 
 export async function searchInterpretations(
   apiClient: LawApiClient,
-  args: SearchInterpretationsInput
+  args: SearchInterpretationsInput & { search?: unknown }
 ): Promise<{ content: Array<{ type: string, text: string }>, isError?: boolean }> {
   try {
     // search_decisions는 도메인 스키마를 거치지 않고 options를 그대로 넘기므로 여기서도 형식을 확인한다.
@@ -39,6 +40,8 @@ export async function searchInterpretations(
       page: (args.page || 1).toString(),
     };
     if (args.sort) extraParams.sort = args.sort;
+    const scope = normalizeSearchScope(args.search);
+    if (scope) extraParams.search = scope;
     // 기간은 서버에 explYd로 넘긴다 (관세청 해석례와 같은 방식). 종전엔 한 페이지만 받아 로컬로 거르고
     // 총건수를 그 페이지 잔여 수로 덮어, 2024년 실제 10건을 "총 4건"(2006년 무일자 항목 포함)으로
     // 답하거나 1페이지에 해당 기간이 없으면 거짓 NOT_FOUND를 냈다 (2026-09-23 리뷰 D4, 실측 query=자동차).

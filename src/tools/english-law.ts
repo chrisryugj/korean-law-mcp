@@ -3,6 +3,7 @@ import type { LawApiClient } from "../lib/api-client.js";
 import { truncateResponse } from "../lib/schemas.js";
 import { parseSearchXML, extractTag, stripHtml, toArray } from "../lib/xml-parser.js";
 import { formatToolError, noResultHint } from "../lib/errors.js";
+import { normalizeSearchScope } from "./customs-interpretations.js";
 import { cleanHtml } from "../lib/article-parser.js";
 import { decisionFields } from "../lib/decision-fields.js";
 import { fieldText } from "../lib/precedent-body.js";
@@ -21,7 +22,7 @@ export type SearchEnglishLawInput = z.infer<typeof searchEnglishLawSchema>;
 
 export async function searchEnglishLaw(
   apiClient: LawApiClient,
-  args: SearchEnglishLawInput
+  args: SearchEnglishLawInput & { search?: unknown }
 ): Promise<{ content: Array<{ type: string, text: string }>, isError?: boolean }> {
   try {
     const extraParams: Record<string, string> = {
@@ -30,6 +31,8 @@ export async function searchEnglishLaw(
     };
     if (args.query) extraParams.query = args.query;
     if (args.sort) extraParams.sort = args.sort;
+    const scope = normalizeSearchScope(args.search);
+    if (scope) extraParams.search = scope;
 
     const xmlText = await apiClient.fetchApi({
       endpoint: "lawSearch.do",
