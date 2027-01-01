@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [4.15.79] - 2027-01-01
+
+- `get_english_law_text`: add `jo` to read one article (`74`, `43-2`). Only the first 50 entries were shown before, so the Labor Standards Act stopped around Article 43. `get_decision_text` takes it as `options.jo`.
+- `get_english_law_text`: when the name lookup finds nothing, look for an act with exactly the same Korean or English name and read it by ID. "근로기준법" and "상법" used to return a page of `N/A` as a success. An act with no English text now returns `[NOT_FOUND]`.
+- `get_admin_rule`: when a notice has no article text and is published only as an attached file, read that file and show its text under the link. 5 of 39 sampled notices were like this, including the 2027 minimum wage notice. Keyword search no longer cuts the last few characters of a text.
+- Search results: links now open the public Korea Law Information Center page. They pointed to an API address that needs a key and could not be opened. Tax tribunal, customs interpretation and special administrative appeal results, which have no confirmed public page, no longer show a link.
+- `search_life_law`: when an everyday question has no match, try the term the law uses first. "월급을 못 받았어요" now searches "임금체불" instead of "월급", which listed survivor benefits for crime victims first.
+
 ## [4.15.78] - 2027-01-01
 
 - `search_decisions`: outside the court precedent domain, when a query matches no title, search the full text once more, newest first, and say so at the top of the result. Constitutional Court "낙태" goes from 0 to 15 results and "표현의 자유" from 0 to 1,082. If the full-text search fails, return that error instead of `[NOT_FOUND]`. Case-number searches, lists without a query and searches with an explicit scope are unchanged, and the research chains do not run the extra search.
