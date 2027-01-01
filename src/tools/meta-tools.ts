@@ -98,6 +98,29 @@ export const ExecuteToolSchema = z.object({
 
 const META_TOOL_NAMES = new Set(["discover_tools", "execute_tool"])
 
+/**
+ * 검색어를 query 가 아닌 이름으로 받는 도구의 그 인자 이름. discover_tools 는 설명만 보여 줘서 Claude 는 이 자리도 query 로
+ * 보낸다(2027. 1. 1. search_life_law 네 번 중 네 번). 번호나 식별값 자리에는 검색어를 넣지 않는다.
+ */
+const SEARCH_WORD_ARGS = new Set(["question", "term", "partial", "dailyTerm", "legalTerm", "lawName"])
+
+/** 스키마 검사에 실패한 호출만 온다. 빠진 필수 인자가 검색어 하나뿐이면 query 로 온 글을 그 이름으로 옮긴다 */
+function withSearchWord(shape: z.ZodRawShape, params: Record<string, unknown>): Record<string, unknown> {
+  const missing = requiredArgs(shape).filter(name => params[name] === undefined)
+  if ("query" in shape || typeof params.query !== "string" || missing.length !== 1 || !SEARCH_WORD_ARGS.has(missing[0])) return params
+  const { query, ...rest } = params
+  return { ...rest, [missing[0]]: query }
+}
+
+const requiredArgs = (shape: z.ZodRawShape) => Object.keys(shape).filter(name => !(shape[name] as z.ZodType).isOptional())
+
+/** 이름이 틀린 호출이 다시 짐작하지 않게 받는 인자를 적는다. 보낸 값은 다시 적지 않는다 */
+function argNames(shape: z.ZodRawShape): string {
+  const required = requiredArgs(shape)
+  const names = Object.keys(shape).filter(name => name !== "apiKey" && name !== "outputPath")
+  return names.length ? `\n이 도구가 받는 인자: ${names.map(name => required.includes(name) ? `${name}(필수)` : name).join(", ")}` : ""
+}
+
 export async function executeTool(
   apiClient: LawApiClient,
   input: z.infer<typeof ExecuteToolSchema>
@@ -119,9 +142,15 @@ export async function executeTool(
   }
 
   try {
-    const parsed = tool.schema.parse(input.params)
-    checkToolInput(input.tool_name, parsed)
-    return await tool.handler(apiClient, parsed) as ToolResponse
+    const shape = tool.schema instanceof z.ZodObject ? tool.schema.shape : {}
+    let parsed = tool.schema.safeParse(input.params)
+    if (!parsed.success) parsed = tool.schema.safeParse(withSearchWord(shape, input.params))
+    if (!parsed.success) {
+      const failed = formatToolError(parsed.error, input.tool_name)
+      return { ...failed, content: [{ type: "text", text: failed.content[0].text + argNames(shape) }] }
+    }
+    checkToolInput(input.tool_name, parsed.data)
+    return await tool.handler(apiClient, parsed.data) as ToolResponse
   } catch (error) {
     return formatToolError(error as Error, input.tool_name)
   }

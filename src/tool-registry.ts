@@ -130,7 +130,7 @@ export const allTools: McpTool[] = [
   },
   {
     name: "get_law_text",
-    description: "[법령조회] 조문 전문 조회. mst/lawId 필수, jo로 특정 조문만 가능 — jo는 '제148조의2' 같은 자연어 조문 표기를 그대로 받는다(권장). 6자리 JO 코드를 직접 쓰려면 조번호 4자리 zero-pad + 의X 2자리: 제10조의2→001002, 제234조의2→023402(234002 아님). jo='부칙' 이면 부칙 원문(시행일·경과조치, 최근 공포부터). 과거 시점 본문은 efYd 에 그 날짜를 넣으면 그날 시행 중이던 버전으로 자동 보정한다(제명이 바뀌기 전 버전 포함).",
+    description: "[법령조회] 조문 전문 조회. mst·lawId·lawName 중 하나 필수, jo로 특정 조문만 가능. jo는 '제148조의2' 같은 자연어 조문 표기를 그대로 받는다(권장). 6자리 JO 코드를 직접 쓰려면 조번호 4자리 zero-pad + 의X 2자리: 제10조의2→001002, 제234조의2→023402(234002 아님). jo='부칙' 이면 부칙 원문(시행일·경과조치, 최근 공포부터). 과거 시점 본문은 efYd 에 그 날짜를 넣으면 그날 시행 중이던 버전으로 자동 보정한다(제명이 바뀌기 전 버전 포함).",
     schema: GetLawTextSchema,
     handler: getLawText
   },
@@ -1047,7 +1047,9 @@ export function registerTools(
         )
         return {
           content: [{ type: "text" as const, text }],
-          isError: result.isError,
+          // 잘못된 인용을 찾은 것은 도구가 할 일을 마친 결과다. 오류로 내면 클라이언트가 실행 실패로 표시한다.
+          // 핸들러의 isError 는 CLI 종료 코드가 쓰므로 여기서만 뺀다. 라벨과 경고문은 그대로 나간다
+          isError: text.startsWith("[HALLUCINATION_DETECTED]") ? false : result.isError,
           ...(result._meta ? { _meta: result._meta } : {}),
         }
       } catch (error) {

@@ -81,7 +81,7 @@ describe("B#11 보조 갈래의 장애는 '없음'이 아니라 '실패'로 밝�
     const res = await chainOrdinanceCompare(client, { query: "주차장 조례" })
     const text = res.content[0].text
     expect(res.isError).toBeFalsy()                          // 종전: 체인 전체가 오류 응답
-    expect(text).toContain("▶ 상위 법령 [NOT_FOUND / FAILED]")
+    expect(text).toContain("▶ 상위 법령 [FAILED]")
     expect(text).toContain("[1279715]")
   })
 
@@ -92,7 +92,7 @@ describe("B#11 보조 갈래의 장애는 '없음'이 아니라 '실패'로 밝�
     } as unknown as LawApiClient
     const res = await chainFullResearch(client, { query: "도로교통법 음주운전" })
     const text = res.content[0].text
-    expect(text).toContain("▶ 법령 본문 (기반 법령 검색) [NOT_FOUND / FAILED]")
+    expect(text).toContain("▶ 법령 본문 (기반 법령 검색) [FAILED]")
     expect(text).toContain("법제처 서버 오류")
     expect(res.isError).toBeFalsy()
   })
@@ -111,7 +111,7 @@ describe("B#11 보조 갈래의 장애는 '없음'이 아니라 '실패'로 밝�
     ].join("\n")
     const res = await chainDocumentReview(client, { text, maxClauses: 15 })
     const out = res.content[0].text
-    expect(out).toContain("▶ 근거 법령 검색 실패 [NOT_FOUND / FAILED]")
+    expect(out).toContain("▶ 근거 법령 검색 실패 [FAILED]")
     expect(out).not.toContain("▶ 근거 법령\n")
   })
 })

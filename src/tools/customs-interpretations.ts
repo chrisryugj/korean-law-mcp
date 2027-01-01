@@ -21,7 +21,7 @@ const toolNames = (target: CgmExpcTarget) =>
   TOOL_NAMES[target] ?? { search: "search_decisions[ministry]", text: "get_decision_text[ministry]" };
 
 /** 검색범위 search(1=안건명 기본, 2=본문). options 경유로 문자열 "2"가 올 수 있다 */
-function normalizeSearchScope(value: unknown): string | undefined {
+export function normalizeSearchScope(value: unknown): string | undefined {
   const text = typeof value === "number" ? String(Math.trunc(value)) : typeof value === "string" ? value.trim() : ""
   return text === "1" || text === "2" ? text : undefined
 }

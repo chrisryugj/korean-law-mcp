@@ -71,6 +71,64 @@ describe("search_life_law 직접 경로", () => {
     expect(calls.filter(u => u.includes("getSearchAllKeywordList")).length).toBe(2)
   })
 
+  /** 줄인 검색어 q 에만 결과가 있고 공개 MCP 는 응답하지 않는 상태(2027-01-01 실측: 20초 뒤 연결을 끊는다) */
+  const onlyFor = (q: string, seen: string[]) => async (url: string) => {
+    if (String(url).startsWith("https://open.easylaw.go.kr/mcp")) {
+      seen.push("MCP")
+      throw new TypeError("fetch failed")
+    }
+    const sent = new URL(String(url)).searchParams.get("txtQuery")!
+    seen.push(sent)
+    return sent === q ? ok(ALL) : ok({ totalCount: 0, items: { item: [{}] } })
+  }
+
+  it.each([
+    ["전세 보증금을 못 돌려받을 때", "전세 보증금"],
+    ["집주인이 보증금을 안 줘요", "집주인이 보증금"],
+    ["월급을 못 받았어요", "월급"],
+    ["층간소음이 심할 때", "층간소음이"],
+  ])("0건이면 공개 MCP 를 기다리지 않고 뒤 낱말부터 줄여 직접 찾는다: %s", async (question, found) => {
+    const seen: string[] = []
+    vi.stubGlobal("fetch", onlyFor(found, seen))
+    const r = await searchLifeLaw(client, { question, maxItems: 2 })
+    expect(r.isError).toBeUndefined()
+    expect(r.content[0].text).toContain(`검색어: ${found} (질문 전체로는 결과가 없어 줄여 찾음)`)
+    expect(r.content[0].text).toContain("질문과 다른 내용이면 keywords")
+    expect(seen).not.toContain("MCP")
+    expect(seen.length).toBeLessThanOrEqual(6)
+  })
+
+  it("줄여도 없고 공개 MCP 가 죽어 있으면 접속 오류 대신 0건으로 답하고, 공개 MCP 는 한 번만 부른다", async () => {
+    const seen: string[] = []
+    vi.stubGlobal("fetch", onlyFor("없음", seen))
+    const r = await searchLifeLaw(client, { question: "가나다라를 마바사할 때", maxItems: 2 })
+    expect(r.content[0].text).toContain("[NOT_FOUND]")
+    expect(r.content[0].text).toContain("keywords")
+    expect(r.content[0].text).not.toContain("fetch failed")
+    expect(seen.filter(x => x === "MCP")).toHaveLength(1)
+  })
+
+  it("주제가 아닌 말(회사에서·갑자기)만으로는 찾지 않고, 긴 사연은 줄이지 않는다", async () => {
+    for (const [question, tried] of [
+      ["회사에서 갑자기 해고당했어요", ["회사에서 갑자기 해고당했어요", "해고당했어요"]],
+      ["작은 음식점을 하는데 직원이 갑자기 그만두면서 퇴직금을 달라고 해요", ["작은 음식점 하는데 직원이 갑자기 그만두면서 퇴직금 달라고 해요"]],
+    ] as const) {
+      const seen: string[] = []
+      vi.stubGlobal("fetch", onlyFor("없음", seen))
+      const r = await searchLifeLaw(client, { question, maxItems: 2 })
+      expect(seen).toEqual([...tried, "MCP"])
+      expect(r.content[0].text).toContain("keywords")
+    }
+  })
+
+  it("직접 검색이 실패하면 0건으로 바꾸지 않고 오류로 낸다", async () => {
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ response: { header: { resultCode: "30", resultMsg: "등록되지 않은 도메인입니다." }, body: null } })))
+    const r = await searchLifeLaw(client, { question: "전세 보증금", maxItems: 2 })
+    expect(r.isError).toBe(true)
+    expect(r.content[0].text).toContain("등록되지 않은 도메인입니다.")
+    expect(r.content[0].text).not.toContain("[NOT_FOUND]")
+  })
+
   it("region 은 생활조례 해설에서 지자체로 거르고, 검색어가 0건이면 낱말 하나씩 다시 찾는다", async () => {
     const bylaw = { totalCount: 2, items: { item: [
       { rgnbyCsmodnSeq: "300", itrfldTtl: "경기도 연천군", rgnbyCsmodnTtl: "출산장려금 (경기도 연천군)", itrrlNm: "출산장려금 지원받기", itrrlExpstCn: "<p>첫째아: 100만원</p>", itrfldNo: "1", itritmNo: "1", itrrlNo: "1" },

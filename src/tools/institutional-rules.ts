@@ -3,6 +3,7 @@ import type { LawApiClient } from "../lib/api-client.js";
 import { extractTag, parseSearchXML } from "../lib/xml-parser.js";
 import { truncateResponse } from "../lib/schemas.js";
 import { formatToolError, noResultHint } from "../lib/errors.js";
+import { normalizeSearchScope } from "./customs-interpretations.js";
 import { decisionFields } from "../lib/decision-fields.js";
 
 // ========================================
@@ -54,7 +55,7 @@ function parseRuleXML(xml: string, target: TargetType) {
 
 async function searchRules(
   apiClient: LawApiClient,
-  args: { query: string; display?: number; page?: number; sort?: string; apiKey?: string },
+  args: { query: string; display?: number; page?: number; sort?: string; search?: unknown; apiKey?: string },
   target: TargetType,
   textToolName: string
 ): Promise<{ content: Array<{ type: string; text: string }>; isError?: boolean }> {
@@ -65,6 +66,8 @@ async function searchRules(
       page: (args.page || 1).toString(),
     };
     if (args.sort) extraParams.sort = args.sort;
+    const scope = normalizeSearchScope(args.search);
+    if (scope) extraParams.search = scope;
 
     const xmlText = await apiClient.fetchApi({
       endpoint: "lawSearch.do",

@@ -190,19 +190,20 @@ export async function takeWithGrace(
   }
 }
 
-const OWN_KEY = "provide your own key via 'apiKey' header (free: https://open.law.go.kr)"
+/** 키는 없어도 된다(커넥터·디렉터리 안내와 같은 말). 기다리면 풀리는 경우에는 기다리라는 말을 앞에 두고 키는 선택으로만 적는다 */
+const OWN_KEY = "No API key is required. Heavy users may optionally send their own free key (https://open.law.go.kr) in the 'apiKey' header."
 
 /** 429 본문 메시지. 에이전트가 읽고 사용자에게 옮길 수 있게 원인과 할 일을 같이 적는다 */
 export function fallbackDeniedMessage(verdict: Extract<FallbackVerdict, { ok: false }>, perClientRpm: number, perClientDaily = 0): string {
   if (verdict.scope === "batch") {
-    return `This request has ${verdict.calls} tool calls, more than the shared API key accepts in one request (at most ${verdict.maxBatch}). Waiting will not help: split the batch into requests of at most ${verdict.maxBatch} calls, or ${OWN_KEY}.`
+    return `This request has ${verdict.calls} tool calls, more than the shared API key accepts in one request (at most ${verdict.maxBatch}). Waiting will not help: split the batch into requests of at most ${verdict.maxBatch} calls. ${OWN_KEY}`
   }
   if (verdict.scope === "client-daily") {
-    return `This client used its daily share of the shared API key (${perClientDaily} tool calls per 24h per client). Retry in ${verdict.retryAfterSec}s, or ${OWN_KEY}.`
+    return `This client used its daily share of the shared API key (${perClientDaily} tool calls per 24h per client). Retry in ${verdict.retryAfterSec}s. ${OWN_KEY}`
   }
-  if (verdict.scope === "daily") return `Shared API daily cap reached. Provide your own key via 'apiKey' header (free: https://open.law.go.kr).`
+  if (verdict.scope === "daily") return `Shared API daily cap reached. Retry in ${verdict.retryAfterSec}s. ${OWN_KEY}`
   if (verdict.scope === "client") {
-    return `This client exceeded its share of the shared API key (${perClientRpm} tool calls/min per client). Slow down and retry in ${verdict.retryAfterSec}s, or ${OWN_KEY}.`
+    return `This client exceeded its share of the shared API key (${perClientRpm} tool calls/min per client). Slow down and retry in ${verdict.retryAfterSec}s. ${OWN_KEY}`
   }
-  return `Shared API quota exceeded — retry in ${verdict.retryAfterSec}s, or ${OWN_KEY}.`
+  return `Shared API quota exceeded. Retry in ${verdict.retryAfterSec}s. ${OWN_KEY}`
 }

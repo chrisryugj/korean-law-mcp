@@ -3,6 +3,7 @@ import type { LawApiClient } from "../lib/api-client.js";
 import { detcDate, parseConstitutionalXML } from "../lib/xml-parser.js";
 import { truncateResponse } from "../lib/schemas.js";
 import { formatToolError, noResultHint } from "../lib/errors.js";
+import { normalizeSearchScope } from "./customs-interpretations.js";
 import { fieldHasExactCase } from "../lib/case-citation.js";
 import { DETC_SOURCE, incompleteScanNote, scanConstitutionalCase, unconfirmedCaseResponse } from "../lib/case-number-scan.js";
 import { decisionFields } from "../lib/decision-fields.js";
@@ -28,7 +29,7 @@ export type SearchConstitutionalDecisionsInput = z.infer<typeof searchConstituti
 
 export async function searchConstitutionalDecisions(
   apiClient: LawApiClient,
-  args: SearchConstitutionalDecisionsInput
+  args: SearchConstitutionalDecisionsInput & { search?: unknown }
 ): Promise<{ content: Array<{ type: string, text: string }>, isError?: boolean }> {
   try {
     const extraParams: Record<string, string> = {
@@ -41,6 +42,8 @@ export async function searchConstitutionalDecisions(
     // nb= 결과는 기본이 사건명순이라 정확 일치가 수백 번째로 밀린다. 사건번호순이 기본이다 (#229)
     const sort = args.sort || (caseNo ? "nasc" : undefined);
     if (sort) extraParams.sort = sort;
+    const scope = normalizeSearchScope(args.search);
+    if (scope) extraParams.search = scope;
 
     const xmlText = await apiClient.fetchApi({
       endpoint: "lawSearch.do",
