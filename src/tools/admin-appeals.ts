@@ -3,6 +3,7 @@ import type { LawApiClient } from "../lib/api-client.js"
 import { parseAdminAppealXML as parseAdminAppealXMLShared } from "../lib/xml-parser.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError, noResultHint } from "../lib/errors.js"
+import { normalizeSearchScope } from "./customs-interpretations.js";
 import { decisionFields } from "../lib/decision-fields.js"
 import { compactBody, stripRepeatedSummary } from "../lib/decision-compact.js"
 
@@ -20,7 +21,7 @@ export type SearchAdminAppealsInput = z.infer<typeof searchAdminAppealsSchema>;
 
 export async function searchAdminAppeals(
   apiClient: LawApiClient,
-  args: SearchAdminAppealsInput
+  args: SearchAdminAppealsInput & { search?: unknown }
 ): Promise<{ content: Array<{ type: string, text: string }>, isError?: boolean }> {
   try {
     const extraParams: Record<string, string> = {
@@ -29,6 +30,8 @@ export async function searchAdminAppeals(
     };
     if (args.query) extraParams.query = args.query;
     if (args.sort) extraParams.sort = args.sort;
+    const scope = normalizeSearchScope(args.search);
+    if (scope) extraParams.search = scope;
 
     const xmlText = await apiClient.fetchApi({
       endpoint: "lawSearch.do",

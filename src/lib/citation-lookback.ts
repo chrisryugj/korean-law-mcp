@@ -75,8 +75,9 @@ export function beforeDefinitionParen(text: string, at: number, floor: number): 
   return m ? at - m[0].length : at
 }
 
-// 인용 바로 앞에서 낫표로 닫은 법령명. 조사("「행정사법」에서")와 마크다운 강조 표시까지
-const QUOTED_NAME_TAIL_RE = /「([^「」\n]{2,130})」\s*(?:에서|의|상)?[\s*]*$/
+// 인용 바로 앞에서 낫표(「」)·겹낫표(『』)·겹꺾쇠(【】)로 닫은 법령명(짝이 맞는 괄호만)
+const QUOTED_CORE_TAIL_RE = /(?:「([^「」\n]{2,130})」|『([^『』\n]{2,130})』|【([^【】\n]{2,130})】)$/
+const QUOTED_IN_NAME_RE = /(?:「([^「」\n]{2,130})」|『([^『』\n]{2,130})』|【([^【】\n]{2,130})】)(?=\s*(?:에서|의|상)?[\s*]*[\[(<〔]?\s*(?:제\s*\d+\s*조|별[표지]))/g
 // 서식 머리글("■ 의료법 시행규칙 [별지 제1호서식]"). 기호와 여는 괄호 사이가 통째로 법령명이다
 const FORM_HEADING_RE = /^[\s>*#|]*■\s*([^■「」\[\]<>〔〕［］【】]{2,130}?)\s*[\[<〔［【]?\s*$/
 const NAME_CHAR_RE = /[가-힣·ㆍ‧•・]/
@@ -86,26 +87,49 @@ const NAME_END_RE = /(?:법률|법|령|규칙|규정|조례|직제|준칙|세칙
 const NAME_KIND_ONLY_RE = /^(?:관계\s*)?(?:법령|명령|대통령령|총리령|[가-힣]*부령|훈령|예규|고시|지침|기준|요령|직제)$|명령$/
 const ARTICLE_IN_NAME_RE = /제\s*\d+\s*조/
 
-const wholeLawName = (raw: string | undefined): string | undefined => {
+export const wholeLawName = (raw: string | undefined): string | undefined => {
   const name = raw?.replace(/\s+/g, " ").trim()
   return name && NAME_END_RE.test(name) && !/\s법$/.test(name) && !(NAME_KIND_ONLY_RE.test(name) && !/(?:사령|본)부령$/.test(name)) ? name : undefined
 }
 
+/** lookback 끝의 낫표·겹낫표·겹꺾쇠 법령명(뒤쪽 조사·강조·공백은 선형으로 벗긴다) */
+function matchQuotedTail(lookback: string): { inner: string; startOffset: number } | undefined {
+  let end = lookback.length
+  while (end > 0 && (WHITESPACE_RE.test(lookback[end - 1]) || lookback[end - 1] === "*")) end--
+  const head = lookback.slice(0, end)
+  const stripped = head.replace(/(?:에서|의|상)$/, "")
+  let probeEnd = stripped.length
+  if (probeEnd < head.length) {
+    while (probeEnd > 0 && (WHITESPACE_RE.test(stripped[probeEnd - 1]) || stripped[probeEnd - 1] === "*")) probeEnd--
+  }
+  const probe = stripped.slice(0, probeEnd)
+  const m = probe.match(QUOTED_CORE_TAIL_RE)
+  if (!m) return undefined
+  return { inner: m[1] ?? m[2] ?? m[3], startOffset: probe.length - m[0].length }
+}
+
 /**
  * 조 번호가 든 법령명("「관세법 제68조에 따른 특별긴급관세 부과에 관한 규칙」 제3조")이 놓인 자리. 그 안의 "제68조" 는 인용이 아니라 이름의 일부다.
- * 낫표 바로 뒤에 조·별표 인용이 올 때만 그렇게 본다
+ * 낫표·겹낫표·겹꺾쇠 바로 뒤에 조·별표 인용이 올 때만 그렇게 본다
  */
 export function articleInNameRanges(text: string): Array<[number, number]> {
   const out: Array<[number, number]> = []
-  for (const m of text.matchAll(/「([^「」\n]{2,130})」(?=\s*(?:에서|의|상)?[\s*]*[\[(<〔]?\s*(?:제\s*\d+\s*조|별[표지]))/g)) {
-    if (ARTICLE_IN_NAME_RE.test(m[1]) && wholeLawName(m[1])) out.push([m.index, m.index + m[0].length])
+  for (const m of text.matchAll(QUOTED_IN_NAME_RE)) {
+    const inner = m[1] ?? m[2] ?? m[3]
+    if (ARTICLE_IN_NAME_RE.test(inner) && wholeLawName(inner)) out.push([m.index, m.index + m[0].length])
   }
   return out
 }
 
-/** 인용 바로 앞 낫표 안의 이름이 법령명 꼴이면 그 이름 전체. 숫자·쉼표·한자가 든 이름("10ㆍ27법난 …", "화재예방, 소방시설 …")도 자르지 않는다 */
+/** 인용 바로 앞 낫표·겹낫표·겹꺾쇠 안의 이름이 법령명 꼴이면 그 이름 전체. 숫자·쉼표·한자가 든 이름도 자르지 않는다 */
 export function quotedLawName(lookback: string): string | undefined {
-  return wholeLawName(lookback.match(QUOTED_NAME_TAIL_RE)?.[1])
+  return wholeLawName(matchQuotedTail(lookback)?.inner)
+}
+
+/** 글에 법령명이 낫표·겹낫표·겹꺾쇠로 감싸져 적혔는가 */
+export function isQuotedInText(text: string, lawName: string): boolean {
+  const norm = text.replace(/\s+/g, " ")
+  return norm.includes(`「${lawName}」`) || norm.includes(`『${lawName}』`) || norm.includes(`【${lawName}】`)
 }
 
 /** 서식 머리글 줄에서 별표·별지 앞의 법령명. 조 번호가 든 이름("지방자치법 제156조제1항 단서에 따른 … 규정")도 자르지 않는다 */
@@ -115,13 +139,14 @@ export function formHeadingLawName(text: string, at: number, index: TextIndex): 
 }
 
 /**
- * at 앞에서 법령명을 찾을 글의 시작. 30자 앞이되 낫표로 닫은 이름이면 여는 낫표, 낱말 가운데면 그 낱말 첫머리까지 넓힌다. 30자에서 그냥
+ * at 앞에서 법령명을 찾을 글의 시작. 30자 앞이되 낫표·겹낫표·겹꺾쇠로 닫은 이름이면 여는 괄호, 낱말 가운데면 그 낱말 첫머리까지 넓힌다. 30자에서 그냥
  * 자르면 긴 이름이 "패방지 및 국민권익위원회의 설치와 운영에 관한 법률" 처럼 되어 맞는 인용이 ⚠ 로 나왔다
  */
 export function nameWindowStart(text: string, at: number): number {
   let start = Math.max(0, at - 30)
-  const quoted = text.slice(Math.max(0, at - 150), at).match(QUOTED_NAME_TAIL_RE)
-  if (quoted && at - quoted[0].length < start) return at - quoted[0].length
+  const sliceBase = Math.max(0, at - 150)
+  const quoted = matchQuotedTail(text.slice(sliceBase, at))
+  if (quoted && sliceBase + quoted.startOffset < start) return sliceBase + quoted.startOffset
   while (start > 0 && at - start < 45 && NAME_CHAR_RE.test(text[start]) && NAME_CHAR_RE.test(text[start - 1])) start--
   return start
 }

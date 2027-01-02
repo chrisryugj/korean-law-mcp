@@ -3,6 +3,7 @@ import type { LawApiClient } from "../lib/api-client.js";
 import { truncateResponse } from "../lib/schemas.js";
 import { parseSearchXML, extractTag } from "../lib/xml-parser.js";
 import { formatToolError, noResultHint } from "../lib/errors.js";
+import { normalizeSearchScope } from "./customs-interpretations.js";
 import { decisionFields } from "../lib/decision-fields.js";
 import { fieldText } from "../lib/precedent-body.js";
 
@@ -206,7 +207,7 @@ export async function getAcrDecisionText(
 
 async function searchCommitteeDecisions(
   apiClient: LawApiClient,
-  args: { query?: string; display?: number; page?: number; sort?: string; apiKey?: string },
+  args: { query?: string; display?: number; page?: number; sort?: string; search?: unknown; apiKey?: string },
   target: string,
   committeeName: string,
   textToolName: string
@@ -218,6 +219,8 @@ async function searchCommitteeDecisions(
     };
     if (args.query) extraParams.query = args.query;
     if (args.sort) extraParams.sort = args.sort;
+    const scope = normalizeSearchScope(args.search);
+    if (scope) extraParams.search = scope;
 
     const xmlText = await apiClient.fetchApi({
       endpoint: "lawSearch.do",

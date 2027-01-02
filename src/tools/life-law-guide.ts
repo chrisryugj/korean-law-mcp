@@ -2,14 +2,16 @@
  * 찾기 쉬운 생활법령정보(easylaw.go.kr, 법제처) 해설 검색.
  *
  * 생활법령 Open API 서비스키(EASYLAW_SERVICE_KEY)가 있으면 키워드 통합검색을 직접 부르고(분류 10종, 본문 전문 식별값 포함),
- * 지자체 생활조례(region)·외국어 생활법령(lang)도 연다. 키가 없거나 직접 검색이 비면 법제처가 2026. 11. 23. 공개한
- * 생활법령 MCP(https://open.easylaw.go.kr/mcp, 인증키 없음)의 search_life_law 로 대신한다(검색어를 줄이거나 넓혀 다시 찾는다).
+ * 지자체 생활조례(region)·외국어 생활법령(lang)도 연다. 직접 검색이 비면 낱말을 줄여 다시 찾는다.
+ * 그래도 없거나 키가 없으면 법제처가 2026. 11. 23. 공개한 생활법령 MCP(https://open.easylaw.go.kr/mcp, 인증키 없음)의
+ * search_life_law 로 대신한다(검색어를 줄이거나 넓혀 다시 찾는다).
  */
 import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { fetchWithRetry } from "../lib/fetch-with-retry.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError, LawApiError, ErrorCodes } from "../lib/errors.js"
+import { rethrowIfFatal } from "../lib/fatal-errors.js"
 import { cleanHtml } from "../lib/article-parser.js"
 import type { ToolResponse } from "../lib/types.js"
 import { easylawConfigured } from "../lib/easylaw-client.js"
@@ -100,8 +102,40 @@ export function renderLifeLawResult(args: SearchLifeLawInput, r: LifeLawResult):
 const FOOTER = "\n\n발췌문은 생활법령정보의 해설입니다. 답에 쓸 때는 원문 링크를 출처로 밝히고, 인용된 조문은 현행 법령 본문으로 확인하세요."
 const text = (t: string, isError?: boolean): ToolResponse => ({ content: [{ type: "text", text: truncateResponse(t) }], ...(isError ? { isError } : {}) })
 
+/** 혼자서는 주제가 되지 못하는 말: 한 자 낱말(못·안·때), 부사, 장소·상대를 나타내는 말(회사에서·친구에게) */
+const NOT_TOPIC = /^.$|^(갑자기|계속|자꾸|너무|혹시|어떻게|얼마나|언제|어디서|누가)$|(에서|에게|한테|으로|부터|까지)$/u
+
+/**
+ * 질문 전체로 0건일 때 다시 찾을 검색어: 뒤(서술어)부터 낱말을 줄이고, 그래도 없으면 낱말 하나씩.
+ * 조사는 업스트림이 처리하므로 떼지 않는다("영업허가" 55건, "영업허" 2건). 긴 사연은 앞 낱말만 남으면
+ * 다른 주제가 되므로(퇴직금 질문이 "작은 음식점") 줄이지 않는다. 공개 MCP 와 keywords 안내에 맡긴다
+ */
+export function shorterQueries(query: string): string[] {
+  const words = query.split(/[\s?？!.,]+/u).filter(Boolean)
+  if (words.length > 6) return []
+  const shorter = words.map((_, i) => words.slice(0, words.length - i)).filter(w => !NOT_TOPIC.test(w[w.length - 1])).map(w => w.join(" "))
+  return [...new Set([...shorter, ...words.filter(w => !NOT_TOPIC.test(w))])].filter(q => q !== query).slice(0, 5)
+}
+
+/**
+ * 일상말 질문 → 생활법령이 쓰는 말. 검색이 글자 그대로 찾는 방식이라 "월급" 은 유족구조금이, "빚을" 은 동업계약이 먼저 나온다.
+ * 오른쪽 말은 2027-01-01 에 하나씩 찾아 첫 결과가 그 주제의 해설인 것만 골랐다
+ */
+const LEGAL_WORDS: Array<[RegExp, string]> = [
+  [/(?<!\S)(월급|임금|알바비|시급)[을이도은]?\s(.*\s)?(못\s?받|안\s?[주줘줬준]|밀[리렸려])/u, "임금체불"],
+  [/퇴직금[을이도은]?\s(.*\s)?(못\s?받|안\s?[주줘줬준])/u, "퇴직금 지급"],
+  [/(회사|직장|알바|가게|사장).*(잘렸|잘리|나가라|나오지\s?말|그만두라)|해고\s?(당|됐|되었|통보)/u, "부당해고"],
+  [/보증금[을이도은]?\s(.*\s)?(못\s?(돌려|받)|안\s?(돌려|[주줘줬준]))/u, "보증금 반환"],
+  [/(월세|임대료)[를가도는]?\s(.*\s)?([못안]\s?[내냈]|밀[리렸려])/u, "차임 연체"],
+  [/(빌려|꿔)\s?[준줬]\S*\s돈|돈[을도]?\s(.*\s)?(빌려|꿔)\s?[준줬]/u, "대여금"],
+  [/빚[을이도]?\s(.*\s)?(못\s?갚[겠을]|감당)/u, "개인회생"],
+  [/(윗집|아랫집|위층|아래층|옆집|이웃).*(시끄|소음|쿵쿵)/u, "층간소음"],
+  [/택배[가를도]?\s(.*\s)?(없어|분실|잃어|사라|안\s?[왔와])/u, "택배 분실"],
+  [/(?<!\S)(개|강아지|반려견)(가|에게|한테)\s(.*\s)?물[었렸려리]/u, "반려견 사고"],
+]
+
 /** 법제처 공개 생활법령 MCP 의 search_life_law (서비스키 없이) */
-async function proxySearch(args: SearchLifeLawInput): Promise<{ res: ToolResponse; queryUsed?: string }> {
+async function proxySearch(args: SearchLifeLawInput, limits: { retries: number; timeout?: number } = { retries: 1 }): Promise<{ res: ToolResponse; queryUsed?: string }> {
   const body = JSON.stringify({
     jsonrpc: "2.0",
     id: 1,
@@ -115,7 +149,7 @@ async function proxySearch(args: SearchLifeLawInput): Promise<{ res: ToolRespons
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
     body,
-    retries: 1,
+    ...limits,
   })
   if (!res.ok) throw new LawApiError(`생활법령 MCP HTTP ${res.status}`, ErrorCodes.API_ERROR, ["잠시 뒤 다시 시도하세요"])
   const parsed = parseLifeLawResponse(await res.text())
@@ -143,8 +177,23 @@ export async function searchLifeLaw(_apiClient: LawApiClient, args: SearchLifeLa
     if (easylawConfigured()) {
       const direct = await directAllKeyword(query, max)
       if (direct) return text(`찾기 쉬운 생활법령정보(법제처) 검색 결과 · 검색어: ${query}${direct}${FOOTER}`)
-      // 직접 검색이 비면 공개 MCP 로 검색어를 줄이거나 넓혀 찾고, 그 검색어로 다시 직접 받는다(분류가 더 많다)
-      const proxy = await proxySearch(args)
+      const legal = args.keywords?.length ? undefined : LEGAL_WORDS.find(([re]) => re.test(args.question))?.[1]
+      const byLegal = legal && await directAllKeyword(legal, max)
+      if (byLegal) return text(`찾기 쉬운 생활법령정보(법제처) 검색 결과 · 검색어: ${legal} (질문의 말로는 결과가 없어 법령에서 쓰는 말로 바꿔 찾음)\n※ 질문과 다른 내용이면 keywords 에 핵심 낱말 2~4개를 넣어 다시 찾으세요.${byLegal}${FOOTER}`)
+      const shorter = shorterQueries(query)
+      for (const q of shorter) {
+        const found = await directAllKeyword(q, max)
+        if (found) return text(`찾기 쉬운 생활법령정보(법제처) 검색 결과 · 검색어: ${q} (질문 전체로는 결과가 없어 줄여 찾음)\n※ 질문과 다른 내용이면 keywords 에 핵심 낱말 2~4개를 넣어 다시 찾으세요.${found}${FOOTER}`)
+      }
+      // 줄여도 없으면 공개 MCP 로 검색어를 넓혀 찾고, 그 검색어로 다시 직접 받는다(분류가 더 많다).
+      // 공개 MCP 가 응답하지 않으면(2027-01-01, 20초 뒤 연결을 끊음) 오류가 아니라 직접 검색 0건으로 답한다
+      let proxy: Awaited<ReturnType<typeof proxySearch>>
+      try {
+        proxy = await proxySearch(args, { retries: 0, timeout: 6000 })
+      } catch (error) {
+        rethrowIfFatal(error)
+        return renderLifeLawResult(args, { query_used: [query, ...(legal ? [legal] : []), ...shorter].join(" / ") })
+      }
       const used = proxy.queryUsed?.replace(/\*/g, "").trim()
       if (used && used !== query) {
         const again = await directAllKeyword(used, max)

@@ -70,6 +70,11 @@ describe("keywordView — 긴 조문의 발췌 창", () => {
     expect(body.length).toBeLessThan(2900)
   })
 
+  it("글 끝 가까이에서 찾으면 마지막 줄의 금액을 중간에서 자르지 않는다", () => {
+    const body = "적용 기준\n" + "가나다라마바사\n".repeat(900) + "복구비 산정기준 금액은 57,600천원이다."
+    expect(keywordView(parseAdminRuleArticles(body), "복구비", 10, body)).toContain("57,600천원이다.")
+  })
+
   it("조문 체계 없는 본문(절 단위)도 매칭 부분을 발췌한다", () => {
     const nftc = ["2.1 일반", ...Array.from({ length: 60 }, () => "  설치 기준은 다음과 같이 한다. ".repeat(3)), "  수평거리는 2.1 m 이하로 한다."].join("\n")
     const text = keywordView(parseAdminRuleArticles(nftc), "수평거리", 10, nftc)

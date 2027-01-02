@@ -34,14 +34,14 @@ export interface AdminRuleDoc {
   addenda: string[] | null
   /** <별표내용> 태그가 있으면 [제목, 내용(이미지 표식 치환)] 들, 없으면 null */
   annexes: Array<{ title: string, content: string }> | null
-  /** 첨부파일링크 원문(빈 값 포함 — 출력 번호를 종전과 맞춘다) */
-  attachmentLinks: string[]
   attachments: Array<{ name: string, link: string }>
   imgInfo: ImageOnlyBody
   /** 제·개정이유 (신구대조 폴백) */
   revisionReason: string
   /** 조문 파싱 결과 — 첫 부분 조회 때 채운다 */
   parsed?: ParsedAdminRule
+  /** 조문이 없는 규칙에서 첨부파일의 글을 본문으로 넣은 문서 — 처음 읽을 때 채운다 */
+  fromFile?: { name: string, doc: AdminRuleDoc }
 }
 
 /**
@@ -135,7 +135,6 @@ function parseAdminRuleXml(xmlText: string): AdminRuleDoc {
     articlesText: articleParts.map(markInlineImages).join("\n\n"),
     addenda: addendaRaw.length ? addendaRaw.filter(Boolean) : null,
     annexes: annexRaw.length ? annexRaw.map((c, i) => ({ title: annexTitles[i] || "", content: c ? markInlineImages(c) : "" })) : null,
-    attachmentLinks: links,
     attachments: links.map((l, i) => ({ name: names[i]?.trim() || `첨부 ${i + 1}`, link: l.trim() })).filter(a => a.link),
     // 이미지-only 판정은 표식 치환 전 원문으로 (#159)
     imgInfo: analyzeImageOnlyBody(`${articleParts.join("\n")}\n${annexRaw.filter(Boolean).join("\n")}`),

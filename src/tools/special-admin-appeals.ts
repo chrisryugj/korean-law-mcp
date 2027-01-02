@@ -3,6 +3,7 @@ import type { LawApiClient } from "../lib/api-client.js";
 import { parseTaxTribunalXML } from "../lib/xml-parser.js";
 import { truncateResponse } from "../lib/schemas.js";
 import { formatToolError, noResultHint } from "../lib/errors.js";
+import { normalizeSearchScope } from "./customs-interpretations.js";
 import { decisionFields } from "../lib/decision-fields.js";
 
 // ========================================
@@ -25,7 +26,7 @@ const baseTextSchema = {
 
 async function searchSpecialAppeals(
   apiClient: LawApiClient,
-  args: { query?: string; display?: number; page?: number; sort?: string; apiKey?: string },
+  args: { query?: string; display?: number; page?: number; sort?: string; search?: unknown; apiKey?: string },
   target: string,
   label: string,
   textToolName: string
@@ -37,6 +38,8 @@ async function searchSpecialAppeals(
     };
     if (args.query) extraParams.query = args.query;
     if (args.sort) extraParams.sort = args.sort;
+    const scope = normalizeSearchScope(args.search);
+    if (scope) extraParams.search = scope;
 
     const xmlText = await apiClient.fetchApi({
       endpoint: "lawSearch.do",

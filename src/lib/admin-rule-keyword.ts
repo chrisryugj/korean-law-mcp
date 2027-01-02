@@ -31,9 +31,10 @@ function excerptAround(text: string, kw: string, max: number): string {
   if (text.length <= max) return text
   const at = Math.max(0, text.indexOf(kw))
   let start = Math.max(0, Math.min(at - Math.floor(max / 3), text.length - max))
+  const toTextEnd = start + max >= text.length // 아래에서 줄 머리로 당긴 만큼 글 끝이 잘리지 않게
   const lineStart = text.lastIndexOf("\n", start) + 1
   if (at + kw.length <= lineStart + max) start = lineStart // 줄 머리로 당겨도 매칭이 창 안에 있을 때만
-  let end = Math.min(text.length, start + max)
+  let end = toTextEnd ? text.length : start + max
   const lineEnd = text.lastIndexOf("\n", end)
   if (end < text.length && lineEnd > at + kw.length) end = lineEnd
   const firstLineEnd = text.indexOf("\n")

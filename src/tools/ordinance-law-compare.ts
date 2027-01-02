@@ -6,7 +6,8 @@
 import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { CIRCLED_DIGITS, cleanHtml } from "../lib/article-parser.js"
-import { toArray, parseSearchXML, extractTag } from "../lib/xml-parser.js"
+import { toArray } from "../lib/xml-parser.js"
+import { pickOrdinance } from "../lib/ordinance-pick.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
 import { invalidJoResponse, parseJoFilter } from "../lib/jo-filter.js"
@@ -39,10 +40,7 @@ export async function compareOrdinanceWithLaw(apiClient: LawApiClient, input: Co
     if (input.jo && !want) return invalidJoResponse(input.jo)
     let seq = input.ordinSeq
     if (!seq) {
-      const xml = await apiClient.searchOrdinance({ query: input.query!.replace(/\s+/g, " ").trim(), display: 10, apiKey: input.apiKey })
-      const rows = parseSearchXML(xml, "OrdinSearch", "law", c => ({ seq: extractTag(c, "자치법규일련번호"), name: extractTag(c, "자치법규명") })).items
-      const k = (x: string) => x.replace(/\s+/g, "")
-      seq = (rows.find(r => k(r.name) === k(input.query!)) ?? rows[0])?.seq
+      seq = (await pickOrdinance(apiClient, input.query!, input.apiKey))?.seq
       if (!seq) return { content: [{ type: "text", text: `[NOT_FOUND] '${input.query}' 자치법규를 찾지 못했습니다.` }], isError: true }
     }
     const svc = JSON.parse(await apiClient.getOrdinance(seq, undefined, input.apiKey))?.LawService

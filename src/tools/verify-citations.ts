@@ -20,7 +20,7 @@ import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { buildJO } from "../lib/law-parser.js"
-import { findLaws, looseMatchLawName, nameKey, pickRepealed, searchLawHistory, INTERPUNCT_CHARS, type LawInfo } from "../lib/law-search.js"
+import { findLaws, looseMatchLawName, nameKey, NON_LAW_BEOP_RE, pickRepealed, searchLawHistory, INTERPUNCT_CHARS, type LawInfo } from "../lib/law-search.js"
 import { searchShortFirst } from "../lib/law-name-search.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { lawCache } from "../lib/cache.js"
@@ -31,9 +31,10 @@ import { hoLabel } from "../lib/citation-ho.js"
 import { judgeArticle } from "../lib/citation-article-judge.js"
 import { annexTitleIs, findRuleSafely, isRuleFirstName, isRuleName, isRuleOnlyName, type RuleBook, type RuleLookup } from "../lib/citation-rulebook.js"
 import { enumerationTail, isEnumerationGap } from "../lib/citation-enum.js"
-import { bracketedStatuteInClause } from "../lib/bracketed-statute.js"
-import { articleInNameRanges, beforeDefinitionParen, capturedTailOf, formHeadingLawName, indexText, nameWindowStart, quotedLawName, tableCellBefore } from "../lib/citation-lookback.js"
+import { bracketedRuleInClause, bracketedStatuteInClause } from "../lib/bracketed-statute.js"
+import { articleInNameRanges, beforeDefinitionParen, capturedTailOf, formHeadingLawName, indexText, isQuotedInText, nameWindowStart, quotedLawName, tableCellBefore } from "../lib/citation-lookback.js"
 import { doubtfulBefore, expandAbbreviation, lawAbbreviation, soleStatute } from "../lib/law-abbreviation.js"
+import { createLawAliasResolver } from "../lib/law-alias.js"
 import { ANNEX_CITE_REGEX, ANNEX_LINK_GAP_REGEX, annexDisplay, annexInnerAfter, annexParenLength, isAnnexTitle, readAnnexGroup, withoutListedAnnex, type AnnexCitation } from "../lib/citation-annex.js"
 import { AnnexIndexShapeError, judgeAnnexCitation, parseAnnexIndex, type AnnexEntry } from "../lib/citation-annex-index.js"
 import { verifyCaseCitations } from "../lib/case-citation.js"
@@ -66,7 +67,7 @@ interface ParsedCitation {
   titleBeforeUnit?: boolean
   /** 인용 바로 뒤 같은 문장(숫자 대조용) */
   claimText?: string
-  /** 줄임말("법"·"영")이 가리키는 법을 글에서 추정했다 */
+  /** 줄임말("법"·"영")이나 지시어("이 조례"·"본 기준")가 가리키는 법령을 글에서 추정했다 */
   guessed?: boolean
 }
 
@@ -75,11 +76,11 @@ interface ParsedCitation {
 const ARTICLE_REGEX = /(?:제\s*(\d+)\s*조(?:\s*의\s*(\d+))?|같은\s*(조|항)(?=\s*제\s*\d+\s*[항호]))(?:\s*제\s*(\d+)\s*항)?(?:\s*제\s*(\d+)\s*호(?:\s*의\s*(\d+))?)?/g
 // 조 제목 괄호 뒤의 항·호. "제21조(처분의 사전 통지) 제1항" (#244)
 const TITLE_THEN_UNIT_REGEX = /^\s*\([^()\n]{1,40}\)\s*(?:제\s*(\d+)\s*항)?(?:\s*제\s*(\d+)\s*호(?:\s*의\s*(\d+))?)?/
-// "같은 영" 은 앞의 시행령이다(#244)
-const DECREE_ANAPHORA_TAIL_REGEX = /(?:^|[^가-힣])같은\s*영\s*$/
-// "같은 규칙"·"같은 조례 시행규칙" 은 앞에 든 그 종류의 규정이다. 법령명으로 검색하면 없는 법령(✗)이 됐다
-const RULE_ANAPHORA_TAIL_REGEX = /(?:^|[^가-힣])(?:같은|동)\s*(조례|규칙|규정|직제|지침|기준|고시|훈령|예규)(\s*시행규칙)?\s*$/
-const RULE_KIND_REGEX = /(조례|규칙|규정|직제|지침|기준|고시|훈령|예규)$/
+// "같은 영"·"동 영" 은 앞의 시행령이다(#244)
+const DECREE_ANAPHORA_TAIL_REGEX = /(?:^|[^가-힣])(?:같은|동)\s*영\s*$/
+// "같은 규칙"·"이 기준"·"본 고시"·"같은 조례 시행규칙" 은 앞에 든 그 종류의 규정이다. 법령명으로 검색하면 없는 법령(✗)이 됐다
+const RULE_ANAPHORA_TAIL_REGEX = /(?:^|[^가-힣])(?:같은|동|이|본)\s*(조례|규칙|규정|직제|지침|기준|고시|훈령|예규|요령)(\s*시행규칙)?\s*$/
+const RULE_KIND_REGEX = /(조례|규칙|규정|직제|지침|기준|고시|훈령|예규|요령)$/
 
 // 조문 인용 앞 창(citation-lookback 의 nameWindowStart)에서 법령명 스캔: "XX법/법률/시행령/시행규칙/규칙/규정/조례"와 "○○ 직제"·"○○강령"·"○○통칙"·"공무원임용령"으로
 // 끝나는 것. "법령 제3조"·"대통령령 제3조" 처럼 종류만 적은 말은 뺀다.
@@ -91,8 +92,8 @@ const LAW_NAME_REGEX = new RegExp(
 
 const NAME_OUTSIDE_RE = new RegExp(`[^가-힣${INTERPUNCT_CHARS}\\s]`)
 
-// 법령명 앞에 붙는 한국어 접속사·부사·수식어 제거 — "또한 상법" → "상법"
-const LAW_NAME_STOPWORDS = /^(또한|그리고|하며|따라서|따라|위해|위하여|의한|의하여|따른|해당|관련|이에|아울러|본|이|저|그|또|및|또는|혹은|한편|더불어|이어|이는|즉|결국|결과적으로|실제로|특히|와|과|내지)\s+/u
+// 법령명 앞에 붙는 한국어 접속사·부사·수식어 제거 — "또한 상법"·"및 본 조례" → "상법"·"조례"
+const LAW_NAME_STOPWORDS = /^(?:(?:또한|그리고|하며|따라서|따라|위해|위하여|의한|의하여|따른|해당|관련|이에|아울러|본|이|저|그|또|및|또는|혹은|한편|더불어|이어|이는|즉|결국|결과적으로|실제로|특히|와|과|내지)\s+)+/u
 
 // 그 자체로는 법령명이 될 수 없는 접미사 어절. 후보 축약이 앞 어절을 다 떼고 나면
 // 이런 토큰만 남는데("같은 법 시행규칙" → "시행규칙"), 검색에 넣으면 어떤 문서에서든
@@ -144,13 +145,14 @@ export function lawNameCandidates(lawName: string): string[] {
 export function lawNameFromCitationContext(lookbackRaw: string): string | undefined {
   const quoted = quotedLawName(lookbackRaw)
   if (quoted) return quoted
-  // 낫표 뒤 조사("「행정사법」에서 제2조")와 마크다운 강조 표시("공원녹지법 **제49조")도 벗긴다(#244)
-  const lookback = lookbackRaw.replace(/([」』])\s*(?:에서|의|상)\s*$/, "$1").replace(/[\s」』】〕>*]+$/, "")
+  // 낫표·겹낫표·겹꺾쇠 뒤 조사("「행정사법」에서 제2조")와 마크다운 강조 표시("공원녹지법 **제49조")도 벗긴다(#244)
+  const lookback = lookbackRaw.replace(/([」』】])\s*(?:에서|의|상)\s*$/, "$1").replace(/[\s」』】〕>*]+$/, "")
   const m = lookback.match(LAW_NAME_REGEX)
   if (!m) return undefined
   const name = m[1].replace(/\s+/g, " ").trim().replace(LAW_NAME_STOPWORDS, "").trim()
-  // 문장 낱말 뒤의 맨 "법"("상태에 따라 법 제25조")은 어느 법인지 모른다. 법령명은 "법"을 띄어 쓰지 않는다(#244, 전에는 ✗ 법령 없음)
-  return name.length >= 2 && !/\s법$/.test(name) && !BARE_RULE_TAIL_REGEX.test(name) ? name : undefined
+  const lastWord = name.split(/\s+/).pop() ?? ""
+  // 문장 낱말 뒤의 맨 "법"("상태에 따라 법 제25조")이나 법령명이 아닌 "…방법"·"위법"·"본법" 낱말은 어느 법인지 모른다
+  return name.length >= 2 && !/\s법$/.test(name) && !BARE_RULE_TAIL_REGEX.test(name) && !NON_LAW_BEOP_RE.test(lastWord) ? name : undefined
 }
 // "인증수수료는 규칙 제90조"·"이 경우 조례 제5조" 의 규칙·조례도 어느 것인지 모른다. 현행 법령 5,655개에 이렇게 끝나는 이름은 없다
 const BARE_RULE_TAIL_REGEX = /(?:[은는를]|(?<!마)을|[회자사부처]가|[인관장단원청]이|경우)\s(?:규칙|규정|조례)$/
@@ -203,8 +205,8 @@ function extractClaimTitle(after: string): string | undefined {
   return t
 }
 
-/** 인용 뒤 같은 문장의 끝. 마침표·줄바꿈·다음 조문 인용·다음 낫표 이름(#244). 숫자 사이 점("1.5배")은 소수점이라 끊지 않는다 */
-const SENTENCE_END_REGEX = /(?<!\d)\.|\.(?!\d)|[。!?\n「]|제\s*\d+\s*조/
+/** 인용 뒤 같은 문장의 끝. 마침표·줄바꿈·다음 조문 인용·다음 낫표/겹낫표 이름(#244). 숫자 사이 점("1.5배")은 소수점이라 끊지 않는다 */
+const SENTENCE_END_REGEX = /(?<!\d)\.|\.(?!\d)|[。!?\n「『]|제\s*\d+\s*조/
 /** 인용 바로 뒤에 삭제라고 적었다("제13조 삭제 <2020. 6. 9.>", "[별지 제13호서식] 삭제", "제5조를 삭제하고"). 삭제된 조문·서식이면 맞는 말이다 */
 const SAYS_DELETED_REGEX = /^\s*(?:[을를은는이가]\s*)?[<〈(\[]?\s*삭제/
 /** 점 찍은 날짜("2024. 3. 1."·"2024.3.1."·"2024. 3."). 문장 끝을 찾기 전에 같은 길이의 공백으로 가린다 */
@@ -212,7 +214,7 @@ const DOTTED_DATE_REGEX = /(?<!\d)\d{4}\.[ \t]*\d{1,2}\.(?:[ \t]*\d{1,2}\.)?/g
 
 // 같은 문장 앞 인용에 이어 낱말 뒤 괄호에 조만 든 인용("…징수할 수 없도록 규정하고 있으며, 이를 위반하면 시정명령(제63조제1항)의 대상")은
 // 앞 인용의 법령이다(#244 b d062). 사이에 문장 끝·줄바꿈·낫표나 법령 낱말("질서위반행위규제법상")이 있으면 잇지 않는다
-const PAREN_ARTICLE_GAP_REGEX = /^[^.!?。\n「」『』]*[가-힣]\(\s*$/
+const PAREN_ARTICLE_GAP_REGEX = /^[^.!?。\n「」『』【】]*[가-힣]\(\s*$/
 const LAW_WORD_REGEX = /[가-힣](?:법률?|시행령|시행규칙|규칙|조례)[은는이가을를의에상과와도]?(?![가-힣])/
 
 /** "법"·"영" 줄임말이 가리킬 법률. 줄임말을 읽지 않은 판독의 법령명과 낫표 안 법령명으로 정한다 */
@@ -246,6 +248,8 @@ function scanCitations(
   const annexSeen = new Set<string>()
   // 줄 시작·빈 줄 자리. 인용마다 앞 글을 다시 훑지 않는다(긴 글에서 시간이 글 길이의 제곱으로 늘었다, #244)
   const textIndex = indexText(text)
+  // 문서 내 명시 약칭 정의("(이하 "법"이라 한다)" 등) — 법률이 여럿인 글에서도 정의 이후 인용을 해소한다
+  const aliases = createLawAliasResolver(text, textIndex)
   // "같은 법"·"동법" 조응 해소용 — 문서 순서대로 순회하므로 직전에 추출된 법령명을 들고 간다.
   let antecedent: string | undefined
   let antecedentEnd = 0
@@ -308,9 +312,20 @@ function scanCitations(
     }
     const sameKind = lookback.match(RULE_ANAPHORA_TAIL_REGEX)
     if (sameKind) {
+      const existing = lastOfKind.get(sameKind[1])
+      const hasFresh = !!existing && !textIndex.paragraphBreak(existing.end, at)
+      const bracketed = bracketedRuleInClause(text.slice(prevEnd, at), sameKind[1], !hasFresh)
+      if (bracketed) lastOfKind.set(sameKind[1], { name: bracketed.name, end: prevEnd + bracketed.index })
       const before = lastOfKind.get(sameKind[1])
-      if (!before || textIndex.paragraphBreak(before.end, at)) return undefined
-      return sameKind[2] ? `${before.name} 시행규칙` : before.name
+      if (before && !textIndex.paragraphBreak(before.end, at)) {
+        // "이 조례"·"본 기준" 은 확인할 글 자신을 가리킬 수도 있어, 앞에 든 규정으로 본 것은 짐작으로 적는다
+        if (/(?:이|본)\s*[가-힣]+(?:\s*시행규칙)?\s*$/.test(sameKind[0])) guess = true
+        return sameKind[2] ? `${before.name} 시행규칙` : before.name
+      }
+      // 같은 문단에 앞 규정이 없더라도 "(이하 "이 기준"이라 한다)"·"(이하 "고시"라 한다)" 로 명시 정의돼 있으면 그 규정을 쓴다
+      const aliased = aliases.resolve(nameEnd, lookback, undefined) ?? aliases.resolve(nameEnd, sameKind[1], sameKind[1])
+      if (aliased) return sameKind[2] ? `${aliased} 시행규칙` : aliased
+      return undefined
     }
     if (anaphora) {
       // 앞 인용 뒤 같은 절 안에서 조 번호 없이 낫표로만 든 법률을 가리킨다(#246, `「건축법」에 따른 건축물로서 같은 법 제11조`)
@@ -346,20 +361,26 @@ function scanCitations(
       guess = prevGuess
       return prevLawName
     }
-    let lawName = lawNameFromCitationContext(listedAnnex ?? lookback)
-    const abbr = lawAbbreviation(lookback, lawName)
-    if (abbr) {
-      // 법령명 바로 뒤 나열(`「폐기물관리법」 제68조제3항제1호, 시행령 제38조의4`)이면 그 법령, 아니면 글에 하나뿐인 법률(#244)
-      const listed = cell === undefined && prevEnd > 0 && lookbackStart === prevEnd && !!prevLawName &&
-        isEnumerationGap(lookback.replace(/[\s*]+$/, "").slice(0, -abbr.length))
-      if (!listed && at < doubtful) orphanAbbr = true
-      const base = listed ? prevLawName : statute ?? undefined
-      if (base) {
-        lawName = expandAbbreviation(abbr, base)
-        guess = listed ? prevGuess : orphanAbbr
+    const contextSlice = listedAnnex ?? lookback
+    let lawName = lawNameFromCitationContext(contextSlice)
+    const aliased = aliases.resolve(nameEnd, contextSlice, quotedLawName(contextSlice))
+    if (aliased) {
+      lawName = aliased
+    } else {
+      const abbr = lawAbbreviation(lookback, lawName)
+      if (abbr) {
+        // 법령명 바로 뒤 나열(`「폐기물관리법」 제68조제3항제1호, 시행령 제38조의4`)이면 그 법령, 아니면 글에 하나뿐인 법률(#244)
+        const listed = cell === undefined && prevEnd > 0 && lookbackStart === prevEnd && !!prevLawName &&
+          isEnumerationGap(lookback.replace(/[\s*]+$/, "").slice(0, -abbr.length))
+        if (!listed && at < doubtful) orphanAbbr = true
+        const base = listed ? prevLawName : statute ?? undefined
+        if (base) {
+          lawName = expandAbbreviation(abbr, base)
+          guess = listed ? prevGuess : orphanAbbr
+        }
+        // 별표 인용은 줄임말을 못 푼 앞 글("의 해당 항·호와 시행령")을 법령명으로 검색하지 않는다. 조 인용은 종전대로 둔다
+        else if (annex) lawName = undefined
       }
-      // 별표 인용은 줄임말을 못 푼 앞 글("의 해당 항·호와 시행령")을 법령명으로 검색하지 않는다. 조 인용은 종전대로 둔다
-      else if (annex) lawName = undefined
     }
     // "같은 법" 은 법률만 가리킨다(ordinance-cite-check 와 같이): 조례·규칙·규정 인용은 선행 법령명을 바꾸지 않는다
     if (lawName && STATUTE_NAME_REGEX.test(lawName.replace(SUBORDINATE_SUFFIX_REGEX, "").trim())) {
@@ -600,8 +621,8 @@ async function resolveCitedName(
   history: (query: string) => Promise<LawInfo[] | undefined>,
   apiKey?: string
 ): Promise<LawResolution> {
-  // 낫표로 감싼 이름은 그 자체가 전부라 앞 낱말을 떼어 보지 않는다
-  const quoted = text.replace(/\s+/g, " ").includes(`「${lawName}」`)
+  // 낫표·겹낫표·겹꺾쇠로 감싼 이름은 그 자체가 전부라 앞 낱말을 떼어 보지 않는다
+  const quoted = isQuotedInText(text, lawName)
   const names = quoted ? [lawName] : lawNameCandidates(lawName).filter((c, i) => i === 0 || !FRAGMENT_HEAD_RE.test(c))
   const findRule = () => findRuleSafely(apiClient, names, quoted, apiKey)
   // 법령 이름 하나로 정해지지 않으면, 낱말을 떼며 법령을 더 찾기 전에 본다
@@ -789,7 +810,7 @@ async function verifyInPriorityOrder(
 }
 
 /**
- * 원문 표기를 보고 ✗ 를 고친다. 줄임말이 가리키는 법을 추정한 인용은 없다고 단정하지 않고(⚠), 원문이 스스로 삭제라고 적은 조·항·호는 맞는 말이다(✓).
+ * 원문 표기를 보고 ✗ 를 고친다. 가리키는 법령을 추정한 인용은 없다고 단정하지 않고(⚠), 원문이 스스로 삭제라고 적은 조·항·호는 맞는 말이다(✓).
  * ✗ 한 줄이면 답 전체가 [HALLUCINATION_DETECTED] 가 된다
  */
 function weighAgainstText(cite: { guessed?: boolean; claimText?: string }, line: string): string {
@@ -798,7 +819,7 @@ function weighAgainstText(cite: { guessed?: boolean; claimText?: string }, line:
     return `✓${line.slice(1).replace("[DELETED] ", "").replace(/ 현행 법령에 없는 .*$/, "")} 원문의 삭제 표기와 같음`
   }
   if (!cite.guessed) return line
-  return `⚠${line.slice(1).replace(/\[[A-Z_]+\] /, "")}. 줄임말이 가리키는 법령이 글에 먼저 나오지 않아 추정한 결과임 (다른 법령이면 그 이름을 적을 것)`
+  return `⚠${line.slice(1).replace(/\[[A-Z_]+\] /, "")}. 줄임말이나 '이 조례' 같은 말이 가리키는 법령을 글에서 추정한 결과임 (다른 법령이면 그 이름을 적을 것)`
 }
 
 async function verifyOne(
@@ -1005,7 +1026,7 @@ export async function verifyCitations(
     const annexWarn = annexCount("⚠")
     const annexRepealed = annexCount("⌛")
 
-    // 환각 감지 시 isError=true로 LLM이 "검증 통과"로 오인하지 못하게 차단.
+    // 환각을 찾으면 isError=true: CLI 종료 코드가 이 값을 쓴다. MCP 응답에서는 registerTools 가 빼고 라벨로 알린다.
     // 폐지 법령(⌛)은 실존했으므로 환각이 아님 — failCount에 포함되지 않는다.
     const hasHallucination = failCount > 0 || annexFail > 0 || cases.fail > 0
 
