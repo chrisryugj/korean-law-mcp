@@ -11,10 +11,10 @@ const STATUTE_RE = /(?:법|법률)$/
 const NAME_END_RE = /(?:법률|법|령|규칙|규정|조례)$/
 // 앞이 한글이 아닌 자리의 줄임말. "의료법"·"도로교통법시행령" 의 끝 글자는 줄임말이 아니다
 const ABBREV_TAIL_RE = /(?:^|[^가-힣])(법|영|시행령|시행규칙)$/
-const BRACKETED_RE = /「([^「」\n]{2,60})」/g
+const BRACKETED_RE = /(?:「([^「」\n]{2,80})」|『([^『』\n]{2,80})』|【([^【】\n]{2,80})】)/g
 const KEY_RE = new RegExp(`[\\s${INTERPUNCT_CHARS}]`, "g")
 
-/** 글에 나온 법률이 하나뿐이면 그 이름. names 는 글에서 읽은 법령명이고, 조 인용 없이 낫표로만 든 법령명도 센다 */
+/** 글에 나온 법률이 하나뿐이면 그 이름. names 는 글에서 읽은 법령명이고, 조 인용 없이 괄호로만 든 법령명도 센다 */
 export function soleStatute(names: Array<string | undefined>, text: string): string | undefined {
   const found = new Map<string, string>()
   const note = (name: string) => {
@@ -22,7 +22,7 @@ export function soleStatute(names: Array<string | undefined>, text: string): str
     if (STATUTE_RE.test(base)) found.set(base.replace(KEY_RE, ""), base)
   }
   for (const n of names) if (n) note(n)
-  for (const m of text.matchAll(BRACKETED_RE)) note(m[1].trim())
+  for (const m of text.matchAll(BRACKETED_RE)) note((m[1] ?? m[2] ?? m[3]).trim())
   return found.size === 1 ? [...found.values()][0] : undefined
 }
 
@@ -33,7 +33,7 @@ export function soleStatute(names: Array<string | undefined>, text: string): str
 export function doubtfulBefore(text: string, statute: string): number {
   const chars = [...statute.replace(KEY_RE, "")].map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
   const name = chars.join(`[\\s${INTERPUNCT_CHARS}]*`)
-  const cited = new RegExp(`${name}[\\s」』*]*(?:시행령|시행규칙)?[\\s」』*\\[(<〔]*(?:제\\s*\\d+\\s*조|별[표지])`)
+  const cited = new RegExp(`${name}[\\s」』】*]*(?:시행령|시행규칙)?[\\s」』】*\\[(<〔]*(?:제\\s*\\d+\\s*조|별[표지])`)
   return cited.test(text) ? -1 : text.search(new RegExp(name))
 }
 

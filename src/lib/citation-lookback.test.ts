@@ -3,7 +3,7 @@
  * 모든 자리·모든 구간을 견준다
  */
 import { describe, expect, it } from "vitest"
-import { articleInNameRanges, capturedTailOf, formHeadingLawName, indexText, nameWindowStart, quotedLawName, tableCellBefore } from "./citation-lookback.js"
+import { articleInNameRanges, capturedTailOf, formHeadingLawName, indexText, isQuotedInText, nameWindowStart, quotedLawName, tableCellBefore } from "./citation-lookback.js"
 
 const SAMPLES = [
   "",
@@ -69,13 +69,40 @@ describe("낫표·서식 머리글의 법령명", () => {
     expect(articleInNameRanges("「관세법 제68조에 따른 긴급 조치」 제3조")).toEqual([])
   })
 
-  it("이름을 찾는 창은 낱말 가운데서 시작하지 않고, 낫표 이름이면 여는 낫표에서 시작한다", () => {
+  it("이름을 찾는 창은 낱말 가운데서 시작하지 않고, 낫표·겹낫표·겹꺾쇠 이름이면 여는 괄호에서 시작한다", () => {
     const long = "부패방지 및 국민권익위원회의 설치와 운영에 관한 법률 "
     expect(long.slice(nameWindowStart(long, long.length))).toBe(long)
     const quoted = `앞말 「${"가나다 ".repeat(25)}에 관한 법률」 `
     expect(quoted.slice(nameWindowStart(quoted, quoted.length))).toBe(quoted.slice(3))
+    const doubleQuoted = `앞말 『화재예방, 소방시설 설치ㆍ유지 및 안전관리에 관한 법률』 `
+    expect(doubleQuoted.slice(nameWindowStart(doubleQuoted, doubleQuoted.length))).toBe(doubleQuoted.slice(3))
+    const cornerQuoted = `앞말 【화재예방, 소방시설 설치ㆍ유지 및 안전관리에 관한 법률】 `
+    expect(cornerQuoted.slice(nameWindowStart(cornerQuoted, cornerQuoted.length))).toBe(cornerQuoted.slice(3))
     // 낱말이 끝없이 길어도 45자에서 멈춘다
     expect(nameWindowStart("가".repeat(200), 200)).toBe(155)
+  })
+
+  it("겹낫표(『』)와 겹꺾쇠(【】)도 낫표(「」)와 똑같이 읽고, 짝이 어긋난 괄호는 거부한다", () => {
+    const longName = "화재예방, 소방시설 설치ㆍ유지 및 안전관리에 관한 법률"
+    expect(quotedLawName(`앞 글 『${longName}』 `)).toBe(longName)
+    expect(quotedLawName(`앞 글 【${longName}】에서 **`)).toBe(longName)
+    expect(quotedLawName("앞 글 「민법』 ")).toBeUndefined()
+    expect(quotedLawName("앞 글 『민법】 ")).toBeUndefined()
+    const withArt = "『관세법 제68조에 따른 특별긴급관세 부과에 관한 규칙』 제3조, 【관세법 제68조에 따른 특별긴급관세 부과에 관한 규칙】 제4조"
+    expect(articleInNameRanges(withArt).map(([a, b]) => withArt.slice(a, b))).toEqual([
+      "『관세법 제68조에 따른 특별긴급관세 부과에 관한 규칙』",
+      "【관세법 제68조에 따른 특별긴급관세 부과에 관한 규칙】",
+    ])
+    expect(isQuotedInText(`『${longName}』 제1조`, longName)).toBe(true)
+    expect(isQuotedInText(`【${longName}】 제1조`, longName)).toBe(true)
+    expect(isQuotedInText(`${longName} 제1조`, longName)).toBe(false)
+  })
+
+  it("공백이 긴 입력에서도 선형 시간 안에 끝난다 (ReDoS 방어)", { retry: 2 }, () => {
+    const s = `「민법」${" ".repeat(50_000)}x`
+    const t0 = performance.now()
+    expect(quotedLawName(s)).toBeUndefined()
+    expect(performance.now() - t0).toBeLessThan(1000)
   })
 })
 

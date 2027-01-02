@@ -3,6 +3,7 @@ import {
   lawNameCandidates,
   lawNameFromCitationContext,
   resolveLawAnaphora,
+  parseAnnexCitations,
   parseCitations,
   verifyCitations,
 } from "./verify-citations.js"
@@ -421,5 +422,117 @@ describe("호 인용 확인 (#242)", () => {
   it("항으로 나뉘지 않은 조문의 '제1항 제N호'도 없는 호는 ✗", async () => {
     expect(await run(ART777, "민법 제777조 제1항 제9호")).toContain("[NOT_FOUND] 제9호 없음 (최대 제3호)")
     expect(await run(ART777, "민법 제777조 제1항 제2호")).toContain("'제1항' 없이 '제777조 제2호'로 인용")
+  })
+})
+
+describe("명시 약칭, 겹낫표·겹꺾쇠, 규정 지시어, 비법령어 경계", () => {
+  it("법률이 여럿인 문서에서도 (이하 \"법\"/\"영\"/약칭) 정의 이후 조문·별표 인용을 해소한다", () => {
+    const text = [
+      '「개인정보 보호법」(이하 "법"이라 한다) 제15조, 같은 법 시행령(이하 "영"이라 한다) 제16조 및',
+      '「신용정보의 이용 및 보호에 관한 법률」 제32조에 따라 법 제29조, 법 시행령 제30조, 영 제31조와 영 별표 1을 준수한다.',
+      "",
+      "법 제33조 및 영 제35조도 같다.",
+    ].join("\n")
+    expect(parseCitations(text, Infinity).map((c) => [c.lawName, c.displayArticle, !!c.guessed])).toEqual([
+      ["개인정보 보호법", "제15조", false],
+      ["개인정보 보호법 시행령", "제16조", false],
+      ["신용정보의 이용 및 보호에 관한 법률", "제32조", false],
+      ["개인정보 보호법", "제29조", false],
+      ["개인정보 보호법 시행령", "제30조", false],
+      ["개인정보 보호법 시행령", "제31조", false],
+      ["개인정보 보호법", "제33조", false],
+      ["개인정보 보호법 시행령", "제35조", false],
+    ])
+    expect(parseAnnexCitations(text).map((a) => [a.lawName, a.display])).toEqual([
+      ["개인정보 보호법 시행령", "별표 1"],
+    ])
+  })
+
+  it("사용자 약칭(\"개보법\"·\"기간제법\")과 그 시행령 꼬리를 정식 법령명으로 풀고, 같은 법 조응은 우선한다", () => {
+    const custom = '「개인정보 보호법」(이하 "개보법"이라 한다) 제15조, 「민법」 제750조 및 같은 법 제751조에 따르며, 개보법 제17조와 개보법 시행령 제15조를 본다.'
+    expect(parseCitations(custom, Infinity).map((c) => [c.lawName, c.displayArticle])).toEqual([
+      ["개인정보 보호법", "제15조"],
+      ["민법", "제750조"],
+      ["민법", "제751조"],
+      ["개인정보 보호법", "제17조"],
+      ["개인정보 보호법 시행령", "제15조"],
+    ])
+    // 명시 약칭 없는 복수 법령 문서의 맨 "법" 은 기존대로 미상
+    const noDef = "「개인정보 보호법」 제15조, 「민법」 제750조. 상태에 따라 법 제29조를 본다."
+    expect(parseCitations(noDef, Infinity).map((c) => c.lawName)).toEqual(["개인정보 보호법", "민법", undefined])
+  })
+
+  it("겹낫표(『』)·겹꺾쇠(【】) 법령명도 쉼표·조 번호 포함 이름과 soleStatute·같은 법 조응을 온전히 처리한다", () => {
+    const fire = "화재예방, 소방시설 설치ㆍ유지 및 안전관리에 관한 법률"
+    expect(parseCitations(`『${fire}』 제1조 및 【${fire}】 제2조`, Infinity).map((c) => [c.lawName, c.displayArticle])).toEqual([
+      [fire, "제1조"],
+      [fire, "제2조"],
+    ])
+    expect(parseCitations("『관세법 제68조에 따른 특별긴급관세 부과에 관한 규칙』 제3조", Infinity).map((c) => [c.lawName, c.displayArticle])).toEqual([
+      ["관세법 제68조에 따른 특별긴급관세 부과에 관한 규칙", "제3조"],
+    ])
+    expect(parseCitations("『개인정보 보호법』에 따라 법 제15조를 적용한다.", Infinity).map((c) => c.lawName)).toEqual(["개인정보 보호법"])
+    expect(parseCitations("주차장법 제19조에 따른 부설주차장은 【건축법】에 따른 건축물로서 같은 법 제11조에 따라", Infinity).map((c) => c.lawName)).toEqual([
+      "주차장법",
+      "건축법",
+    ])
+  })
+
+  it("이/본 기준·고시·조례·규정 지시어와 조 번호 없이 괄호로만 든 규정을 같은 문단에서 해소한다", () => {
+    expect(parseCitations("「개인정보의 안전성 확보조치 기준」 제4조에 따르며, 이 기준 제5조 및 본 기준 제6조를 본다.", Infinity).map((c) => c.lawName)).toEqual([
+      "개인정보의 안전성 확보조치 기준",
+      "개인정보의 안전성 확보조치 기준",
+      "개인정보의 안전성 확보조치 기준",
+    ])
+    expect(parseCitations("「서울특별시 광진구 주차장 설치 및 관리 조례」 제3조에 따르며, 이 조례 제7조 및 본 조례 제10조의4를 본다.", Infinity).map((c) => c.lawName)).toEqual([
+      "서울특별시 광진구 주차장 설치 및 관리 조례",
+      "서울특별시 광진구 주차장 설치 및 관리 조례",
+      "서울특별시 광진구 주차장 설치 및 관리 조례",
+    ])
+    expect(parseCitations("「개인정보의 안전성 확보조치 기준」에 따라 이 기준 제5조 및 같은 기준 제6조를 적용한다.", Infinity).map((c) => c.lawName)).toEqual([
+      "개인정보의 안전성 확보조치 기준",
+      "개인정보의 안전성 확보조치 기준",
+    ])
+    // 명시 약칭 (이하 "고시"라 한다) 가 있으면 동 고시도 해소한다
+    expect(parseCitations('「개인정보의 안전성 확보조치 기준」(이하 "고시"라 한다) 제4조에 따르며, 동 고시 제6조를 본다.', Infinity).map((c) => c.lawName)).toEqual([
+      "개인정보의 안전성 확보조치 기준",
+      "개인정보의 안전성 확보조치 기준",
+    ])
+    // 선행 규정 없는 단독 "이 조례" 는 "조례" 로 검색하지 않고 미상으로 둔다
+    expect(parseCitations("제1조(목적) 이 조례 제5조에 따른다.", Infinity).map((c) => c.lawName)).toEqual([undefined, undefined])
+  })
+
+  it("법령명이 아닌 '…방법'·'본법'·'타법'·'위법' 낱말은 거르고, 실제 법령명(예방법·소방법·징수법·등기법·국적법 등)은 보존한다", () => {
+    const nonLaws = "처리방법 제2조, 산출방법 제3조, 권리행사의 방법 제4조, 입법 제5조, 위법 제6조, 불법 제7조, 타법 제8조, 본법 제9조"
+    expect(parseCitations(nonLaws, Infinity).map((c) => c.lawName)).toEqual(Array(8).fill(undefined))
+
+    const realLaws = [
+      "결핵예방법 제1조",
+      "가축전염병 예방법 제2조",
+      "소방법 제3조",
+      "국세징수법 제4조",
+      "부동산등기법 제5조",
+      "국적법 제6조",
+      "근로기준법 제7조",
+      "국세기본법 제8조",
+      "개인정보 보호법 제9조",
+      "국제사법 제10조",
+      "통합방위법 제11조",
+      "우편법 제12조",
+    ].join(", ")
+    expect(parseCitations(realLaws, Infinity).map((c) => c.lawName)).toEqual([
+      "결핵예방법",
+      "가축전염병 예방법",
+      "소방법",
+      "국세징수법",
+      "부동산등기법",
+      "국적법",
+      "근로기준법",
+      "국세기본법",
+      "개인정보 보호법",
+      "국제사법",
+      "통합방위법",
+      "우편법",
+    ])
   })
 })
