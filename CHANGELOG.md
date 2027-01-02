@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [4.15.81] - 2027-01-02
+
+- `verify_citations`: resolve short names that the text defines for itself (#269, #270 by P4NTENG). After `「개인정보 보호법」(이하 "법"이라 한다)`, `법 제29조` and `영 제30조` are checked against that act and its decree even when the text cites other acts. Names in `『』` and `【】`, article numbers inside a name, and `이 기준`, `본 조례` are read too, and ordinary words such as `처리방법` and `위법` are no longer taken as act names.
+- `verify_citations`: a short name that is only a kind of rule, such as `(이하 "조례"라 한다)`, is not applied to another rule such as `건축 조례 제6조`. `이 조례` may mean the text itself, so a missing article there is reported as ⚠, not ✗.
+
 ## [4.15.80] - 2027-01-01
 
 - `compare_old_new`: list the annexes and forms changed by the same amendment, taken from the amendment text, above the article table. The source table holds articles only, so an amendment that changed only an annex used to end in `[NOT_FOUND]` (Enforcement Decree of the Environmental Impact Assessment Act, 2026-08-18, Annex 9), and a mixed one showed no sign that forms had changed too. If the amendment text cannot be read, the result says so. Calls for a single article (`jo`) and full enactments skip the extra request. `legal_research` (`amendment_track`) shows the same list.

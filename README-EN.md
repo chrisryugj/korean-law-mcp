@@ -384,10 +384,11 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.80**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.81**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.81 | `verify_citations` resolves the short names a text defines for itself, such as `(이하 "법"이라 한다)`, and reads names in double corner or lenticular brackets and phrases such as `이 기준`. | `법 제29조` in a text that cites two acts and defines the short name: name not found → Personal Information Protection Act, Art. 29 |
 | 4.15.80 | `compare_old_new` also lists the annexes and forms changed by the same amendment. Treaty search accepts country codes such as `US` and `JP`. | Environmental Impact Assessment Act Decree, 2026-08-18: no amendment found → Annex 9. Korea-US social security agreement: 222 unrelated results → 1 |
 | 4.15.79 | English statutes can be read by article number, and notices published only as attachments are read from the file. Links in search results open the public Korea Law Information Center page. | Labor Standards Act, English Article 74: not found → shown. 2027 minimum wage notice: link only → amounts included |
 | 4.15.78 | Decision search looks in the full text when no title matches, and everyday-law questions are retried with fewer words. They no longer fail when the public everyday-law server is down. | Constitutional Court search: "낙태" 0 → 15 results, "표현의 자유" 0 → 1,082 |
