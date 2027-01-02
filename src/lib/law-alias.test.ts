@@ -47,6 +47,18 @@ describe("문서 내 명시 약칭 정의 추출·해소", () => {
     expect(resolver.resolve(after, "「민법」 ", "민법")).toBeUndefined()
   })
 
+  it("종류 이름 약칭은 앞말이 다른 규정의 이름이면 쓰지 않는다", () => {
+    const text = '「서울특별시 주차장 조례」(이하 "조례"라 한다) 제3조, 「안전성 확보조치 기준」(이하 "기준"이라 한다) 제2조를 본다.'
+    const resolver = createLawAliasResolver(text, indexText(text))
+    const at = text.length
+    for (const own of ["조례 ", "이에 따라 조례 ", "및 조례 ", "시장은 조례 ", "다음에서 조례 "]) {
+      expect(resolver.resolve(at, own, undefined)).toBe("서울특별시 주차장 조례")
+    }
+    for (const other of ["건축 조례 ", "도로 조례 ", "평가 기준 ", "화재안전 기준 "]) {
+      expect(resolver.resolve(at, other, undefined)).toBeUndefined()
+    }
+  })
+
   it("약칭 정의가 많은 긴 문서에서도 선형 시간 안에 끝난다", { retry: 2 }, () => {
     const chunk = '「개인정보 보호법」(이하 "법"이라 한다) 제15조, 같은 법 시행령(이하 "영"이라 한다) 제16조, 법 제29조, 영 제30조. '
     const huge = chunk.repeat(1000)

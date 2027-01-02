@@ -21,6 +21,10 @@ const LONG_LAW_STRUCTURE_RE = /(?:에\s*관한|을\s*위한|를\s*위한|에\s*�
 const GENERIC_ALIAS_RE = /^(?:법|영|시행령|시행규칙|규칙|규정|조례|직제|지침|기준|고시|훈령|예규|요령)$/
 const DET_BEFORE_ALIAS_RE = /(?:^|[^가-힣])(?:같은|동|이|그|저|당해|해당|다른|타|본)$/
 const SUB_ALIAS_RE = /^(?:시행령|시행규칙|규칙|규정|조례)$/
+// 종류 이름으로 정한 약칭("(이하 "조례"라 한다)")은 앞말이 다른 규정의 이름("건축 조례 제6조"·"화재안전 기준 제4조")이면 그 약칭이 아니다.
+// 명사 끝 글자와 같은 조사(가·의·과·도·로: "평가 기준"·"도로 조례")는 조사로 보지 않는다
+const RULE_KIND_ALIAS_RE = /^(?:규칙|규정|조례|직제|지침|기준|고시|훈령|예규|요령)$/
+const LINK_WORD_BEFORE_RE = /(?:^|[^가-힣])(?:[가-힣]+(?:[은는을를에와]|에서|에는|에게|으로|하여|하며|하고|한다|된다|이나)|및|또는|그리고|따라|따른|위해|경우|시|등|때|중)$/
 const BARE_STATUTE_BEFORE_RE = new RegExp(`([가-힣][가-힣${INTERPUNCT_CHARS}\\s]{0,40}?(?:법률|법))(?=\\s*(?:시행령|시행규칙)?\\s*제\\s*\\d+\\s*조)`, "g")
 
 export interface LawAliasDef {
@@ -152,6 +156,7 @@ export function createLawAliasResolver(text: string, index: TextIndex): LawAlias
       if (GENERIC_ALIAS_RE.test(alias)) {
         if (DET_BEFORE_ALIAS_RE.test(prefix)) continue
         if (SUB_ALIAS_RE.test(alias) && NAME_END_RE.test(prefix)) continue
+        if (RULE_KIND_ALIAS_RE.test(alias) && /[가-힣]$/.test(prefix) && !LINK_WORD_BEFORE_RE.test(prefix)) continue
       }
       return sub ? `${target.replace(SUBORDINATE_RE, "").trim()} ${sub}` : target
     }

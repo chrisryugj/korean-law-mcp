@@ -498,6 +498,10 @@ describe("명시 약칭, 겹낫표·겹꺾쇠, 규정 지시어, 비법령어 �
       "개인정보의 안전성 확보조치 기준",
       "개인정보의 안전성 확보조치 기준",
     ])
+    // "이 조례" 는 확인할 글 자신일 수도 있어 짐작으로 적는다. "같은 조례" 는 앞에 든 조례다
+    expect(parseCitations("「서울특별시 광진구 주차장 설치 및 관리 조례」 제3조에 따르며, 이 조례 제7조 및 같은 조례 제8조를 본다.", Infinity).map((c) => !!c.guessed)).toEqual([
+      false, true, false,
+    ])
     // 선행 규정 없는 단독 "이 조례" 는 "조례" 로 검색하지 않고 미상으로 둔다
     expect(parseCitations("제1조(목적) 이 조례 제5조에 따른다.", Infinity).map((c) => c.lawName)).toEqual([undefined, undefined])
   })

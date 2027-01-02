@@ -67,7 +67,7 @@ interface ParsedCitation {
   titleBeforeUnit?: boolean
   /** 인용 바로 뒤 같은 문장(숫자 대조용) */
   claimText?: string
-  /** 줄임말("법"·"영")이 가리키는 법을 글에서 추정했다 */
+  /** 줄임말("법"·"영")이나 지시어("이 조례"·"본 기준")가 가리키는 법령을 글에서 추정했다 */
   guessed?: boolean
 }
 
@@ -318,6 +318,8 @@ function scanCitations(
       if (bracketed) lastOfKind.set(sameKind[1], { name: bracketed.name, end: prevEnd + bracketed.index })
       const before = lastOfKind.get(sameKind[1])
       if (before && !textIndex.paragraphBreak(before.end, at)) {
+        // "이 조례"·"본 기준" 은 확인할 글 자신을 가리킬 수도 있어, 앞에 든 규정으로 본 것은 짐작으로 적는다
+        if (/(?:이|본)\s*[가-힣]+(?:\s*시행규칙)?\s*$/.test(sameKind[0])) guess = true
         return sameKind[2] ? `${before.name} 시행규칙` : before.name
       }
       // 같은 문단에 앞 규정이 없더라도 "(이하 "이 기준"이라 한다)"·"(이하 "고시"라 한다)" 로 명시 정의돼 있으면 그 규정을 쓴다
@@ -808,7 +810,7 @@ async function verifyInPriorityOrder(
 }
 
 /**
- * 원문 표기를 보고 ✗ 를 고친다. 줄임말이 가리키는 법을 추정한 인용은 없다고 단정하지 않고(⚠), 원문이 스스로 삭제라고 적은 조·항·호는 맞는 말이다(✓).
+ * 원문 표기를 보고 ✗ 를 고친다. 가리키는 법령을 추정한 인용은 없다고 단정하지 않고(⚠), 원문이 스스로 삭제라고 적은 조·항·호는 맞는 말이다(✓).
  * ✗ 한 줄이면 답 전체가 [HALLUCINATION_DETECTED] 가 된다
  */
 function weighAgainstText(cite: { guessed?: boolean; claimText?: string }, line: string): string {
@@ -817,7 +819,7 @@ function weighAgainstText(cite: { guessed?: boolean; claimText?: string }, line:
     return `✓${line.slice(1).replace("[DELETED] ", "").replace(/ 현행 법령에 없는 .*$/, "")} 원문의 삭제 표기와 같음`
   }
   if (!cite.guessed) return line
-  return `⚠${line.slice(1).replace(/\[[A-Z_]+\] /, "")}. 줄임말이 가리키는 법령이 글에 먼저 나오지 않아 추정한 결과임 (다른 법령이면 그 이름을 적을 것)`
+  return `⚠${line.slice(1).replace(/\[[A-Z_]+\] /, "")}. 줄임말이나 '이 조례' 같은 말이 가리키는 법령을 글에서 추정한 결과임 (다른 법령이면 그 이름을 적을 것)`
 }
 
 async function verifyOne(
